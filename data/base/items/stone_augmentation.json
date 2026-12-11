@@ -1,0 +1,22 @@
+{
+  "id": "base:stone_augmentation",
+  "name_key": "items.stone_augmentation.name",
+  "description_key": "items.stone_augmentation.description",
+  "category": "stone",
+  "subcategory": "stone",
+  "default_action": "use",
+  "aspects": {
+    "inorganic": 2
+  },
+  "sprite_sheet_id": "base:items_sheet",
+  "icon_key": "stone_augmentation",
+  "stackable": true,
+  "identified": true,
+  "behaviors": [
+    {
+      "behavior_id": "augment_equipment",
+      "trigger": "use",
+      "params": {}
+    }
+  ]
+}

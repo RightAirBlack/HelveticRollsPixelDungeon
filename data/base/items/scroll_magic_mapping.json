@@ -1,0 +1,22 @@
+{
+  "id": "base:scroll_magic_mapping",
+  "name_key": "items.scroll_magic_mapping.name",
+  "description_key": "items.scroll_magic_mapping.description",
+  "category": "scroll",
+  "subcategory": "scroll",
+  "default_action": "read",
+  "aspects": {
+    "paper": 2
+  },
+  "sprite_sheet_id": "base:items_sheet",
+  "icon_key": "scroll_magic_mapping",
+  "stackable": true,
+  "identifiable": true,
+  "behaviors": [
+    {
+      "behavior_id": "magic_mapping",
+      "trigger": "use",
+      "params": {}
+    }
+  ]
+}

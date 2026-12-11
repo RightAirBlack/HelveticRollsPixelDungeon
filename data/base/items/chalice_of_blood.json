@@ -1,0 +1,23 @@
+{
+  "id": "base:chalice_of_blood",
+  "name_key": "items.chalice_of_blood.name",
+  "description_key": "items.chalice_of_blood.description",
+  "category": "artifact",
+  "subcategory": "artifact",
+  "default_action": "activate",
+  "aspects": {
+    "silver": 2
+  },
+  "sprite_sheet_id": "base:items_sheet",
+  "icon_key": "chalice_of_blood",
+  "equip_slot": "Artifact",
+  "base_charges": 3,
+  "identified": true,
+  "behaviors": [
+    {
+      "behavior_id": "chalice_prick",
+      "trigger": "activate",
+      "params": {}
+    }
+  ]
+}

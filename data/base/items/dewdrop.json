@@ -1,0 +1,29 @@
+{
+  "id": "base:dewdrop",
+  "name_key": "items.dewdrop.name",
+  "description_key": "items.dewdrop.description",
+  "category": "misc_consumable",
+  "stackable": true,
+  "behaviors": [
+    {
+      "behavior_id": "heal_hp",
+      "trigger": "use",
+      "params": {
+        "amount": 2
+      }
+    }
+  ],
+  "sprite_sheet_id": "base:items_sheet",
+  "icon_key": "dewdrop",
+  "extra": {
+    "glow_color": "#FFFFFF",
+    "glow_period": 0.9,
+    "glow_particle": "Flow"
+  },
+  "subcategory": "misc_consumable",
+  "default_action": "use",
+  "aspects": {
+    "inorganic": 2
+  },
+  "identified": true
+}

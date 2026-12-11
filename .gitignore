@@ -1,0 +1,42 @@
+# Godot 4+ caches & local exports (keep *.uid and *.import tracked)
+.godot/
+.mono/
+/android/
+data_*/
+export_presets.cfg
+override.cfg
+*.translation
+
+# .NET / C# build outputs & test artifacts
+bin/
+obj/
+TestResults/
+
+# Workspace-local reference, prompt, build report, and temp directories
+references/
+build/
+prompts/
+tmp/
+
+# IDE & editor local files
+.vs/
+.vscode/
+.idea/
+*.suo
+*.user
+*.userosscache
+*.sln.docstates
+*.csproj.user
+*.DotSettings.user
+
+# Python asset tooling cache
+__pycache__/
+*.py[cod]
+
+# Logs, backups, and OS metadata
+*.bak
+*.log
+*.tmp
+Thumbs.db
+.DS_Store
+desktop.ini

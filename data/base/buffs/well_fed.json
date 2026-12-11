@@ -1,0 +1,19 @@
+{
+  "id": "base:well_fed",
+  "name_key": "buffs.well_fed.name",
+  "description_key": "buffs.well_fed.description",
+  "default_duration": 450,
+  "is_negative": false,
+  "tags": [
+    "well_fed"
+  ],
+  "icon_key": "well_fed",
+  "behaviors": [
+    {
+      "behavior_id": "well_fed",
+      "params": {
+        "heal_interval": 18
+      }
+    }
+  ]
+}

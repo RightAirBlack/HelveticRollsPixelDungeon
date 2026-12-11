@@ -1,0 +1,22 @@
+{
+  "id": "base:arcane_resin",
+  "name_key": "items.arcane_resin.name",
+  "description_key": "items.arcane_resin.description",
+  "category": "misc_consumable",
+  "subcategory": "misc_consumable",
+  "default_action": "use",
+  "aspects": {
+    "inorganic": 2
+  },
+  "sprite_sheet_id": "base:items_sheet",
+  "icon_key": "arcane_resin",
+  "stackable": true,
+  "identified": true,
+  "behaviors": [
+    {
+      "behavior_id": "resin",
+      "trigger": "use",
+      "params": {}
+    }
+  ]
+}

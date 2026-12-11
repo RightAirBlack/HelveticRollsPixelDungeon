@@ -1,0 +1,18 @@
+{
+  "id": "base:ring_might",
+  "name_key": "items.ring_might.name",
+  "description_key": "items.ring_might.description",
+  "category": "ring",
+  "subcategory": "ring",
+  "default_action": "equip",
+  "aspects": {
+    "gold": 1
+  },
+  "sprite_sheet_id": "base:items_sheet",
+  "icon_key": "ring_might",
+  "equip_slot": "Ring",
+  "identifiable": true,
+  "stat_bonuses": {
+    "base:strength": 2
+  }
+}

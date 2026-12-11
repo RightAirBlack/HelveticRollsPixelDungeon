@@ -1,0 +1,27 @@
+{
+  "id": "base:scroll_identify",
+  "name_key": "items.scroll_identify.name",
+  "description_key": "items.scroll_identify.description",
+  "category": "scroll",
+  "stackable": true,
+  "behaviors": [
+    {
+      "behavior_id": "identify_item",
+      "trigger": "use",
+      "params": {}
+    }
+  ],
+  "sprite_sheet_id": "base:items_sheet",
+  "icon_key": "scroll_identify",
+  "extra": {
+    "glow_color": "#88CCFF",
+    "glow_period": 1.3,
+    "glow_particle": "Spark"
+  },
+  "subcategory": "scroll",
+  "default_action": "read",
+  "aspects": {
+    "paper": 2
+  },
+  "identifiable": true
+}

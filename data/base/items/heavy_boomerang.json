@@ -1,0 +1,26 @@
+{
+  "id": "base:heavy_boomerang",
+  "name_key": "items.heavy_boomerang.name",
+  "description_key": "items.heavy_boomerang.description",
+  "category": "missile",
+  "subcategory": "thrown",
+  "default_action": "throw",
+  "aspects": {
+    "steel": 2
+  },
+  "sprite_sheet_id": "base:items_sheet",
+  "icon_key": "heavy_boomerang",
+  "tier": 4,
+  "base_durability": 10,
+  "stackable": true,
+  "behaviors": [
+    {
+      "behavior_id": "throw_damage",
+      "trigger": "throw_hit",
+      "params": {
+        "min": 8,
+        "max": 16
+      }
+    }
+  ]
+}

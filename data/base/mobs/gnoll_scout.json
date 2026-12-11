@@ -1,0 +1,46 @@
+{
+  "id": "base:gnoll_scout",
+  "name_key": "mobs.gnoll_scout.name",
+  "description_key": "mobs.gnoll_scout.description",
+  "base_stats": {
+    "base:max_hp": 13,
+    "base:hp": 13,
+    "base:accuracy": 9,
+    "base:evasion": 5,
+    "base:attack_min": 2,
+    "base:attack_max": 6,
+    "base:defense_min": 0,
+    "base:defense_max": 2,
+    "base:move_speed": 1,
+    "base:attack_speed": 1,
+    "base:view_distance": 7
+  },
+  "ai_type": "Wandering",
+  "experience": 3,
+  "loot_table_id": "base:scout_drops",
+  "behaviors": [
+    {
+      "behavior_id": "ai_sleeping",
+      "trigger": "turn",
+      "params": {}
+    },
+    {
+      "behavior_id": "ai_flee_low_hp",
+      "trigger": "turn",
+      "params": {
+        "flee_fraction": 0.18
+      }
+    },
+    {
+      "behavior_id": "ai_hunting",
+      "trigger": "turn",
+      "params": {}
+    },
+    {
+      "behavior_id": "ai_wandering",
+      "trigger": "turn",
+      "params": {}
+    }
+  ],
+  "sprite_sheet_id": "base:gnoll_sprite"
+}

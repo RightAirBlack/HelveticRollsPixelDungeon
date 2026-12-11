@@ -1,0 +1,83 @@
+[
+  {
+    "id": "base:badge_first_kill",
+    "name_key": "badges.first_kill.name",
+    "description_key": "badges.first_kill.description",
+    "order": 1,
+    "condition_type": "mob_killed",
+    "condition_count": 1
+  },
+  {
+    "id": "base:badge_hunter",
+    "name_key": "badges.hunter.name",
+    "description_key": "badges.hunter.description",
+    "order": 2,
+    "condition_type": "mob_killed",
+    "condition_count": 25
+  },
+  {
+    "id": "base:badge_depth_three",
+    "name_key": "badges.depth_three.name",
+    "description_key": "badges.depth_three.description",
+    "order": 3,
+    "condition_type": "depth_reached",
+    "condition_count": 3
+  },
+  {
+    "id": "base:badge_depth_five",
+    "name_key": "badges.depth_five.name",
+    "description_key": "badges.depth_five.description",
+    "order": 4,
+    "condition_type": "depth_reached",
+    "condition_count": 5
+  },
+  {
+    "id": "base:badge_goo",
+    "name_key": "badges.goo.name",
+    "description_key": "badges.goo.description",
+    "order": 5,
+    "condition_type": "mob_killed",
+    "condition_count": 1,
+    "condition_target": "base:goo"
+  },
+  {
+    "id": "base:badge_collector",
+    "name_key": "badges.collector.name",
+    "description_key": "badges.collector.description",
+    "order": 6,
+    "condition_type": "item_seen",
+    "condition_count": 10
+  },
+  {
+    "id": "base:badge_cataloger",
+    "name_key": "badges.cataloger.name",
+    "description_key": "badges.cataloger.description",
+    "order": 7,
+    "condition_type": "item_seen",
+    "condition_count": 30
+  },
+  {
+    "id": "base:badge_apprentice",
+    "name_key": "badges.apprentice.name",
+    "description_key": "badges.apprentice.description",
+    "order": 8,
+    "condition_type": "craft_count",
+    "condition_count": 1
+  },
+  {
+    "id": "base:badge_alchemist",
+    "name_key": "badges.alchemist.name",
+    "description_key": "badges.alchemist.description",
+    "order": 9,
+    "condition_type": "craft_count",
+    "condition_count": 5
+  },
+  {
+    "id": "base:badge_victory",
+    "name_key": "badges.victory.name",
+    "description_key": "badges.victory.description",
+    "order": 10,
+    "condition_type": "victory",
+    "condition_count": 1
+  }
+]

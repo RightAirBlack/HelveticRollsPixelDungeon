@@ -1,0 +1,23 @@
+{
+  "id": "base:ethereal_chains",
+  "name_key": "items.ethereal_chains.name",
+  "description_key": "items.ethereal_chains.description",
+  "category": "artifact",
+  "subcategory": "artifact",
+  "default_action": "activate",
+  "aspects": {
+    "silver": 2
+  },
+  "sprite_sheet_id": "base:items_sheet",
+  "icon_key": "ethereal_chains",
+  "equip_slot": "Artifact",
+  "base_charges": 3,
+  "identified": true,
+  "behaviors": [
+    {
+      "behavior_id": "chains_pull",
+      "trigger": "activate",
+      "params": {}
+    }
+  ]
+}

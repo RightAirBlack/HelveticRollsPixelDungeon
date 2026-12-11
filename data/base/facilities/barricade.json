@@ -1,0 +1,14 @@
+{
+  "id": "base:barricade",
+  "name_key": "facilities.barricade.name",
+  "description_key": "facilities.barricade.description",
+  "blocks_movement": true,
+  "blocks_vision": true,
+  "is_interactable": false,
+  "sprite_id": "base:sewers_barricade",
+  "default_state": "intact",
+  "default_frame": "intact",
+  "tags": [
+    "obstacle"
+  ]
+}

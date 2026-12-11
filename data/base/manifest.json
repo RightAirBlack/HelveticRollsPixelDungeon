@@ -1,0 +1,10 @@
+{
+  "id": "base",
+  "name": "瑞士卷的像素地牢",
+  "version": "1.0.0",
+  "author": "Helvetic Rolls",
+  "description": "基础属性、语义样式与语言包。",
+  "load_order": 0,
+  "dependencies": [],
+  "enabled": true
+}

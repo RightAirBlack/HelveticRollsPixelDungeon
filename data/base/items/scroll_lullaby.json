@@ -1,0 +1,24 @@
+{
+  "id": "base:scroll_lullaby",
+  "name_key": "items.scroll_lullaby.name",
+  "description_key": "items.scroll_lullaby.description",
+  "category": "scroll",
+  "subcategory": "scroll",
+  "default_action": "read",
+  "aspects": {
+    "paper": 2
+  },
+  "sprite_sheet_id": "base:items_sheet",
+  "icon_key": "scroll_lullaby",
+  "stackable": true,
+  "identifiable": true,
+  "behaviors": [
+    {
+      "behavior_id": "visible_buff",
+      "trigger": "use",
+      "params": {
+        "buff_id": "base:sleep"
+      }
+    }
+  ]
+}

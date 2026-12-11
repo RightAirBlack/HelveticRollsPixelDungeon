@@ -1,0 +1,23 @@
+{
+  "id": "base:blunderbuss",
+  "name_key": "items.blunderbuss.name",
+  "description_key": "items.blunderbuss.description",
+  "category": "gun",
+  "subcategory": "gun",
+  "default_action": "shoot",
+  "aspects": {
+    "steel": 2
+  },
+  "sprite_sheet_id": "base:items_sheet",
+  "icon_key": "blunderbuss",
+  "tier": 3,
+  "strength_requirement": 12,
+  "equip_slot": "SecondaryWeapon",
+  "base_charges": 4,
+  "extra": {
+    "base_cap": 4,
+    "load_delay": 2.0,
+    "bullet_delay": 0.25
+  },
+  "behaviors": []
+}

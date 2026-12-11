@@ -1,0 +1,252 @@
+using System.Collections.Immutable;
+using Godot;
+using HelveticRolls.Core.Actors;
+using HelveticRolls.Core.Behaviors;
+using HelveticRolls.Core.Common;
+using HelveticRolls.Core.Data;
+using HelveticRolls.Core.Events;
+using HelveticRolls.Core.Journal;
+using HelveticRolls.Core.Localization;
+using HelveticRolls.Core.Mods;
+using HelveticRolls.Core.Rankings;
+using HelveticRolls.Core.Save;
+using HelveticRolls.Core.Scripting;
+
+namespace HelveticRollsPixelDungeon.Bootstrap;
+
+/// <summary>
+/// 表现层主装配服务容器：统一初始化 ModLoader、数据库、本地化、富文本格式化器、
+/// Jint 脚本宿主（由纯 C# 核心层托管，绝不把 Godot.Node 传给 Jint）、存档管理器与贴图缓存。
+/// </summary>
+public sealed class GameApp : IDisposable
+{
+    private static GameApp? _instance;
+    public static GameApp Instance => _instance ??= new GameApp();
+
+    public GodotDataFileProvider Files { get; private set; } = null!;
+    public LoadedGameData Data { get; private set; } = null!;
+    public ModTextureLoader Textures { get; } = new();
+    public SaveManager Saves { get; private set; } = null!;
+    public JournalManager Journal { get; private set; } = null!;
+    public RankingsManager Rankings { get; private set; } = null!;
+    public RankingRecord? LastSubmittedRanking { get; private set; }
+    public GameSettings Settings { get; }
+    public IReadOnlyList<DataDiagnostic> Diagnostics { get; private set; } = [];
+    public string CurrentLocale { get; private set; } = "zh_CN";
+    public string AppVersion => Data.Database.Changelogs.OrderByDescending(c => c.Order).FirstOrDefault()?.Version ?? "v0.2.0";
+
+    public GameSession? CurrentSession { get; private set; }
+    public int CurrentSlot { get; private set; }
+    public int PendingNewGameSlot { get; set; } = 1;
+    public ImmutableList<SaveWarning> PendingLoadWarnings { get; private set; } = [];
+
+    private GameApp()
+    {
+        Settings = GameSettings.Load();
+        Settings.ApplyDisplaySettings();
+        ReloadAllData(Settings.Locale);
+    }
+
+    public void ReloadAllData(string locale)
+    {
+        CurrentLocale = locale;
+        Textures.ClearCache();
+        Files = new GodotDataFileProvider("res://data/base", "user://mods");
+        var loader = new ModLoader(Files);
+        Data = loader.Load(Files.BaseDataVirtualPath, Files.GlobalizedModsPath, locale);
+        Diagnostics = Data.Database.ValidateReferences();
+        foreach (var diag in Diagnostics)
+            GD.PushWarning($"[DataDiagnostic] {diag.Code} {diag.Category}:{diag.EntityId}.{diag.Field} -> {diag.TargetId}");
+
+        string savesDir = ProjectSettings.GlobalizePath("user://saves");
+        Directory.CreateDirectory(savesDir);
+        Saves = new SaveManager(savesDir);
+        Journal = new JournalManager(savesDir);
+        try
+        {
+            Journal.Load();
+        }
+        catch (Exception ex)
+        {
+            GD.PushWarning($"[Journal] Failed to load journal progress, resetting: {ex.Message}");
+            Journal.Reset();
+        }
+
+        Rankings = new RankingsManager(savesDir);
+        try
+        {
+            Rankings.Load();
+        }
+        catch (Exception ex)
+        {
+            GD.PushWarning($"[Rankings] Failed to load rankings data, resetting: {ex.Message}");
+            Rankings.Reset();
+        }
+    }
+
+    public void SetLocale(string locale)
+    {
+        CurrentLocale = locale;
+        Data.Localization.SetLocale(locale);
+        if (!string.Equals(Settings.Locale, locale, StringComparison.Ordinal))
+        {
+            Settings.Locale = locale;
+            Settings.ApplyAndNotify();
+        }
+    }
+
+    public string Text(string key, IReadOnlyDictionary<string, object?>? args = null) =>
+        Data.Localization.T(key, args);
+
+    public string BbCode(string key, IReadOnlyDictionary<string, object?>? args = null) =>
+        Data.RichText.FormatToBbCode(Text(key, args));
+
+    /// <summary>在指定槽位开启一局新游戏并绑定 Permadeath 与自动换层存档。</summary>
+    public GameSession StartNewGame(int slot, long? seed = null, string heroId = "base:warrior", string regionId = "base:sewers")
+    {
+        DisposeCurrentSession();
+        long actualSeed = seed ?? DungeonSeed.RandomSeed();
+        var session = new GameSession(Data, actualSeed, heroId, regionId,
+            behaviors: BehaviorRegistry.CreateDefault(),
+            sandbox: new ScriptSandboxOptions { StrictThrowOnError = false });
+        AttachSessionLifecycle(session, slot, []);
+        Saves.Save(slot, session, Data.LoadedMods);
+        return session;
+    }
+
+    /// <summary>从指定槽位读取存档并恢复游戏会话。</summary>
+    public SaveLoadResult LoadFromSlot(int slot)
+    {
+        var result = Saves.Load(slot, Data, BehaviorRegistry.CreateDefault(),
+            sandbox: new ScriptSandboxOptions { StrictThrowOnError = false });
+        if (!result.Success || result.Session == null) return result;
+
+        DisposeCurrentSession();
+        AttachSessionLifecycle(result.Session, slot, result.Warnings);
+        return result;
+    }
+
+    public bool SaveCurrentSlot()
+    {
+        if (CurrentSession == null || CurrentSlot is < 1 or > SaveConstants.MaxSlots) return false;
+        return Saves.Save(CurrentSlot, CurrentSession, Data.LoadedMods);
+    }
+
+    public void DisposeCurrentSession()
+    {
+        if (CurrentSession != null)
+        {
+            SaveJournalSafe();
+            CurrentSession.Dispose();
+            CurrentSession = null;
+        }
+        CurrentSlot = 0;
+        PendingLoadWarnings = [];
+    }
+
+    public void SaveJournalSafe()
+    {
+        try
+        {
+            Journal.EvaluateBadges(Data.Database);
+            Journal.Save();
+        }
+        catch (Exception ex)
+        {
+            GD.PushWarning($"[Journal] Failed to save journal progress: {ex.Message}");
+        }
+    }
+
+    public void Dispose() => DisposeCurrentSession();
+
+    private void AttachSessionLifecycle(GameSession session, int slot, ImmutableList<SaveWarning> warnings)
+    {
+        CurrentSession = session;
+        CurrentSlot = slot;
+        PendingLoadWarnings = warnings;
+        LastSubmittedRanking = null;
+        bool rankingSubmitted = false;
+        Saves.BindPermadeath(session, slot);
+
+        RecordSessionSnapshotToJournal(session);
+
+        session.Events.Subscribe<ItemPickedUpEvent>(e =>
+        {
+            if (Data.Database.Items.TryGet(e.DefinitionId, out var def)
+                && (def.Identifiable != true || session.IdentificationState.IsTypeIdentified(e.DefinitionId)))
+            {
+                Journal.RecordItemSeen(e.DefinitionId);
+                SaveJournalSafe();
+            }
+        });
+        session.Events.Subscribe<ItemIdentifiedEvent>(e =>
+        {
+            Journal.RecordItemSeen(e.DefinitionId);
+            SaveJournalSafe();
+        });
+        session.Events.Subscribe<ItemUsedEvent>(e =>
+        {
+            Journal.RecordItemUsed(e.DefinitionId);
+            SaveJournalSafe();
+        });
+        session.Events.Subscribe<EnchantmentTriggeredEvent>(e =>
+        {
+            Journal.RecordEnchantmentSeen(e.EnchantmentId);
+            SaveJournalSafe();
+        });
+        session.Events.Subscribe<MobKilledEvent>(e =>
+        {
+            Journal.RecordMobKilled(e.MobDefinitionId);
+            SaveJournalSafe();
+        });
+        session.Events.Subscribe<AlchemyCraftedEvent>(e =>
+        {
+            Journal.RecordAlchemyCrafted(e.OutputCount);
+            Journal.RecordItemSeen(e.OutputItemId);
+            SaveJournalSafe();
+        });
+        session.Events.Subscribe<FloorChangedEvent>(e =>
+        {
+            Journal.RecordDepthReached(e.Depth);
+            SaveJournalSafe();
+            if (session.State == SessionState.Playing && session.Hero.IsAlive)
+                Saves.Save(slot, session, Data.LoadedMods);
+        });
+        session.Events.Subscribe<GameStateChangedEvent>(e =>
+        {
+            if (string.Equals(e.CurrentState, nameof(SessionState.Victory), StringComparison.Ordinal))
+                Journal.RecordVictory();
+            SaveJournalSafe();
+
+            if (!rankingSubmitted &&
+                (string.Equals(e.CurrentState, nameof(SessionState.Victory), StringComparison.Ordinal) ||
+                 string.Equals(e.CurrentState, nameof(SessionState.GameOver), StringComparison.Ordinal)))
+            {
+                rankingSubmitted = true;
+                try
+                {
+                    LastSubmittedRanking = Rankings.Submit(session, AppVersion, Journal.Progress.UnlockedBadges);
+                }
+                catch (Exception ex)
+                {
+                    GD.PushWarning($"[Rankings] Failed to submit run record: {ex.Message}");
+                }
+            }
+        });
+    }
+
+    private void RecordSessionSnapshotToJournal(GameSession session)
+    {
+        Journal.RecordDepthReached(session.Map.Depth);
+        foreach (var item in session.Hero.Inventory.Items)
+        {
+            if (item.IsIdentified)
+                Journal.RecordItemSeen(item.Definition.Id);
+            if (item.IsIdentified && !string.IsNullOrEmpty(item.EnchantmentId))
+                Journal.RecordEnchantmentSeen(item.EnchantmentId);
+        }
+        foreach (var mob in session.Mobs)
+            Journal.RecordMobSeen(mob.Definition.Id);
+        SaveJournalSafe();
+    }
+}

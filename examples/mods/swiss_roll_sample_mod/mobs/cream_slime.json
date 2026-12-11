@@ -1,0 +1,32 @@
+{
+  "id": "swiss_roll_sample:cream_slime",
+  "name_key": "mobs.cream_slime.name",
+  "description_key": "mobs.cream_slime.description",
+  "sprite_sheet_id": "base:goo_sprite",
+  "base_stats": {
+    "base:max_hp": 10,
+    "base:hp": 10,
+    "base:accuracy": 5,
+    "base:evasion": 3,
+    "base:attack_min": 1,
+    "base:attack_max": 3,
+    "base:defense_min": 0,
+    "base:defense_max": 1,
+    "base:move_speed": 1,
+    "base:attack_speed": 1,
+    "base:view_distance": 6,
+    "swiss_roll_sample:sweetness": 25
+  },
+  "ai_type": "Wandering",
+  "experience": 2,
+  "loot_table_id": "base:rat_drops",
+  "behaviors": [
+    {
+      "behavior_id": "standard_ai",
+      "trigger": "turn",
+      "params": {
+        "flee_fraction": 0.1
+      }
+    }
+  ]
+}

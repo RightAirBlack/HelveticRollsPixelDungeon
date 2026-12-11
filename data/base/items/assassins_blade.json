@@ -1,0 +1,21 @@
+{
+  "id": "base:assassins_blade",
+  "name_key": "items.assassins_blade.name",
+  "description_key": "items.assassins_blade.description",
+  "category": "weapon",
+  "subcategory": "melee",
+  "default_action": "equip",
+  "aspects": {
+    "steel": 2
+  },
+  "sprite_sheet_id": "base:items_sheet",
+  "icon_key": "assassins_blade",
+  "equip_slot": "Weapon",
+  "tier": 4,
+  "strength_requirement": 16,
+  "base_values": {
+    "attack_min": 4,
+    "attack_max": 20,
+    "understrength_factor": 1.25
+  }
+}

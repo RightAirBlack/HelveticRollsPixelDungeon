@@ -1,0 +1,36 @@
+{
+  "id": "base:potion_purity",
+  "name_key": "items.potion_purity.name",
+  "description_key": "items.potion_purity.description",
+  "category": "potion",
+  "subcategory": "potion",
+  "default_action": "drink",
+  "aspects": {
+    "glass": 1
+  },
+  "sprite_sheet_id": "base:items_sheet",
+  "icon_key": "potion_purity",
+  "stackable": true,
+  "identifiable": true,
+  "behaviors": [
+    {
+      "behavior_id": "cleanse",
+      "trigger": "use",
+      "params": {}
+    },
+    {
+      "behavior_id": "purify_area",
+      "trigger": "shatter",
+      "params": {
+        "radius": 2
+      }
+    },
+    {
+      "behavior_id": "purify_area",
+      "trigger": "throw_hit",
+      "params": {
+        "radius": 2
+      }
+    }
+  ]
+}

@@ -1,0 +1,53 @@
+[
+  {
+    "id": "base:annoying",
+    "name_key": "enchantments.annoying.name",
+    "description_key": "enchantments.annoying.description",
+    "kind": "weapon_curse",
+    "rarity": "common",
+    "is_curse": true,
+    "color_hex": "#BB5577",
+    "proc_chance": 0.25,
+    "behaviors": [
+      {
+        "behavior_id": "annoying",
+        "trigger": "proc",
+        "params": {}
+      }
+    ]
+  },
+  {
+    "id": "base:sacrificial",
+    "name_key": "enchantments.sacrificial.name",
+    "description_key": "enchantments.sacrificial.description",
+    "kind": "weapon_curse",
+    "rarity": "common",
+    "is_curse": true,
+    "color_hex": "#992233",
+    "proc_chance": 0.25,
+    "behaviors": [
+      {
+        "behavior_id": "sacrificial",
+        "trigger": "proc",
+        "params": {}
+      }
+    ]
+  },
+  {
+    "id": "base:polarized",
+    "name_key": "enchantments.polarized.name",
+    "description_key": "enchantments.polarized.description",
+    "kind": "weapon_curse",
+    "rarity": "common",
+    "is_curse": true,
+    "color_hex": "#6655AA",
+    "proc_chance": 0.25,
+    "behaviors": [
+      {
+        "behavior_id": "polarized",
+        "trigger": "proc",
+        "params": {}
+      }
+    ]
+  }
+]

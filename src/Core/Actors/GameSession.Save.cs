@@ -1,0 +1,398 @@
+using System.Text.Json;
+using HelveticRolls.Core.Behaviors;
+using HelveticRolls.Core.Common;
+using HelveticRolls.Core.Data;
+using HelveticRolls.Core.Events;
+using HelveticRolls.Core.Items;
+using HelveticRolls.Core.Localization;
+using HelveticRolls.Core.Mods;
+using HelveticRolls.Core.Save;
+using HelveticRolls.Core.Scripting;
+using HelveticRolls.Core.Stats;
+using HelveticRolls.Core.World;
+using HelveticRolls.Core.World.Generation;
+
+namespace HelveticRolls.Core.Actors;
+
+public sealed partial class GameSession
+{
+    /// <summary>导出当前整局游戏状态快照，用于 JSON 持久化存储。</summary>
+    public SaveGameData ExportSaveData(int? slot = null, IEnumerable<ModManifest>? loadedMods = null,
+        DateTimeOffset? timestamp = null)
+    {
+        var savedHero = new SavedHero
+        {
+            ActorId = Hero.Id,
+            Position = Hero.Position,
+            Time = Hero.Time,
+            TickRemainder = Hero.TickRemainder,
+            HungerStage = Hero.HungerStage,
+            BaseStats = new Dictionary<string, double>(Hero.Stats.ExportBaseValues(), StringComparer.Ordinal),
+            Modifiers = [.. Hero.Stats.ExportModifiers().Select(m => new SavedStatModifier(m.SourceId, m.StatId, m.Operation, m.Value, m.Priority))],
+            Buffs = [.. Hero.Buffs.Select(b => new SavedBuff(b.Definition.Id, b.Remaining, b.Age))],
+            Inventory = new SavedInventory(
+                [.. Hero.Inventory.Items.Select(i => SaveItem(i, Hero.Inventory.EquippedSlotOf(i)))],
+                [.. Hero.Inventory.QuickSlots])
+        };
+
+        var floors = _floors.OrderBy(kv => kv.Key).Select(kv => ExportFloor(kv.Key, kv.Value)).ToList();
+
+        return new SaveGameData
+        {
+            SaveVersion = SaveConstants.CurrentSaveVersion,
+            SavedAt = timestamp ?? DateTimeOffset.UtcNow,
+            HeroId = Hero.Definition.Id,
+            Level = Hero.Level,
+            ArmorTier = Hero.ArmorTier,
+            Hp = Hero.Hp,
+            MaxHp = Hero.MaxHp,
+            Strength = (int)Hero.Stats.GetFinal("base:strength"),
+            Experience = Hero.Experience,
+            ExperienceToNextLevel = Hero.ExperienceToNextLevel,
+            Depth = Map.Depth,
+            RegionId = Region.Id,
+            LoadedMods = loadedMods is null ? [] : [.. loadedMods.Select(m => new SavedModRef(m.Id, m.Version))],
+            AlchemyEnergy = Hero.AlchemyEnergy,
+            IdentificationState = IdentificationState.ExportSnapshot(),
+            RunStats = new SavedRunStatistics(
+                RunStats.DeepestFloor,
+                RunStats.EnemiesSlain,
+                RunStats.BossesSlain,
+                RunStats.GoldCollected,
+                RunStats.FoodEaten,
+                RunStats.ItemsCrafted,
+                RunStats.DeathCauseId,
+                RunStats.DeathCauseKind),
+            Seed = _seed,
+            RandomState = Random is SeededRandom sr ? sr.State : _seed,
+            Serial = _serial,
+            Actions = Actions,
+            SchedulerTime = Scheduler.Time,
+            SessionState = State,
+            SaveSlot = slot,
+            Hero = savedHero,
+            Floors = floors
+        };
+    }
+
+    private static SavedItem SaveItem(ItemInstance item, EquipmentSlot? slot = null) =>
+        new(item.Id, item.Definition.Id, item.Quantity, item.UpgradeLevel, item.IsIdentified, slot,
+            item.BlessedType, item.BlessedTypeKnown, item.EnchantmentId, item.Charges, item.MaxCharges,
+            item.PartialCharge, item.Durability, item.MaxDurability, item.Aspects.ToDictionary(p => p.Key.ToString(), p => p.Value),
+            item.Augment, item.FuseRemaining);
+
+    private ItemInstance RestoreItem(SavedItem saved, int version)
+    {
+        var item = new ItemInstance(saved.Id, Database.Items[saved.DefinitionId], saved.Quantity)
+        {
+            UpgradeLevel = saved.UpgradeLevel, IsIdentified = saved.IsIdentified, Identification = IdentificationState
+        };
+        if (version < 2 && saved.IsIdentified) IdentificationState.IdentifyType(saved.DefinitionId);
+        if (version >= 2)
+        {
+            item.BlessedType = saved.BlessedType;
+            item.BlessedTypeKnown = saved.BlessedTypeKnown;
+            item.EnchantmentId = saved.EnchantmentId;
+            item.Charges = saved.Charges;
+            item.MaxCharges = saved.MaxCharges;
+            item.PartialCharge = saved.PartialCharge;
+            item.Durability = saved.Durability;
+            item.MaxDurability = saved.MaxDurability;
+            item.Augment = saved.Augment;
+            item.FuseRemaining = saved.FuseRemaining;
+            if (saved.Aspects != null)
+            {
+                item.Aspects.Clear();
+                foreach (var (key, value) in saved.Aspects) item.Aspects[AspectExtensions.Parse(key)] = value;
+            }
+        }
+        return item;
+    }
+
+    private SavedFloor ExportFloor(int depth, Floor floor)
+    {
+        var map = floor.Map;
+        char[] mask = new char[map.Explored.Length];
+        for (int i = 0; i < mask.Length; i++) mask[i] = map.Explored[i] ? '1' : '0';
+
+        // 按稳定坐标顺序导出每层不可移动设施，包含其底层地面地形与运行时 CustomState。
+        var facilities = new List<SavedFacility>();
+        for (int y = 0; y < map.Height; y++)
+            for (int x = 0; x < map.Width; x++)
+            {
+                var pos = new GridPoint(x, y);
+                if (map.TryGetFacilityAt(pos, out var f))
+                {
+                    var custom = new Dictionary<string, JsonElement>(StringComparer.Ordinal);
+                    foreach (var (k, v) in f.CustomState)
+                        custom[k] = JsonSerializer.SerializeToElement(v);
+                    facilities.Add(new SavedFacility
+                    {
+                        Id = f.Id,
+                        DefinitionId = f.Definition.Id,
+                        Position = f.Position,
+                        GroundTerrain = map.GroundAt(pos),
+                        State = f.State,
+                        CustomState = custom
+                    });
+                }
+            }
+
+        var groundItems = new List<SavedGroundItem>(map.GroundItems.Count);
+        foreach (var gi in map.GroundItems)
+        {
+            var item = _ground[gi.ItemInstanceId];
+            groundItems.Add(new SavedGroundItem(
+                gi.ItemInstanceId,
+                gi.Position,
+                SaveItem(item)));
+        }
+
+        var mobs = floor.Mobs.Select(m => new SavedMob
+        {
+            Id = m.Id,
+            DefinitionId = m.Definition.Id,
+            Position = m.Position,
+            Time = m.Time,
+            TickRemainder = m.TickRemainder,
+            State = m.State,
+            LastKnownHero = m.LastKnownHero,
+            SeesHero = m.SeesHero,
+            DoorAmbush = m.DoorAmbush,
+            GivesRewards = m.GivesRewards,
+            ChargeRemaining = m.ChargeRemaining,
+            ChargeCooldown = m.ChargeCooldown,
+            ActionCost = m.ActionCost,
+            BaseStats = new Dictionary<string, double>(m.Stats.ExportBaseValues(), StringComparer.Ordinal),
+            Modifiers = [.. m.Stats.ExportModifiers().Select(mod => new SavedStatModifier(mod.SourceId, mod.StatId, mod.Operation, mod.Value, mod.Priority))],
+            Buffs = [.. m.Buffs.Select(b => new SavedBuff(b.Definition.Id, b.Remaining, b.Age))]
+        }).ToList();
+
+        // 仅保存无设施叠加的裸地面地形；含设施的格已在 Facilities 中精确记录 GroundTerrain。
+        var rawTerrain = new List<TerrainType>(map.Width * map.Height);
+        for (int y = 0; y < map.Height; y++)
+            for (int x = 0; x < map.Width; x++)
+                rawTerrain.Add(map.GroundAt(new GridPoint(x, y)));
+
+        var blobs = new List<SavedBlob>();
+        foreach (var (blobTypeId, blob) in floor.Blobs)
+        {
+            if (blob.Volume <= 0 || blob.Cur == null) continue;
+            var cells = new List<SavedBlobCell>();
+            for (int c = 0; c < blob.Cur.Length; c++)
+            {
+                if (blob.Cur[c] > 0)
+                    cells.Add(new SavedBlobCell(c, blob.Cur[c]));
+            }
+            if (cells.Count > 0)
+                blobs.Add(new SavedBlob(blobTypeId, cells));
+        }
+
+        return new SavedFloor
+        {
+            Depth = depth,
+            Width = map.Width,
+            Height = map.Height,
+            RegionId = map.RegionId,
+            Seed = map.Seed,
+            PausedAt = floor.PausedAt,
+            EntrancePos = map.EntrancePos,
+            ExitPos = map.ExitPos,
+            IsExitLocked = map.IsExitLocked,
+            Terrain = rawTerrain,
+            ExploredMask = new string(mask),
+            Rooms = [.. map.Rooms],
+            MonsterSpawnCandidates = [.. map.MonsterSpawnCandidates],
+            ItemPlacementCandidates = [.. map.ItemPlacementCandidates],
+            Facilities = facilities,
+            GroundItems = groundItems,
+            Mobs = mobs,
+            Blobs = blobs
+        };
+    }
+
+    /// <summary>从 JSON 存档快照无损恢复完整会话（含多楼层、RNG、日程时间、物品、设施与脚本宿主）。</summary>
+    public static GameSession Restore(SaveGameData save, LoadedGameData data, IBehaviorRegistry? behaviors = null,
+        IEventBus? events = null, LevelGeneratorRegistry? generators = null, ScriptSandboxOptions? sandbox = null)
+    {
+        ArgumentNullException.ThrowIfNull(save);
+        ArgumentNullException.ThrowIfNull(data);
+        var host = data.ScriptFiles.Count == 0 ? null : new ModScriptHost(data, sandbox);
+        return Restore(save, data.Database, data.Localization, behaviors, events, generators, host);
+    }
+
+    public static GameSession Restore(SaveGameData save, GameDatabase database, ILocalizationService localization,
+        IBehaviorRegistry? behaviors = null, IEventBus? events = null, LevelGeneratorRegistry? generators = null,
+        IScriptHookDispatcher? scriptHooks = null)
+    {
+        ArgumentNullException.ThrowIfNull(save);
+        ArgumentNullException.ThrowIfNull(database);
+        ArgumentNullException.ThrowIfNull(localization);
+
+        var session = new GameSession(true, database, localization, save.Seed, save.RegionId,
+            behaviors, events, generators, scriptHooks);
+        try
+        {
+            if (session.ScriptHooks is ModScriptHost host) host.Attach(session);
+
+            if (session.Random is SeededRandom sr) sr.RestoreState(save.RandomState);
+            session._serial = save.Serial;
+            session.Actions = save.Actions;
+            session.State = save.SessionState;
+            session.Scheduler.RestoreTime(save.SchedulerTime);
+
+            // 1. 构建英雄与快照属性/背包/Buff（不自动触发开局赠送装备与 Buff Apply 副作用）。
+            var heroDef = database.Heroes[save.HeroId];
+            var hero = new Hero(session, heroDef, restoreMode: true)
+            {
+                Time = save.Hero.Time,
+                TickRemainder = save.Hero.TickRemainder
+            };
+            hero.AlchemyEnergy = save.AlchemyEnergy;
+            if (save.IdentificationState is {} knowledge) session.IdentificationState.RestoreSnapshot(knowledge);
+            if (save.RunStats is {} stats)
+            {
+                session.RunStats.DeepestFloor = Math.Max(1, stats.DeepestFloor);
+                session.RunStats.EnemiesSlain = stats.EnemiesSlain;
+                session.RunStats.BossesSlain = stats.BossesSlain;
+                session.RunStats.GoldCollected = stats.GoldCollected;
+                session.RunStats.FoodEaten = stats.FoodEaten;
+                session.RunStats.ItemsCrafted = stats.ItemsCrafted;
+                session.RunStats.DeathCauseId = stats.DeathCauseId;
+                session.RunStats.DeathCauseKind = stats.DeathCauseKind;
+            }
+            else
+            {
+                session.RunStats.DeepestFloor = Math.Max(1, save.Depth);
+            }
+            hero.RestoreHungerStage(save.Hero.HungerStage);
+            RestoreStatsAndBuffs(hero, save.Hero.BaseStats, save.Hero.Modifiers, save.Hero.Buffs, database);
+
+            foreach (var savedItem in save.Hero.Inventory.Items)
+            {
+                var item = session.RestoreItem(savedItem, save.SaveVersion);
+                hero.Inventory.RestoreItem(item, savedItem.EquippedSlot);
+            }
+            for (int i = 0; i < save.Hero.Inventory.QuickSlots.Length; i++)
+                hero.Inventory.RestoreQuickSlot(i, save.Hero.Inventory.QuickSlots[i]);
+            hero.MarkDeadForRestore();
+            session.Hero = hero;
+
+            // 2. 逐层恢复地图、设施、地面物品与怪物。
+            foreach (var sf in save.Floors)
+            {
+                var map = new LevelMap(sf.Width, sf.Height, sf.RegionId, sf.Depth, sf.Seed, database.Facilities);
+                bool[] explored = new bool[sf.Width * sf.Height];
+                for (int i = 0; i < explored.Length && i < sf.ExploredMask.Length; i++)
+                    explored[i] = sf.ExploredMask[i] == '1';
+                map.RestoreTerrainAndExplored(sf.Terrain, explored, sf.EntrancePos, sf.ExitPos, sf.IsExitLocked);
+                map.Rooms.AddRange(sf.Rooms);
+                map.MonsterSpawnCandidates.AddRange(sf.MonsterSpawnCandidates);
+                map.ItemPlacementCandidates.AddRange(sf.ItemPlacementCandidates);
+
+                foreach (var fac in sf.Facilities)
+                {
+                    if (!database.Facilities.TryGet(fac.DefinitionId, out var facDef))
+                        throw new InvalidDataException($"存档中引用了不存在的设施定义 {fac.DefinitionId}。");
+                    var instance = new FacilityInstance(fac.Id, facDef, fac.Position, fac.State);
+                    foreach (var (k, v) in fac.CustomState)
+                        instance.CustomState[k] = ConvertJsonElement(v);
+                    map.RestoreFacility(instance, fac.GroundTerrain);
+                }
+
+                foreach (var gi in sf.GroundItems)
+                {
+                    var item = session.RestoreItem(gi.Item, save.SaveVersion);
+                    session._ground[gi.ItemInstanceId] = item;
+                    map.GroundItems.Add(new GroundItem(gi.ItemInstanceId, gi.Position));
+                }
+
+                var floor = new Floor(map) { PausedAt = sf.PausedAt };
+                foreach (var sm in sf.Mobs)
+                {
+                    var mob = new Mob(session, database.Mobs[sm.DefinitionId], sm.Id)
+                    {
+                        Time = sm.Time,
+                        TickRemainder = sm.TickRemainder,
+                        State = sm.State,
+                        LastKnownHero = sm.LastKnownHero,
+                        SeesHero = sm.SeesHero,
+                        DoorAmbush = sm.DoorAmbush,
+                        GivesRewards = sm.GivesRewards,
+                        ChargeRemaining = sm.ChargeRemaining,
+                        ChargeCooldown = sm.ChargeCooldown,
+                        ActionCost = sm.ActionCost
+                    };
+                    RestoreStatsAndBuffs(mob, sm.BaseStats, sm.Modifiers, sm.Buffs, database);
+                    mob.MarkDeadForRestore();
+                    if (!map.TryPlaceActor(mob, sm.Position))
+                        throw new InvalidOperationException($"恢复怪物 {sm.Id} 至 {sm.Position} 失败。");
+                    floor.Mobs.Add(mob);
+                }
+                if (sf.Blobs != null)
+                {
+                    foreach (var sb in sf.Blobs)
+                    {
+                        if (sb.Cells == null || sb.Cells.Count == 0) continue;
+                        var blob = new Blob($"blob:{sf.Depth}:{sb.BlobTypeId}:{session.NextSerial()}", sb.BlobTypeId, session);
+                        foreach (var cell in sb.Cells)
+                            blob.Seed(map, cell.Cell, cell.Volume);
+                        floor.Blobs[sb.BlobTypeId] = blob;
+                    }
+                }
+                session._floors.Add(sf.Depth, floor);
+            }
+
+            if (!session._floors.TryGetValue(save.Depth, out var currentFloor))
+                throw new InvalidDataException($"存档缺少当前所在深度 {save.Depth} 的楼层数据。");
+
+            session._floor = currentFloor;
+            if (!session.Map.TryPlaceActor(hero, save.Hero.Position))
+                throw new InvalidOperationException($"恢复英雄位置 {save.Hero.Position} 失败。");
+
+            // 3. 重新挂载当前层所有演员进调度器；若尚处于游玩状态，重算当前视野并推进至玩家待输入状态。
+            session.Scheduler.Add(hero);
+            foreach (var mob in currentFloor.Mobs)
+                session.Scheduler.Add(mob);
+            foreach (var blob in currentFloor.Blobs.Values)
+            {
+                blob.Time = session.Scheduler.Time;
+                session.Scheduler.Add(blob);
+            }
+
+            hero.RefreshVision();
+            if (save.SessionState == SessionState.Playing && hero.IsAlive)
+                session.Scheduler.StepUntilPlayerTurn();
+            else
+                session.Scheduler.EndGame();
+
+            return session;
+        }
+        catch
+        {
+            session.Dispose();
+            throw;
+        }
+    }
+
+    private static void RestoreStatsAndBuffs(Character target, IReadOnlyDictionary<string, double> baseStats,
+        IReadOnlyList<SavedStatModifier> modifiers, IReadOnlyList<SavedBuff> buffs, GameDatabase database)
+    {
+        foreach (var (statId, val) in baseStats)
+            target.Stats.SetBase(statId, val);
+        foreach (var mod in modifiers)
+            target.Stats.AddModifier(new StatModifier(mod.SourceId, mod.StatId, mod.Operation, mod.Value, mod.Priority));
+        foreach (var buff in buffs)
+            target.RestoreBuff(database.Buffs[buff.DefinitionId], buff.Remaining, buff.Age);
+    }
+
+    private static object? ConvertJsonElement(JsonElement el) => el.ValueKind switch
+    {
+        JsonValueKind.Null or JsonValueKind.Undefined => null,
+        JsonValueKind.True => true,
+        JsonValueKind.False => false,
+        JsonValueKind.Number => el.TryGetInt64(out long l) ? l : el.GetDouble(),
+        JsonValueKind.String => el.GetString(),
+        _ => el.Clone()
+    };
+}

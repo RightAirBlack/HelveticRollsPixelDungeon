@@ -1,0 +1,25 @@
+{
+  "id": "base:shield",
+  "name_key": "buffs.shield.name",
+  "description_key": "buffs.shield.description",
+  "default_duration": 20,
+  "is_negative": false,
+  "tags": [
+    "shielded"
+  ],
+  "icon_key": "shield",
+  "modifiers": [
+    {
+      "source_id": "base:shield",
+      "stat_id": "base:defense_min",
+      "operation": "Flat",
+      "value": 2
+    },
+    {
+      "source_id": "base:shield",
+      "stat_id": "base:defense_max",
+      "operation": "Flat",
+      "value": 2
+    }
+  ]
+}

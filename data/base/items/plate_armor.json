@@ -1,0 +1,20 @@
+{
+  "id": "base:plate_armor",
+  "name_key": "items.plate_armor.name",
+  "description_key": "items.plate_armor.description",
+  "category": "armor",
+  "subcategory": "armor",
+  "default_action": "equip",
+  "aspects": {
+    "steel": 5
+  },
+  "sprite_sheet_id": "base:items_sheet",
+  "icon_key": "plate_armor",
+  "tier": 5,
+  "equip_slot": "Armor",
+  "strength_requirement": 18,
+  "base_values": {
+    "defense_min": 4,
+    "defense_max": 10
+  }
+}

@@ -1,0 +1,66 @@
+[
+  {
+    "id": "base:guide_exploration",
+    "section": "exploration",
+    "order": 1,
+    "title_key": "guide.exploration.title",
+    "body_key": "guide.exploration.body",
+    "icon_key": "torch"
+  },
+  {
+    "id": "base:guide_ambush",
+    "section": "ambush",
+    "order": 2,
+    "title_key": "guide.ambush.title",
+    "body_key": "guide.ambush.body",
+    "icon_key": "dagger"
+  },
+  {
+    "id": "base:guide_equipment",
+    "section": "equipment",
+    "order": 3,
+    "title_key": "guide.equipment.title",
+    "body_key": "guide.equipment.body",
+    "icon_key": "sword"
+  },
+  {
+    "id": "base:guide_magic",
+    "section": "magic",
+    "order": 4,
+    "title_key": "guide.magic.title",
+    "body_key": "guide.magic.body",
+    "icon_key": "stylus"
+  },
+  {
+    "id": "base:guide_guns",
+    "section": "guns",
+    "order": 5,
+    "title_key": "guide.guns.title",
+    "body_key": "guide.guns.body",
+    "icon_key": "steel_handgun"
+  },
+  {
+    "id": "base:guide_identification",
+    "section": "identification",
+    "order": 6,
+    "title_key": "guide.identification.title",
+    "body_key": "guide.identification.body",
+    "icon_key": "scroll_identify"
+  },
+  {
+    "id": "base:guide_alchemy",
+    "section": "alchemy",
+    "order": 7,
+    "title_key": "guide.alchemy.title",
+    "body_key": "guide.alchemy.body",
+    "icon_key": "energy_crystal"
+  },
+  {
+    "id": "base:guide_supplies",
+    "section": "supplies",
+    "order": 8,
+    "title_key": "guide.supplies.title",
+    "body_key": "guide.supplies.body",
+    "icon_key": "waterskin"
+  }
+]

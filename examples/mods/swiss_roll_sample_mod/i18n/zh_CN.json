@@ -1,0 +1,12 @@
+{
+  "stats.sweetness.name": "甜度",
+  "items.swiss_roll_cake.name": "<item>奶油瑞士卷</item>",
+  "items.swiss_roll_cake.description": "松软香甜的瑞士卷，吃下后可补充饱食度并恢复 <heal>5</heal> 点生命。",
+  "facilities.swiss_roll_display.name": "瑞士卷展示台",
+  "facilities.swiss_roll_display.description": "摆放着精致奶油瑞士卷的高清展示台，靠上去可以品尝一份。",
+  "mobs.cream_slime.name": "<mob>奶油史莱姆</mob>",
+  "mobs.cream_slime.description": "散发香甜奶油气息的史莱姆，攻击性不高但十分滑溜。",
+  "sample_mod.ate_roll": "你享用了<item>奶油瑞士卷</item>，恢复了<heal>{amount}</heal>点生命。",
+  "sample_mod.got_gift": "你从<item>瑞士卷展示台</item>取走了一份点心！",
+  "sample_mod.ward_blocked": "<warn>奶油护佑</warn>减免了伤害！"
+}

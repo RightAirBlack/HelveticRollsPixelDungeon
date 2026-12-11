@@ -1,0 +1,24 @@
+{
+  "id": "base:potion_haste",
+  "name_key": "items.potion_haste.name",
+  "description_key": "items.potion_haste.description",
+  "category": "potion",
+  "subcategory": "potion",
+  "default_action": "drink",
+  "aspects": {
+    "glass": 1
+  },
+  "sprite_sheet_id": "base:items_sheet",
+  "icon_key": "potion_haste",
+  "stackable": true,
+  "identifiable": true,
+  "behaviors": [
+    {
+      "behavior_id": "apply_buff_on_use",
+      "trigger": "use",
+      "params": {
+        "buff_id": "base:haste"
+      }
+    }
+  ]
+}

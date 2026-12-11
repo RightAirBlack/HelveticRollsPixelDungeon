@@ -1,0 +1,11 @@
+{
+  "id": "base:light",
+  "name_key": "buffs.light.name",
+  "description_key": "buffs.light.description",
+  "default_duration": 200,
+  "is_negative": false,
+  "tags": [
+    "illuminated"
+  ],
+  "icon_key": "light"
+}

@@ -1,0 +1,44 @@
+{
+  "id": "base:door",
+  "name_key": "facilities.door.name",
+  "description_key": "facilities.door.description",
+  "blocks_movement": true,
+  "blocks_vision": true,
+  "is_interactable": true,
+  "sprite_id": "base:sewers_door_closed",
+  "default_state": "closed",
+  "default_frame": "closed",
+  "tags": [
+    "door"
+  ],
+  "states": {
+    "open": {
+      "sprite_id": "base:sewers_door_open",
+      "frame": "open",
+      "blocks_movement": false,
+      "blocks_vision": false
+    },
+    "locked": {
+      "sprite_id": "base:sewers_door_locked",
+      "frame": "locked"
+    },
+    "crystal": {
+      "sprite_id": "base:sewers_door_crystal",
+      "frame": "crystal",
+      "blocks_vision": false
+    },
+    "sideways_closed": {
+      "sprite_id": "base:sewers_door_sideways_closed",
+      "frame": "closed"
+    },
+    "sideways_locked": {
+      "sprite_id": "base:sewers_door_sideways_locked",
+      "frame": "locked"
+    },
+    "sideways_crystal": {
+      "sprite_id": "base:sewers_door_sideways_crystal",
+      "frame": "crystal",
+      "blocks_vision": false
+    }
+  }
+}

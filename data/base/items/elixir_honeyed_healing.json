@@ -1,0 +1,31 @@
+{
+  "id": "base:elixir_honeyed_healing",
+  "name_key": "items.elixir_honeyed_healing.name",
+  "description_key": "items.elixir_honeyed_healing.description",
+  "category": "potion",
+  "subcategory": "brew_elixir",
+  "default_action": "drink",
+  "aspects": {
+    "glass": 1
+  },
+  "sprite_sheet_id": "base:items_sheet",
+  "icon_key": "elixir_honeyed_healing",
+  "stackable": true,
+  "identified": true,
+  "behaviors": [
+    {
+      "behavior_id": "heal_hp",
+      "trigger": "use",
+      "params": {
+        "amount": 18
+      }
+    },
+    {
+      "behavior_id": "restore_hunger",
+      "trigger": "use",
+      "params": {
+        "amount": 70
+      }
+    }
+  ]
+}

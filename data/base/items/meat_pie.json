@@ -1,0 +1,31 @@
+{
+  "id": "base:meat_pie",
+  "name_key": "items.meat_pie.name",
+  "description_key": "items.meat_pie.description",
+  "category": "food",
+  "subcategory": "food",
+  "default_action": "eat",
+  "aspects": {
+    "large": 1
+  },
+  "sprite_sheet_id": "base:items_sheet",
+  "icon_key": "meat_pie",
+  "stackable": true,
+  "identified": true,
+  "behaviors": [
+    {
+      "behavior_id": "restore_hunger",
+      "trigger": "use",
+      "params": {
+        "amount": 320
+      }
+    },
+    {
+      "behavior_id": "apply_buff_on_use",
+      "trigger": "use",
+      "params": {
+        "buff_id": "base:well_fed"
+      }
+    }
+  ]
+}

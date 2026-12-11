@@ -1,0 +1,19 @@
+{
+  "id": "base:burning",
+  "name_key": "buffs.burning.name",
+  "description_key": "buffs.burning.description",
+  "default_duration": 8,
+  "is_negative": true,
+  "tags": [
+    "burning"
+  ],
+  "icon_key": "burning",
+  "behaviors": [
+    {
+      "behavior_id": "burning_dot",
+      "params": {
+        "damage": 1
+      }
+    }
+  ]
+}

@@ -1,0 +1,22 @@
+{
+  "id": "base:scroll_remove_curse",
+  "name_key": "items.scroll_remove_curse.name",
+  "description_key": "items.scroll_remove_curse.description",
+  "category": "scroll",
+  "subcategory": "scroll",
+  "default_action": "read",
+  "aspects": {
+    "paper": 2
+  },
+  "sprite_sheet_id": "base:items_sheet",
+  "icon_key": "scroll_remove_curse",
+  "stackable": true,
+  "identifiable": true,
+  "behaviors": [
+    {
+      "behavior_id": "scroll_remove_curse",
+      "trigger": "use",
+      "params": {}
+    }
+  ]
+}

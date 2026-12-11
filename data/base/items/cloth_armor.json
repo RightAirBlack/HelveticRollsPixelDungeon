@@ -1,0 +1,19 @@
+{
+  "id": "base:cloth_armor",
+  "name_key": "items.cloth_armor.name",
+  "description_key": "items.cloth_armor.description",
+  "category": "armor",
+  "equip_slot": "Armor",
+  "base_values": {
+    "defense_min": 0,
+    "defense_max": 2
+  },
+  "sprite_sheet_id": "base:items_sheet",
+  "icon_key": "cloth_armor",
+  "subcategory": "armor",
+  "default_action": "equip",
+  "aspects": {
+    "fabric": 1
+  },
+  "tier": 1
+}

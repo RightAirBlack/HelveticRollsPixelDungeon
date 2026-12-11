@@ -1,0 +1,24 @@
+{
+  "id": "base:energy_crystal",
+  "name_key": "items.energy_crystal.name",
+  "description_key": "items.energy_crystal.description",
+  "category": "misc_consumable",
+  "subcategory": "misc_consumable",
+  "default_action": "use",
+  "aspects": {
+    "inorganic": 2
+  },
+  "sprite_sheet_id": "base:items_sheet",
+  "icon_key": "energy_crystal",
+  "stackable": true,
+  "identified": true,
+  "behaviors": [
+    {
+      "behavior_id": "gain_alchemy_energy",
+      "trigger": "use",
+      "params": {
+        "amount": 6
+      }
+    }
+  ]
+}

@@ -1,0 +1,29 @@
+{
+  "id": "base:potion_invisibility",
+  "name_key": "items.potion_invisibility.name",
+  "description_key": "items.potion_invisibility.description",
+  "category": "potion",
+  "stackable": true,
+  "behaviors": [
+    {
+      "behavior_id": "apply_buff_on_use",
+      "trigger": "use",
+      "params": {
+        "buff_id": "base:invisibility"
+      }
+    }
+  ],
+  "sprite_sheet_id": "base:items_sheet",
+  "icon_key": "potion_invisibility",
+  "extra": {
+    "glow_color": "#66DDFF",
+    "glow_period": 1.15,
+    "glow_particle": "Spark"
+  },
+  "subcategory": "potion",
+  "default_action": "drink",
+  "aspects": {
+    "glass": 1
+  },
+  "identifiable": true
+}

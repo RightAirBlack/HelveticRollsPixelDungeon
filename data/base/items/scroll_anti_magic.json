@@ -1,0 +1,24 @@
+{
+  "id": "base:scroll_anti_magic",
+  "name_key": "items.scroll_anti_magic.name",
+  "description_key": "items.scroll_anti_magic.description",
+  "category": "scroll",
+  "subcategory": "exotic_scroll",
+  "default_action": "read",
+  "aspects": {
+    "paper": 2
+  },
+  "sprite_sheet_id": "base:items_sheet",
+  "icon_key": "scroll_anti_magic",
+  "stackable": true,
+  "identified": true,
+  "behaviors": [
+    {
+      "behavior_id": "apply_buff_on_use",
+      "trigger": "use",
+      "params": {
+        "buff_id": "base:arcane_armor"
+      }
+    }
+  ]
+}

@@ -1,0 +1,21 @@
+{
+  "id": "base:grass_drops",
+  "entries": [
+    {
+      "item_id": "base:dewdrop",
+      "weight": 3,
+      "min_count": 1,
+      "max_count": 1,
+      "min_depth": 1,
+      "max_depth": 5
+    },
+    {
+      "item_id": "base:grass_seed",
+      "weight": 1,
+      "min_count": 1,
+      "max_count": 1,
+      "min_depth": 1,
+      "max_depth": 5
+    }
+  ]
+}

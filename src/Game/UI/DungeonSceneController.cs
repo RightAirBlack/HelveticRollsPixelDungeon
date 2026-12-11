@@ -1,0 +1,2035 @@
+using Godot;
+using HelveticRolls.Core.Actors;
+using HelveticRolls.Core.Commands;
+using HelveticRolls.Core.Common;
+using HelveticRolls.Core.Events;
+using HelveticRolls.Core.Items;
+using HelveticRollsPixelDungeon.Audio;
+using HelveticRollsPixelDungeon.Bootstrap;
+using HelveticRollsPixelDungeon.Input;
+using HelveticRollsPixelDungeon.Rendering;
+
+namespace HelveticRollsPixelDungeon.UI;
+
+/// <summary>
+/// 严格复刻原版桌面/移动双端手感的地牢主场景控制器：
+/// - 根节点 MouseFilter = Ignore，确保所有空余屏幕点击穿透到 DungeonInputController；
+/// - 左上 StatusPane（点击头像开 WndHero，点击 Buff 图标开 WndInfoBuff）；
+/// - 右上 MenuPane 严格对齐原版坐标（左 7px 楼层按钮 + 32x16 底板上的 JournalButton 与 MenuButton）；
+/// - 顶部居中 BossHealthBar；
+/// - 底部 Toolbar（Wait/Search/4 快捷栏支持空槽直选绑定与右键解绑/Bag + 右侧拾取真实物品图标的 Chrome.Tag 按钮）；
+/// - 拾取物品在 HudLayer 播放从地面格飞入背包按钮的原版抛物线动画。
+/// </summary>
+public partial class DungeonSceneController : Control
+{
+    private readonly GameApp _app = GameApp.Instance;
+    private GameSession _session = null!;
+    private int _uiScale = 3;
+    private int _interfaceSize = 2;
+
+    private CanvasLayer _hudLayer = null!;
+    private CanvasLayer _modalLayer = null!;
+    private DungeonRenderer _renderer = null!;
+    private DungeonCamera _camera = null!;
+    private DungeonInputController _input = null!;
+    private AudioManager _audio = null!;
+
+    // 左上 StatusPane
+    private Control _hpClip = null!;
+    private Control _expClip = null!;
+    private Label _hpText = null!;
+    private Label _expText = null!;
+    private Label _levelText = null!;
+    private Label _strText = null!;
+    private Label _hungerLabel = null!;
+    private Control _energyRow = null!;
+    private Label _energyLabel = null!;
+    private HBoxContainer _buffIconsBox = null!;
+    private bool _lowHpWarnPulse;
+    private int _lastAvatarTier = -1;
+    private TextureRect _avatarRect = null!;
+    private Button _avatarBtn = null!;
+    private TurnClockIndicator _turnClock = null!;
+
+    // 顶部居中 BossHealthBar
+    private Control _bossBarRoot = null!;
+    private Control _bossHpClip = null!;
+    private Label _bossHpText = null!;
+    private bool _bossEncounteredOnFloor;
+    private PanelContainer _examineBanner = null!;
+    private Label _examineLabel = null!;
+
+    // 右上 MenuPane
+    private Label _floorDepthText = null!;
+    private Label _regionMiniLabel = null!;
+    private Button _logBtn = null!;
+    private Button _menuBtn = null!;
+
+    // 底部日志 + Toolbar
+    private RichTextLabel _recentLogView = null!;
+    private readonly List<string> _logHistory = [];
+    private readonly QuickSlotUi[] _quickSlots = new QuickSlotUi[4];
+    private Button _waitBtn = null!;
+    private Button _searchBtn = null!;
+    private Button _exploreBtn = null!;
+    private Button _bagBtn = null!;
+    private Button _switchWeaponBtn = null!;
+    private Button _contextBtn = null!;
+
+    // 原版模态弹窗与过渡层
+    private JournalDialog _journalDialog = null!;
+    private RankingsDialog _rankingsDialog = null!;
+    private HeroInfoDialog _heroInfoDialog = null!;
+    private BuffInfoDialog _buffInfoDialog = null!;
+    private InventoryDialog _inventoryDialog = null!;
+    private AlchemyPotDialog _alchemyPotDialog = null!;
+    private SettingsDialog _settingsDialog = null!;
+    private CellInfoDialog _cellInfoDialog = null!;
+
+    private ItemInstance? _pendingTargetItem;
+    private TargetingActionKind _pendingTargetKind;
+
+    private Control _pauseOverlay = null!;
+    private VBoxContainer _pauseButtonsBox = null!;
+
+    private Control _endOverlay = null!;
+    private TextureRect _endBanner = null!;
+    private Label _endTitle = null!;
+    private Label _endDesc = null!;
+    private Button _endRankingsBtn = null!;
+    private Button _endMenuBtn = null!;
+
+    private ColorRect _transitionFade = null!;
+    private Label _transitionLabel = null!;
+    private FloatingTextLayer _floatingTextLayer = null!;
+
+    private readonly List<IDisposable> _subscriptions = [];
+    private float _warnTimer;
+
+    // 底部等待/放大镜按钮长按检测与快捷栏闪烁计时
+    private bool _waitBtnHeld;
+    private double _waitBtnHoldTime;
+    private bool _waitBtnTriggeredLong;
+    private bool _searchBtnHeld;
+    private double _searchBtnHoldTime;
+    private bool _searchBtnTriggeredLong;
+    private float _quickSlotTwinkleTimer;
+
+    private sealed class QuickSlotUi
+    {
+        public required Button Button { get; init; }
+        public required TextureRect ItemIcon { get; init; }
+        public required ItemSlotBadgeOverlay Badges { get; init; }
+        public required ColorRect TwinkleDot { get; init; }
+        public ItemVisualEffects.ItemGlowSpec? Glow { get; set; }
+    }
+
+    public override void _Ready()
+    {
+        Theme = ThemeFactory.GetDefaultTheme();
+        SetAnchorsPreset(LayoutPreset.FullRect);
+        // 关键：根节点必须 Ignore，否则会全屏吃掉鼠标点击，导致地牢地图无法点击！
+        MouseFilter = MouseFilterEnum.Ignore;
+
+        _session = _app.CurrentSession ?? _app.StartNewGame(1);
+
+        Vector2 viewSize = GetViewportRect().Size;
+        if (viewSize.X <= 1f || viewSize.Y <= 1f) viewSize = new Vector2(1152f, 648f);
+        _uiScale = PixelUiFactory.GetEffectiveUiScale(viewSize);
+        _interfaceSize = _app.Settings.InterfaceSize;
+
+        BuildWorldNodes();
+        BuildHud();
+        BuildOverlays();
+        BindSessionEvents();
+
+        _app.Settings.Changed += OnSettingsChanged;
+        if (AudioServer.GetDriverName() != "Dummy") _audio.BindSession(_session);
+        _renderer.BindSession(_session);
+        _camera.SnapToWorld(DungeonRenderer.GridToWorldCenter(_session.Hero.Position));
+
+        _input.Session = _session;
+        _input.Renderer = _renderer;
+        _input.Camera = _camera;
+        _input.InventoryToggleRequested += ToggleInventory;
+        _input.HeroInfoToggleRequested += () => OpenHeroInfo(0);
+        _input.JournalToggleRequested += () => OpenJournal(0);
+        _input.PauseMenuToggleRequested += HandleEscapePressed;
+        _input.ShortWaitRequested += ShortWait;
+        _input.SearchButtonRequested += OnExamineOrSearchPressed;
+        _input.DirectSearchRequested += RunDirectSearch;
+        _input.CellExamined += HandleExamineCell;
+        _input.ExamineCancelled += CancelCellSelection;
+        _input.CellTargeted += HandleTargetCell;
+        _input.TargetCancelled += CancelCellSelection;
+        _input.QuickSlotRequested += TriggerQuickSlot;
+        _input.ItemPickedUp += PlayPickupFlightAnimation;
+        _input.CommandExecuted += RefreshHud;
+        _input.RestingChanged += sleeping => _renderer.SetSleeping(sleeping);
+        _input.RestingMessage += key => AppendLog(_app.BbCode(key));
+        _input.AutoExploreMessage += key => AppendLog(_app.BbCode(key));
+        _renderer.FloatingTextRequested += SpawnScreenFloatingText;
+
+        AppendLog(_app.BbCode("ui.welcome"));
+        foreach (var warn in _app.PendingLoadWarnings)
+            AppendLog(_app.BbCode("ui.slots.mod_warning", new Dictionary<string, object?> { ["message"] = warn.Message }));
+
+        PlayFloorIntro(_session.Map.Depth);
+        RefreshHud();
+    }
+
+    public override void _Process(double delta)
+    {
+        if (IsInstanceValid(_input) && IsInstanceValid(_renderer))
+            _input.IsAnimationBlocking = _renderer.IsVisualTimelineBusy;
+
+        if (_lowHpWarnPulse)
+        {
+            _warnTimer += (float)delta * 4.5f;
+            float pulse = 0.55f + 0.45f * Mathf.Sin(_warnTimer);
+            _avatarRect.Modulate = new Color(1f, pulse, pulse, 1f);
+        }
+        else if (_session.Hero.IsAlive)
+        {
+            _avatarRect.Modulate = Colors.White;
+        }
+
+        _turnClock?.UpdateState(_session.Scheduler.Time, _session.Hero.IsAlive && _input.IsBusy, (float)delta);
+
+        // 工具栏按钮长按判定：等待按钮 >=0.45s 睡眠，放大镜 >=0.45s 直接搜索
+        const double HoldThreshold = 0.45;
+        if (_waitBtnHeld && !_waitBtnTriggeredLong)
+        {
+            _waitBtnHoldTime += delta;
+            if (_waitBtnHoldTime >= HoldThreshold)
+            {
+                _waitBtnTriggeredLong = true;
+                _input.StartResting();
+            }
+        }
+        if (_searchBtnHeld && !_searchBtnTriggeredLong)
+        {
+            _searchBtnHoldTime += delta;
+            if (_searchBtnHoldTime >= HoldThreshold)
+            {
+                _searchBtnTriggeredLong = true;
+                RunDirectSearch();
+            }
+        }
+
+        // 快捷栏发光物品星芒微闪
+        _quickSlotTwinkleTimer -= (float)delta;
+        if (_quickSlotTwinkleTimer <= 0f)
+        {
+            bool hidePhase = _quickSlotTwinkleTimer < -0.5f;
+            _quickSlotTwinkleTimer = 0.28f;
+            foreach (var q in _quickSlots)
+            {
+                if (q == null || !IsInstanceValid(q.TwinkleDot)) continue;
+                if (q.Glow is not { } spec || !q.ItemIcon.Visible || hidePhase || Random.Shared.NextDouble() > 0.45)
+                {
+                    q.TwinkleDot.Visible = false;
+                }
+                else
+                {
+                    Vector2 sz = q.Button.CustomMinimumSize;
+                    q.TwinkleDot.Position = new Vector2(
+                        6f + (float)Random.Shared.NextDouble() * MathF.Max(4f, sz.X - 14f),
+                        6f + (float)Random.Shared.NextDouble() * MathF.Max(4f, sz.Y - 14f));
+                    q.TwinkleDot.Color = spec.GlowColor.Lightened(0.45f);
+                    q.TwinkleDot.Visible = true;
+                }
+            }
+        }
+    }
+
+    public override void _Notification(int what)
+    {
+        if (what == NotificationWMCloseRequest && _app.CurrentSession is { State: SessionState.Playing })
+            _app.SaveCurrentSlot();
+    }
+
+    public override void _ExitTree()
+    {
+        _app.Settings.Changed -= OnSettingsChanged;
+        foreach (var sub in _subscriptions) sub.Dispose();
+        _subscriptions.Clear();
+    }
+
+    private void OnSettingsChanged()
+    {
+        if (!IsInsideTree()) return;
+        Vector2 viewSize = GetViewportRect().Size;
+        if (viewSize.X <= 1f || viewSize.Y <= 1f) viewSize = new Vector2(1152f, 648f);
+        int nextScale = PixelUiFactory.GetEffectiveUiScale(viewSize);
+        int nextMode = _app.Settings.InterfaceSize;
+
+        if (nextScale != _uiScale || nextMode != _interfaceSize)
+        {
+            _uiScale = nextScale;
+            _interfaceSize = nextMode;
+            bool reopenSettings = IsInstanceValid(_settingsDialog) && _settingsDialog.Visible;
+            RebuildHudAndOverlays(reopenSettings);
+            return;
+        }
+
+        _renderer.UpdateFogOfWar(_session.Map);
+        RefreshHud();
+    }
+
+    private void RebuildHudAndOverlays(bool reopenSettings)
+    {
+        if (IsInstanceValid(_hudLayer))
+        {
+            RemoveChild(_hudLayer);
+            _hudLayer.QueueFree();
+        }
+        if (IsInstanceValid(_modalLayer))
+        {
+            RemoveChild(_modalLayer);
+            _modalLayer.QueueFree();
+        }
+
+        BuildHud();
+        BuildOverlays();
+        RefreshHud();
+        int recentStart = Math.Max(0, _logHistory.Count - 4);
+        _recentLogView.Text = string.Join("\n", _logHistory.Skip(recentStart));
+
+        if (reopenSettings)
+            _settingsDialog.Open();
+        UpdateBlockingState();
+    }
+
+    private void BuildWorldNodes()
+    {
+        var worldRoot = new Node2D { Name = "WorldRoot" };
+        AddChild(worldRoot);
+
+        _camera = new DungeonCamera { Name = "DungeonCamera" };
+        worldRoot.AddChild(_camera);
+
+        _renderer = new DungeonRenderer { Name = "DungeonRenderer" };
+        worldRoot.AddChild(_renderer);
+
+        _input = new DungeonInputController { Name = "DungeonInput" };
+        AddChild(_input);
+
+        _audio = new AudioManager { Name = "AudioManager" };
+        AddChild(_audio);
+    }
+
+    private void BuildHud()
+    {
+        _hudLayer = new CanvasLayer { Name = "HudLayer", Layer = 5 };
+        AddChild(_hudLayer);
+
+        var root = new Control { Theme = ThemeFactory.GetDefaultTheme(), MouseFilter = MouseFilterEnum.Ignore };
+        _hudLayer.AddChild(root);
+        PixelUiFactory.ConfigureFullscreenModal(root);
+
+        _floatingTextLayer = new FloatingTextLayer { Name = "FloatingTextLayer" };
+        root.AddChild(_floatingTextLayer);
+
+        BuildStatusPane(root);
+        BuildBossBar(root);
+        BuildMenuPane(root);
+        BuildBottomHud(root);
+        BuildTransitionOverlay(_hudLayer);
+    }
+
+    private void BuildExamineBanner(Control parent)
+    {
+        _examineBanner = new PanelContainer
+        {
+            Visible = false,
+            MouseFilter = MouseFilterEnum.Ignore
+        };
+        _examineBanner.AddThemeStyleboxOverride("panel",
+            PixelUiFactory.GetChromeStyle(ChromeType.ToastTrHeavy, Math.Clamp(_uiScale, 2, 3), Colors.White, 12, 6));
+        _examineBanner.SizeFlagsHorizontal = SizeFlags.ShrinkCenter;
+        parent.AddChild(_examineBanner);
+
+        _examineLabel = new Label
+        {
+            HorizontalAlignment = HorizontalAlignment.Center,
+            MouseFilter = MouseFilterEnum.Ignore
+        };
+        _examineLabel.AddThemeFontSizeOverride("font_size", Math.Clamp(_uiScale * 4 + 3, 13, 18));
+        _examineLabel.AddThemeColorOverride("font_color", new Color(1f, 0.92f, 0.45f));
+        _examineLabel.AddThemeColorOverride("font_outline_color", new Color(0f, 0f, 0f, 0.9f));
+        _examineLabel.AddThemeConstantOverride("outline_size", 2);
+        var row = new HBoxContainer();
+        row.AddThemeConstantOverride("separation", 8);
+        _examineBanner.AddChild(row);
+        row.AddChild(_examineLabel);
+        var cancelBtn = new Button
+        {
+            Text = _app.Text("ui.cancel"),
+            CustomMinimumSize = new Vector2(56f, 28f),
+            FocusMode = FocusModeEnum.None
+        };
+        cancelBtn.AddThemeFontSizeOverride("font_size", Math.Clamp(_uiScale * 4 + 2, 12, 16));
+        PixelUiFactory.ApplyButtonChrome(cancelBtn, ChromeType.RedButton, Math.Clamp(_uiScale, 2, 3), 8, 3);
+        cancelBtn.Pressed += CancelCellSelection;
+        row.AddChild(cancelBtn);
+    }
+
+    private void BuildStatusPane(Control root)
+    {
+        var container = new Control
+        {
+            Position = new Vector2(8f, 8f),
+            Size = new Vector2(172f * _uiScale, 39f * _uiScale + 30f),
+            MouseFilter = MouseFilterEnum.Ignore
+        };
+        root.AddChild(container);
+
+        var bg = new Panel
+        {
+            Size = new Vector2(160f * _uiScale, 39f * _uiScale),
+            MouseFilter = MouseFilterEnum.Stop
+        };
+        bg.AddThemeStyleboxOverride("panel",
+            PixelUiFactory.CreateNinePatchStyle(
+                PixelUiFactory.StatusPanePath,
+                new Rect2I(0, 64, 41, 39),
+                33, 0, 4, 0, _uiScale, Colors.White, 0, 0));
+        container.AddChild(bg);
+
+        _avatarRect = new TextureRect
+        {
+            Position = new Vector2(15f * _uiScale - 6f * _uiScale, 15f * _uiScale - 7f * _uiScale),
+            Size = new Vector2(11f * _uiScale, 15f * _uiScale),
+            StretchMode = TextureRect.StretchModeEnum.Keep,
+            TextureFilter = TextureFilterEnum.Nearest,
+            MouseFilter = MouseFilterEnum.Ignore
+        };
+        container.AddChild(_avatarRect);
+        _lastAvatarTier = -1;
+        RefreshAvatar();
+
+        // 头像区透明热区按钮：点击弹出 WndHero
+        _avatarBtn = new Button
+        {
+            Flat = true,
+            Position = Vector2.Zero,
+            Size = new Vector2(30f * _uiScale, 39f * _uiScale),
+            MouseFilter = MouseFilterEnum.Stop,
+            TooltipText = _app.Text("ui.hero_info.tab_stats")
+        };
+        _avatarBtn.Pressed += () => OpenHeroInfo(0);
+        container.AddChild(_avatarBtn);
+
+        // 使用 ClipContents 容器承载满宽像素条，按百分比直接裁剪宽度，解决 TextureRect.KeepSize 锁死满格的问题
+        _hpClip = new Control
+        {
+            Position = new Vector2(30f * _uiScale, 19f * _uiScale),
+            Size = new Vector2(128f * _uiScale, 9f * _uiScale),
+            ClipContents = true,
+            MouseFilter = MouseFilterEnum.Ignore
+        };
+        container.AddChild(_hpClip);
+
+        var hpFill = new TextureRect
+        {
+            Texture = PixelUiFactory.GetScaledTexture(PixelUiFactory.StatusPanePath, new Rect2I(0, 103, 128, 9), _uiScale),
+            Size = new Vector2(128f * _uiScale, 9f * _uiScale),
+            StretchMode = TextureRect.StretchModeEnum.Keep,
+            TextureFilter = TextureFilterEnum.Nearest,
+            MouseFilter = MouseFilterEnum.Ignore
+        };
+        _hpClip.AddChild(hpFill);
+
+        _hpText = new Label
+        {
+            Position = new Vector2(30f * _uiScale, 19f * _uiScale),
+            Size = new Vector2(128f * _uiScale, 9f * _uiScale),
+            HorizontalAlignment = HorizontalAlignment.Center,
+            VerticalAlignment = VerticalAlignment.Center,
+            MouseFilter = MouseFilterEnum.Ignore
+        };
+        _hpText.AddThemeFontSizeOverride("font_size", Math.Clamp(_uiScale * 4 + 3, 11, 17));
+        _hpText.AddThemeColorOverride("font_color", new Color(1f, 1f, 1f, 0.85f));
+        _hpText.AddThemeColorOverride("font_outline_color", new Color(0f, 0f, 0f, 0.9f));
+        _hpText.AddThemeConstantOverride("outline_size", 2);
+        container.AddChild(_hpText);
+
+        _expClip = new Control
+        {
+            Position = new Vector2(30f * _uiScale, 30f * _uiScale),
+            Size = new Vector2(128f * _uiScale, 7f * _uiScale),
+            ClipContents = true,
+            MouseFilter = MouseFilterEnum.Ignore
+        };
+        container.AddChild(_expClip);
+
+        var expFill = new TextureRect
+        {
+            Texture = PixelUiFactory.GetScaledTexture(PixelUiFactory.StatusPanePath, new Rect2I(0, 121, 128, 7), _uiScale),
+            Size = new Vector2(128f * _uiScale, 7f * _uiScale),
+            StretchMode = TextureRect.StretchModeEnum.Keep,
+            TextureFilter = TextureFilterEnum.Nearest,
+            MouseFilter = MouseFilterEnum.Ignore
+        };
+        _expClip.AddChild(expFill);
+
+        _expText = new Label
+        {
+            Position = new Vector2(30f * _uiScale, 30f * _uiScale),
+            Size = new Vector2(128f * _uiScale, 7f * _uiScale),
+            HorizontalAlignment = HorizontalAlignment.Center,
+            VerticalAlignment = VerticalAlignment.Center,
+            MouseFilter = MouseFilterEnum.Ignore
+        };
+        _expText.AddThemeFontSizeOverride("font_size", Math.Clamp(_uiScale * 3 + 3, 10, 14));
+        _expText.AddThemeColorOverride("font_color", new Color(1f, 1f, 0.67f, 0.85f));
+        _expText.AddThemeColorOverride("font_outline_color", new Color(0f, 0f, 0f, 0.9f));
+        _expText.AddThemeConstantOverride("outline_size", 2);
+        container.AddChild(_expText);
+
+        _levelText = new Label
+        {
+            Position = new Vector2(0f, 30f * _uiScale),
+            Size = new Vector2(30f * _uiScale, 24f),
+            HorizontalAlignment = HorizontalAlignment.Center,
+            MouseFilter = MouseFilterEnum.Ignore
+        };
+        _levelText.AddThemeFontSizeOverride("font_size", Math.Clamp(_uiScale * 4 + 2, 10, 16));
+        _levelText.AddThemeColorOverride("font_color", new Color(1f, 1f, 0.67f));
+        container.AddChild(_levelText);
+
+        // 原版 StatusPane 右上方凹槽：放放大清晰且易点选的 Buff 图标栏
+        _buffIconsBox = new HBoxContainer
+        {
+            Position = new Vector2(31f * _uiScale + 2f, 2f * _uiScale + 1f),
+            Size = new Vector2(124f * _uiScale, 14f * _uiScale),
+            MouseFilter = MouseFilterEnum.Ignore
+        };
+        _buffIconsBox.AddThemeConstantOverride("separation", 5);
+        container.AddChild(_buffIconsBox);
+
+        // 原版 SPD StatusPane large 模式：CircleArc + BusyIndicator 位于状态栏右下角外侧 (bg.width + 1, bg.height - 9)
+        _turnClock = new TurnClockIndicator(_uiScale)
+        {
+            Position = new Vector2(161f * _uiScale, 30f * _uiScale)
+        };
+        container.AddChild(_turnClock);
+
+        var subRow = new HBoxContainer
+        {
+            Position = new Vector2(6f, 39f * _uiScale + 4f),
+            MouseFilter = MouseFilterEnum.Ignore
+        };
+        subRow.AddThemeConstantOverride("separation", 10);
+        container.AddChild(subRow);
+
+        _strText = new Label { MouseFilter = MouseFilterEnum.Ignore };
+        _strText.AddThemeFontSizeOverride("font_size", 14);
+        _strText.AddThemeColorOverride("font_color", new Color(0.9f, 0.9f, 0.95f));
+        subRow.AddChild(_strText);
+
+        _hungerLabel = new Label { MouseFilter = MouseFilterEnum.Ignore };
+        _hungerLabel.AddThemeFontSizeOverride("font_size", 14);
+        subRow.AddChild(_hungerLabel);
+
+        _energyRow = new HBoxContainer { MouseFilter = MouseFilterEnum.Ignore, Visible = false };
+        _energyRow.AddThemeConstantOverride("separation", 3);
+        subRow.AddChild(_energyRow);
+
+        _energyRow.AddChild(new TextureRect
+        {
+            Texture = PixelUiFactory.GetIcon(UiIcon.EnergySml, Math.Max(1, _uiScale - 1)),
+            StretchMode = TextureRect.StretchModeEnum.KeepCentered,
+            TextureFilter = TextureFilterEnum.Nearest,
+            MouseFilter = MouseFilterEnum.Ignore
+        });
+
+        _energyLabel = new Label { MouseFilter = MouseFilterEnum.Ignore };
+        _energyLabel.AddThemeFontSizeOverride("font_size", 14);
+        _energyLabel.AddThemeColorOverride("font_color", new Color(0.55f, 0.90f, 1f));
+        _energyRow.AddChild(_energyLabel);
+    }
+
+    private void BuildBossBar(Control root)
+    {
+        _bossBarRoot = new Control
+        {
+            CustomMinimumSize = new Vector2(64f * _uiScale, 22f * _uiScale),
+            Visible = false,
+            MouseFilter = MouseFilterEnum.Ignore
+        };
+        _bossBarRoot.SetAnchorsPreset(LayoutPreset.TopWide);
+        root.AddChild(_bossBarRoot);
+
+        var center = new CenterContainer { MouseFilter = MouseFilterEnum.Ignore };
+        center.SetAnchorsPreset(LayoutPreset.TopWide);
+        center.OffsetTop = 10f;
+        _bossBarRoot.AddChild(center);
+
+        var holder = new Control
+        {
+            CustomMinimumSize = new Vector2(64f * _uiScale, 16f * _uiScale),
+            MouseFilter = MouseFilterEnum.Stop
+        };
+        center.AddChild(holder);
+
+        var bg = new TextureRect
+        {
+            Texture = PixelUiFactory.GetScaledTexture(PixelUiFactory.BossHpPath, new Rect2I(0, 0, 64, 16), _uiScale),
+            StretchMode = TextureRect.StretchModeEnum.Keep,
+            TextureFilter = TextureFilterEnum.Nearest,
+            MouseFilter = MouseFilterEnum.Ignore
+        };
+        holder.AddChild(bg);
+
+        var skull = new TextureRect
+        {
+            Texture = PixelUiFactory.GetScaledTexture(PixelUiFactory.BossHpPath, new Rect2I(5, 18, 6, 6), _uiScale),
+            Position = new Vector2(5f * _uiScale, 5f * _uiScale),
+            TextureFilter = TextureFilterEnum.Nearest,
+            MouseFilter = MouseFilterEnum.Ignore
+        };
+        holder.AddChild(skull);
+
+        _bossHpClip = new Control
+        {
+            Position = new Vector2(15f * _uiScale, 3f * _uiScale),
+            Size = new Vector2(47f * _uiScale, 4f * _uiScale),
+            ClipContents = true,
+            MouseFilter = MouseFilterEnum.Ignore
+        };
+        holder.AddChild(_bossHpClip);
+
+        var bossHpFill = new TextureRect
+        {
+            Texture = PixelUiFactory.GetScaledTexture(PixelUiFactory.BossHpPath, new Rect2I(15, 19, 47, 4), _uiScale),
+            Size = new Vector2(47f * _uiScale, 4f * _uiScale),
+            StretchMode = TextureRect.StretchModeEnum.Keep,
+            TextureFilter = TextureFilterEnum.Nearest,
+            MouseFilter = MouseFilterEnum.Ignore
+        };
+        _bossHpClip.AddChild(bossHpFill);
+
+        _bossHpText = new Label
+        {
+            Position = new Vector2(15f * _uiScale, 8f * _uiScale),
+            Size = new Vector2(47f * _uiScale, 18f),
+            HorizontalAlignment = HorizontalAlignment.Center
+        };
+        _bossHpText.AddThemeFontSizeOverride("font_size", 11);
+        holder.AddChild(_bossHpText);
+    }
+
+    private void BuildMenuPane(Control root)
+    {
+        // 严格对齐原版 MenuPane.java：宽度 = 32*_uiScale 底板 + 左侧 10*_uiScale 楼层指示区 = 42*_uiScale
+        float paneW = 32f * _uiScale;
+        float depthColW = 10f * _uiScale;
+        float totalW = depthColW + paneW;
+
+        var anchorBox = new VBoxContainer { MouseFilter = MouseFilterEnum.Ignore };
+        anchorBox.SetAnchorsPreset(LayoutPreset.TopRight);
+        anchorBox.GrowHorizontal = GrowDirection.Begin;
+        anchorBox.OffsetLeft = -(totalW + 8f);
+        anchorBox.OffsetRight = -8f;
+        anchorBox.OffsetTop = 8f;
+        root.AddChild(anchorBox);
+
+        var paneHolder = new Control
+        {
+            CustomMinimumSize = new Vector2(totalW, 16f * _uiScale),
+            MouseFilter = MouseFilterEnum.Ignore
+        };
+        anchorBox.AddChild(paneHolder);
+
+        // 右侧原版 menu_pane.png 32×16 底板精确放置
+        var paneBg = new TextureRect
+        {
+            Texture = PixelUiFactory.GetScaledTexture(PixelUiFactory.MenuPanePath, new Rect2I(0, 0, 32, 16), _uiScale),
+            Position = new Vector2(depthColW, 0f),
+            Size = new Vector2(32f * _uiScale, 16f * _uiScale),
+            StretchMode = TextureRect.StretchModeEnum.Keep,
+            TextureFilter = TextureFilterEnum.Nearest,
+            MouseFilter = MouseFilterEnum.Stop
+        };
+        paneHolder.AddChild(paneBg);
+
+        // 左侧独立楼层指示热区（点击直接打开当前楼层页 WndJournal）
+        var depthBtn = new Button
+        {
+            Flat = true,
+            Position = new Vector2(0f, 0f),
+            Size = new Vector2(depthColW, 16f * _uiScale),
+            MouseFilter = MouseFilterEnum.Stop
+        };
+        depthBtn.Pressed += () => OpenJournal(1);
+        paneHolder.AddChild(depthBtn);
+
+        var depthIcon = new TextureRect
+        {
+            Texture = PixelUiFactory.GetIcon(UiIcon.Depth, _uiScale),
+            Position = new Vector2((depthColW - 7f * _uiScale) * 0.5f, 1f * _uiScale),
+            TextureFilter = TextureFilterEnum.Nearest,
+            MouseFilter = MouseFilterEnum.Ignore
+        };
+        depthBtn.AddChild(depthIcon);
+
+        _floorDepthText = new Label
+        {
+            Position = new Vector2(0f, 8f * _uiScale),
+            Size = new Vector2(depthColW, 8f * _uiScale),
+            HorizontalAlignment = HorizontalAlignment.Center,
+            MouseFilter = MouseFilterEnum.Ignore
+        };
+        _floorDepthText.AddThemeFontSizeOverride("font_size", Math.Clamp(_uiScale * 4 + 1, 10, 15));
+        _floorDepthText.AddThemeColorOverride("font_color", new Color(0.8f, 0.82f, 0.76f));
+        depthBtn.AddChild(_floorDepthText);
+
+        // 原版 JournalButton：位于底板 (2, 2)，尺寸 13×11 放大 _uiScale
+        _logBtn = new Button
+        {
+            Flat = true,
+            Position = new Vector2(depthColW + 2f * _uiScale, 2f * _uiScale),
+            Size = new Vector2(13f * _uiScale, 11f * _uiScale),
+            MouseFilter = MouseFilterEnum.Stop
+        };
+        var logTex = new TextureRect
+        {
+            Texture = PixelUiFactory.GetScaledTexture(PixelUiFactory.MenuButtonPath, new Rect2I(2, 2, 13, 11), _uiScale),
+            StretchMode = TextureRect.StretchModeEnum.Keep,
+            TextureFilter = TextureFilterEnum.Nearest,
+            MouseFilter = MouseFilterEnum.Ignore
+        };
+        _logBtn.AddChild(logTex);
+        _logBtn.Pressed += () => OpenJournal(0);
+        paneHolder.AddChild(_logBtn);
+
+        // 原版 MenuButton：位于底板 (17, 2)，尺寸 12×11 放大 _uiScale
+        _menuBtn = new Button
+        {
+            Flat = true,
+            Position = new Vector2(depthColW + 17f * _uiScale, 2f * _uiScale),
+            Size = new Vector2(12f * _uiScale, 11f * _uiScale),
+            MouseFilter = MouseFilterEnum.Stop
+        };
+        var menuTex = new TextureRect
+        {
+            Texture = PixelUiFactory.GetScaledTexture(PixelUiFactory.MenuButtonPath, new Rect2I(17, 2, 12, 11), _uiScale),
+            StretchMode = TextureRect.StretchModeEnum.Keep,
+            TextureFilter = TextureFilterEnum.Nearest,
+            MouseFilter = MouseFilterEnum.Ignore
+        };
+        _menuBtn.AddChild(menuTex);
+        _menuBtn.Pressed += TogglePauseMenu;
+        paneHolder.AddChild(_menuBtn);
+
+        _regionMiniLabel = new Label
+        {
+            HorizontalAlignment = HorizontalAlignment.Right,
+            MouseFilter = MouseFilterEnum.Ignore
+        };
+        _regionMiniLabel.AddThemeFontSizeOverride("font_size", 13);
+        _regionMiniLabel.AddThemeColorOverride("font_color", new Color(0.86f, 0.86f, 0.82f, 0.85f));
+        anchorBox.AddChild(_regionMiniLabel);
+    }
+
+    private void BuildBottomHud(Control root)
+    {
+        float toolbarBottom = 8f;
+        float toolbarHeight = 26f * _uiScale;
+        float aboveToolbarOffset = -(toolbarBottom + toolbarHeight + 6f);
+
+        // 1. 左侧日志 + 右侧动作按钮独立锚定在工具栏上方，位置绝对固定，不随检视提示条增高或显隐偏移
+        var aboveBar = new HBoxContainer { MouseFilter = MouseFilterEnum.Ignore };
+        aboveBar.SetAnchorsPreset(LayoutPreset.BottomWide);
+        aboveBar.GrowVertical = GrowDirection.Begin;
+        aboveBar.OffsetLeft = 10f;
+        aboveBar.OffsetRight = -10f;
+        aboveBar.OffsetTop = aboveToolbarOffset - 120f;
+        aboveBar.OffsetBottom = aboveToolbarOffset;
+        root.AddChild(aboveBar);
+
+        _recentLogView = new RichTextLabel
+        {
+            BbcodeEnabled = true,
+            FitContent = true,
+            ScrollActive = false,
+            SizeFlagsHorizontal = SizeFlags.ExpandFill,
+            SizeFlagsVertical = SizeFlags.ShrinkEnd,
+            MouseFilter = MouseFilterEnum.Ignore
+        };
+        _recentLogView.AddThemeFontSizeOverride("normal_font_size", 16);
+
+        var contextHolder = new VBoxContainer { MouseFilter = MouseFilterEnum.Ignore, Alignment = BoxContainer.AlignmentMode.End };
+        _contextBtn = new Button
+        {
+            Visible = false,
+            CustomMinimumSize = new Vector2(126f, 44f)
+        };
+        PixelUiFactory.ApplyButtonChrome(_contextBtn, ChromeType.Tag, _uiScale, 12, 6);
+        _contextBtn.Pressed += OnContextButtonPressed;
+        contextHolder.AddChild(_contextBtn);
+
+        if (_app.Settings.FlipTags)
+        {
+            aboveBar.AddChild(contextHolder);
+            aboveBar.AddChild(_recentLogView);
+        }
+        else
+        {
+            aboveBar.AddChild(_recentLogView);
+            aboveBar.AddChild(contextHolder);
+        }
+
+        // 2. 中央检视提示条独立浮动锚定在工具栏正上方
+        var examineAnchor = new CenterContainer { MouseFilter = MouseFilterEnum.Ignore };
+        examineAnchor.SetAnchorsPreset(LayoutPreset.BottomWide);
+        examineAnchor.GrowVertical = GrowDirection.Begin;
+        examineAnchor.OffsetLeft = 10f;
+        examineAnchor.OffsetRight = -10f;
+        examineAnchor.OffsetTop = aboveToolbarOffset - 48f;
+        examineAnchor.OffsetBottom = aboveToolbarOffset;
+        root.AddChild(examineAnchor);
+        BuildExamineBanner(examineAnchor);
+
+        // 3. 底部 Toolbar 独立锚定在屏幕底边
+        var toolbarRow = new HBoxContainer
+        {
+            Alignment = BoxContainer.AlignmentMode.Center,
+            MouseFilter = MouseFilterEnum.Ignore
+        };
+        toolbarRow.SetAnchorsPreset(LayoutPreset.BottomWide);
+        toolbarRow.GrowVertical = GrowDirection.Begin;
+        toolbarRow.OffsetLeft = 10f;
+        toolbarRow.OffsetRight = -10f;
+        toolbarRow.OffsetTop = -(toolbarBottom + toolbarHeight);
+        toolbarRow.OffsetBottom = -toolbarBottom;
+        toolbarRow.AddThemeConstantOverride("separation", 0);
+        root.AddChild(toolbarRow);
+
+        _waitBtn = CreateToolbarActionButton(
+            bgRect: new Rect2I(24, 0, 20, 26),
+            iconRect: new Rect2I(176, 0, 16, 16),
+            uiScale: _uiScale,
+            onPressed: () =>
+            {
+                if (_waitBtnTriggeredLong)
+                {
+                    _waitBtnTriggeredLong = false;
+                    return;
+                }
+                ShortWait();
+            });
+        _waitBtn.ButtonDown += () =>
+        {
+            _waitBtnHeld = true;
+            _waitBtnHoldTime = 0;
+            _waitBtnTriggeredLong = false;
+        };
+        _waitBtn.ButtonUp += () => _waitBtnHeld = false;
+        toolbarRow.AddChild(_waitBtn);
+
+        _searchBtn = CreateToolbarActionButton(
+            bgRect: new Rect2I(44, 0, 20, 26),
+            iconRect: new Rect2I(192, 0, 16, 16),
+            uiScale: _uiScale,
+            onPressed: () =>
+            {
+                if (_searchBtnTriggeredLong)
+                {
+                    _searchBtnTriggeredLong = false;
+                    return;
+                }
+                OnExamineOrSearchPressed();
+            });
+        _searchBtn.ButtonDown += () =>
+        {
+            _searchBtnHeld = true;
+            _searchBtnHoldTime = 0;
+            _searchBtnTriggeredLong = false;
+        };
+        _searchBtn.ButtonUp += () => _searchBtnHeld = false;
+        toolbarRow.AddChild(_searchBtn);
+
+        _exploreBtn = CreateToolbarIconButton(
+            bgRect: new Rect2I(44, 0, 20, 26),
+            iconTex: PixelUiFactory.GetIcon(UiIcon.Arrow, _uiScale),
+            tooltip: _app.Text("ui.settings.input.action.auto_explore"),
+            uiScale: _uiScale,
+            onPressed: () => _input.StartAutoExplore());
+        toolbarRow.AddChild(_exploreBtn);
+
+        for (int i = 0; i < 4; i++)
+        {
+            int slot = i;
+            var qb = CreateToolbarSlotButton(slot, _uiScale,
+                onLeftClick: () => HandleQuickSlotLeftClick(slot),
+                onRightClick: () => HandleQuickSlotRightClick(slot));
+            _quickSlots[i] = qb;
+            toolbarRow.AddChild(qb.Button);
+        }
+
+        _bagBtn = CreateToolbarActionButton(
+            bgRect: new Rect2I(0, 0, 24, 26),
+            iconRect: new Rect2I(160, 0, 16, 16),
+            uiScale: _uiScale,
+            onPressed: ToggleInventory);
+        toolbarRow.AddChild(_bagBtn);
+
+        _switchWeaponBtn = CreateToolbarIconButton(
+            bgRect: new Rect2I(44, 0, 20, 26),
+            iconTex: PixelUiFactory.GetIcon(UiIcon.Repeat, _uiScale),
+            tooltip: _app.Text("ui.hud.switch_weapon"),
+            uiScale: _uiScale,
+            onPressed: () => ExecuteSimpleCommand(new SwitchWeaponCommand()));
+        _switchWeaponBtn.Visible = false;
+        toolbarRow.AddChild(_switchWeaponBtn);
+    }
+
+    private static Button CreateToolbarActionButton(Rect2I bgRect, Rect2I iconRect, int uiScale, Action onPressed)
+    {
+        var btn = new Button
+        {
+            CustomMinimumSize = new Vector2(bgRect.Size.X * uiScale, bgRect.Size.Y * uiScale),
+            MouseFilter = MouseFilterEnum.Stop
+        };
+        ApplyTextureButtonStyles(btn, PixelUiFactory.ToolbarPath, bgRect, uiScale);
+        btn.Pressed += onPressed;
+
+        var icon = new TextureRect
+        {
+            Texture = PixelUiFactory.GetScaledTexture(PixelUiFactory.ToolbarPath, iconRect, uiScale),
+            StretchMode = TextureRect.StretchModeEnum.KeepCentered,
+            TextureFilter = TextureFilterEnum.Nearest,
+            MouseFilter = MouseFilterEnum.Ignore
+        };
+        icon.SetAnchorsPreset(LayoutPreset.FullRect);
+        btn.AddChild(icon);
+        return btn;
+    }
+
+    private static Button CreateToolbarIconButton(Rect2I bgRect, Texture2D? iconTex, string tooltip, int uiScale, Action onPressed)
+    {
+        var btn = new Button
+        {
+            CustomMinimumSize = new Vector2(bgRect.Size.X * uiScale, bgRect.Size.Y * uiScale),
+            TooltipText = tooltip,
+            MouseFilter = MouseFilterEnum.Stop
+        };
+        ApplyTextureButtonStyles(btn, PixelUiFactory.ToolbarPath, bgRect, uiScale);
+        btn.Pressed += onPressed;
+
+        var icon = new TextureRect
+        {
+            Texture = iconTex,
+            StretchMode = TextureRect.StretchModeEnum.KeepCentered,
+            TextureFilter = TextureFilterEnum.Nearest,
+            MouseFilter = MouseFilterEnum.Ignore
+        };
+        icon.SetAnchorsPreset(LayoutPreset.FullRect);
+        btn.AddChild(icon);
+        return btn;
+    }
+
+    private static QuickSlotUi CreateToolbarSlotButton(int slot, int uiScale, Action onLeftClick, Action onRightClick)
+    {
+        var bgRect = new Rect2I(64, 0, 22, 24);
+        var btnSize = new Vector2(bgRect.Size.X * uiScale, bgRect.Size.Y * uiScale);
+        var btn = new Button
+        {
+            CustomMinimumSize = btnSize,
+            MouseFilter = MouseFilterEnum.Stop
+        };
+        ApplyTextureButtonStyles(btn, PixelUiFactory.ToolbarPath, bgRect, uiScale);
+        btn.Pressed += onLeftClick;
+        btn.GuiInput += @event =>
+        {
+            if (@event is InputEventMouseButton { Pressed: true, ButtonIndex: MouseButton.Right })
+            {
+                onRightClick();
+                btn.AcceptEvent();
+            }
+        };
+
+        var itemIcon = new TextureRect
+        {
+            ExpandMode = TextureRect.ExpandModeEnum.IgnoreSize,
+            StretchMode = TextureRect.StretchModeEnum.Scale,
+            TextureFilter = TextureFilterEnum.Nearest,
+            MouseFilter = MouseFilterEnum.Ignore
+        };
+        btn.AddChild(itemIcon);
+
+        // 对照 SPD Toolbar.QuickslotTool.slotMargins(2, 2, 2, 2)，严格按 1:1 UI 像素尺度绘制四角位图角标
+        var badges = new ItemSlotBadgeOverlay(uiScale, marginLeft: 2, marginTop: 2, marginRight: 2, marginBottom: 2)
+        {
+            Position = Vector2.Zero,
+            Size = btnSize
+        };
+        btn.AddChild(badges);
+
+        var twinkleDot = new ColorRect
+        {
+            Size = new Vector2(Math.Max(2f, uiScale), Math.Max(2f, uiScale)),
+            Visible = false,
+            MouseFilter = MouseFilterEnum.Ignore
+        };
+        btn.AddChild(twinkleDot);
+
+        return new QuickSlotUi
+        {
+            Button = btn,
+            ItemIcon = itemIcon,
+            Badges = badges,
+            TwinkleDot = twinkleDot
+        };
+    }
+
+    private static void ApplyTextureButtonStyles(Button btn, string path, Rect2I rect, int scale)
+    {
+        btn.FocusMode = FocusModeEnum.None;
+        var normal = new StyleBoxTexture
+        {
+            Texture = PixelUiFactory.GetScaledTexture(path, rect, scale),
+            ModulateColor = Colors.White
+        };
+        var hover = new StyleBoxTexture
+        {
+            Texture = PixelUiFactory.GetScaledTexture(path, rect, scale),
+            ModulateColor = Colors.White
+        };
+        var pressed = new StyleBoxTexture
+        {
+            Texture = PixelUiFactory.GetScaledTexture(path, rect, scale),
+            ModulateColor = new Color(1.4f, 1.4f, 1.4f, 1f)
+        };
+        var disabled = new StyleBoxTexture
+        {
+            Texture = PixelUiFactory.GetScaledTexture(path, rect, scale),
+            ModulateColor = new Color(0.72f, 0.72f, 0.72f, 0.8f)
+        };
+        btn.AddThemeStyleboxOverride("normal", normal);
+        btn.AddThemeStyleboxOverride("hover", hover);
+        btn.AddThemeStyleboxOverride("focus", hover);
+        btn.AddThemeStyleboxOverride("pressed", pressed);
+        btn.AddThemeStyleboxOverride("disabled", disabled);
+    }
+
+    private void BuildTransitionOverlay(CanvasLayer hudLayer)
+    {
+        _transitionFade = new ColorRect
+        {
+            Color = new Color(0f, 0f, 0f, 0f),
+            MouseFilter = MouseFilterEnum.Ignore,
+            Visible = false
+        };
+        hudLayer.AddChild(_transitionFade);
+        PixelUiFactory.ConfigureFullscreenModal(_transitionFade);
+
+        var center = new CenterContainer { MouseFilter = MouseFilterEnum.Ignore };
+        _transitionFade.AddChild(center);
+        center.SetAnchorsAndOffsetsPreset(LayoutPreset.FullRect);
+
+        _transitionLabel = new Label();
+        _transitionLabel.AddThemeFontSizeOverride("font_size", 28);
+        _transitionLabel.AddThemeColorOverride("font_color", new Color(1f, 0.92f, 0.6f));
+        center.AddChild(_transitionLabel);
+    }
+
+    private void PlayFloorIntro(int depth)
+    {
+        _bossEncounteredOnFloor = false;
+        _transitionLabel.Text = _app.Text("ui.hud.floor", new Dictionary<string, object?>
+        {
+            ["region"] = _app.Text(_session.Region.NameKey),
+            ["depth"] = depth
+        });
+        _transitionFade.Visible = true;
+        _transitionFade.Color = new Color(0f, 0f, 0f, 0.92f);
+        _transitionLabel.Modulate = Colors.White;
+
+        var tween = CreateTween();
+        tween.TweenInterval(0.28);
+        tween.TweenProperty(_transitionFade, "color:a", 0f, 0.45);
+        tween.Parallel().TweenProperty(_transitionLabel, "modulate:a", 0f, 0.45);
+        tween.TweenCallback(Callable.From(() => _transitionFade.Visible = false));
+    }
+
+    private void BuildOverlays()
+    {
+        _modalLayer = new CanvasLayer { Name = "ModalLayer", Layer = 10 };
+        AddChild(_modalLayer);
+
+        // 原版 AlchemyPotDialog（挂在 Journal/Inventory 之前，以便选物和配方手册可叠在其上方）
+        _alchemyPotDialog = new AlchemyPotDialog();
+        _alchemyPotDialog.Closed += UpdateBlockingState;
+        _alchemyPotDialog.ActionExecuted += () =>
+        {
+            _renderer.RefreshDynamicState();
+            RefreshHud();
+        };
+        _alchemyPotDialog.ItemPickRequested += (title, filter, onPicked) =>
+        {
+            _inventoryDialog.OpenForItemSelect(_session, title, filter, onPicked);
+            UpdateBlockingState();
+        };
+        _modalLayer.AddChild(_alchemyPotDialog);
+
+        // 原版 JournalDialog
+        _journalDialog = new JournalDialog();
+        _journalDialog.Closed += UpdateBlockingState;
+        _modalLayer.AddChild(_journalDialog);
+
+        // 原版 RankingsDialog
+        _rankingsDialog = new RankingsDialog();
+        _rankingsDialog.Closed += UpdateBlockingState;
+        _modalLayer.AddChild(_rankingsDialog);
+
+        // 原版 HeroInfoDialog (WndHero)
+        _heroInfoDialog = new HeroInfoDialog();
+        _heroInfoDialog.Closed += UpdateBlockingState;
+        _heroInfoDialog.BuffSelected += OpenBuffInfo;
+        _modalLayer.AddChild(_heroInfoDialog);
+
+        // 原版 BuffInfoDialog (WndInfoBuff)
+        _buffInfoDialog = new BuffInfoDialog();
+        _buffInfoDialog.Closed += UpdateBlockingState;
+        _modalLayer.AddChild(_buffInfoDialog);
+
+        // 原版 InventoryDialog (WndBag + WndUseItem)
+        _inventoryDialog = new InventoryDialog();
+        _inventoryDialog.Closed += UpdateBlockingState;
+        _inventoryDialog.StatusMessage += msg => AppendLog(msg);
+        _inventoryDialog.TargetingRequested += BeginTargeting;
+        _inventoryDialog.ActionExecuted += () =>
+        {
+            _renderer.RefreshDynamicState();
+            RefreshHud();
+        };
+        _modalLayer.AddChild(_inventoryDialog);
+
+        // 严格复刻原版 WndGame.java：无标题，宽度 120*_uiScale，RedButton + 图文整体居中，点击蒙层或 Esc 关闭
+        _pauseOverlay = new ColorRect { Color = new Color(0f, 0f, 0f, 0.65f), Visible = false, Theme = ThemeFactory.GetDefaultTheme() };
+        _modalLayer.AddChild(_pauseOverlay);
+        _pauseOverlay.GuiInput += @event =>
+        {
+            if (@event is InputEventMouseButton { Pressed: true, ButtonIndex: MouseButton.Left })
+                TogglePauseMenu();
+        };
+        PixelUiFactory.ConfigureFullscreenModal(_pauseOverlay);
+
+        var pCenter = new CenterContainer { MouseFilter = MouseFilterEnum.Ignore };
+        _pauseOverlay.AddChild(pCenter);
+        pCenter.SetAnchorsAndOffsetsPreset(LayoutPreset.FullRect);
+
+        var pCard = new PanelContainer
+        {
+            CustomMinimumSize = new Vector2(120f * _uiScale, 0f)
+        };
+        pCard.AddThemeStyleboxOverride("panel",
+            PixelUiFactory.GetChromeStyle(ChromeType.Window, Math.Clamp(_uiScale, 2, 3), Colors.White, 10, 10));
+        pCenter.AddChild(pCard);
+
+        _pauseButtonsBox = new VBoxContainer();
+        _pauseButtonsBox.AddThemeConstantOverride("separation", Math.Max(4, 2 * _uiScale));
+        pCard.AddChild(_pauseButtonsBox);
+        RebuildPauseMenuButtons();
+
+        // 原版 SettingsDialog (WndSettings) 必须挂在暂停菜单之后以确保置顶
+        _settingsDialog = new SettingsDialog();
+        _settingsDialog.Closed += UpdateBlockingState;
+        _settingsDialog.DataReloaded += RefreshHud;
+        _modalLayer.AddChild(_settingsDialog);
+
+        // 原版 WndInfo* 放大镜检视弹窗
+        _cellInfoDialog = new CellInfoDialog();
+        _cellInfoDialog.Closed += UpdateBlockingState;
+        _modalLayer.AddChild(_cellInfoDialog);
+
+        // 通关 / 死亡横幅结算弹窗
+        _endOverlay = new ColorRect { Color = new Color(0f, 0f, 0f, 0.72f), Visible = false, Theme = ThemeFactory.GetDefaultTheme() };
+        _modalLayer.AddChild(_endOverlay);
+        PixelUiFactory.ConfigureFullscreenModal(_endOverlay);
+
+        var eCenter = new CenterContainer { MouseFilter = MouseFilterEnum.Ignore };
+        _endOverlay.AddChild(eCenter);
+        eCenter.SetAnchorsAndOffsetsPreset(LayoutPreset.FullRect);
+
+        var eCard = new PanelContainer { CustomMinimumSize = new Vector2(480f, 300f) };
+        eCard.AddThemeStyleboxOverride("panel", PixelUiFactory.GetChromeStyle(ChromeType.Window, _uiScale));
+        eCenter.AddChild(eCard);
+
+        var eBox = new VBoxContainer();
+        eBox.AddThemeConstantOverride("separation", 12);
+        eCard.AddChild(eBox);
+
+        _endBanner = new TextureRect
+        {
+            StretchMode = TextureRect.StretchModeEnum.KeepCentered,
+            TextureFilter = TextureFilterEnum.Nearest
+        };
+        eBox.AddChild(_endBanner);
+
+        _endTitle = new Label { HorizontalAlignment = HorizontalAlignment.Center };
+        _endTitle.AddThemeFontSizeOverride("font_size", 22);
+        _endTitle.AddThemeColorOverride("font_color", new Color(1f, 0.88f, 0.45f));
+        eBox.AddChild(_endTitle);
+
+        _endDesc = new Label
+        {
+            AutowrapMode = TextServer.AutowrapMode.WordSmart,
+            HorizontalAlignment = HorizontalAlignment.Center,
+            SizeFlagsVertical = SizeFlags.ExpandFill
+        };
+        eBox.AddChild(_endDesc);
+
+        var endBtnRow = new HBoxContainer();
+        endBtnRow.AddThemeConstantOverride("separation", 10);
+        eBox.AddChild(endBtnRow);
+
+        _endRankingsBtn = new Button
+        {
+            Icon = PixelUiFactory.GetIcon(UiIcon.Rankings, 2),
+            SizeFlagsHorizontal = SizeFlags.ExpandFill
+        };
+        PixelUiFactory.ApplyButtonChrome(_endRankingsBtn, ChromeType.GreyButton, _uiScale);
+        _endRankingsBtn.Pressed += () =>
+        {
+            _rankingsDialog.Open();
+            UpdateBlockingState();
+        };
+        endBtnRow.AddChild(_endRankingsBtn);
+
+        _endMenuBtn = new Button
+        {
+            Icon = PixelUiFactory.GetIcon(UiIcon.Exit, 2),
+            SizeFlagsHorizontal = SizeFlags.ExpandFill
+        };
+        PixelUiFactory.ApplyButtonChrome(_endMenuBtn, ChromeType.RedButton, _uiScale);
+        _endMenuBtn.Pressed += ReturnToMainMenu;
+        endBtnRow.AddChild(_endMenuBtn);
+    }
+
+    private void BindSessionEvents()
+    {
+        _subscriptions.Add(_session.Events.Subscribe<FloorChangedEvent>(e => PlayFloorIntro(e.Depth)));
+        _subscriptions.Add(_session.Events.Subscribe<SearchPerformedEvent>(ev =>
+        {
+            if (ev.DiscoveredCells.Count > 0) AppendLog(_app.BbCode("ui.search.noticed"));
+        }));
+        _subscriptions.Add(_session.Events.Subscribe<GameMessageEvent>(e => AppendLog(_app.BbCode(e.MessageKey))));
+        _subscriptions.Add(_session.Events.Subscribe<CombatEvent>(e =>
+        {
+            string attacker = ResolveActorName(e.AttackerId);
+            string target = ResolveActorName(e.TargetId);
+            AppendLog(_app.BbCode(e.MessageKey, new Dictionary<string, object?>
+            {
+                ["attacker"] = attacker,
+                ["target"] = target,
+                ["damage"] = e.Damage
+            }));
+        }));
+        _subscriptions.Add(_session.Events.Subscribe<BossChargeEvent>(e => AppendLog(_app.BbCode(e.MessageKey))));
+        _subscriptions.Add(_session.Events.Subscribe<LevelUpEvent>(e =>
+            AppendLog(_app.BbCode("log.level", new Dictionary<string, object?> { ["level"] = e.Level }))));
+        _subscriptions.Add(_session.Events.Subscribe<RegionClearedEvent>(_ => AppendLog(_app.BbCode("log.cleared"))));
+        _subscriptions.Add(_session.Events.Subscribe<AlchemyPotOpenedEvent>(_ => CallDeferred(nameof(OpenAlchemyPotModal))));
+        _subscriptions.Add(_session.Events.Subscribe<ItemIdentifiedEvent>(e =>
+        {
+            if (_app.Data.Database.Items.TryGet(e.DefinitionId, out var def))
+                AppendLog(_app.BbCode("log.identified", new Dictionary<string, object?> { ["item"] = _app.Text(def.NameKey) }));
+        }));
+        _subscriptions.Add(_session.Events.Subscribe<AlchemyCraftedEvent>(e =>
+        {
+            if (_app.Data.Database.Items.TryGet(e.OutputItemId, out var def))
+                AppendLog(_app.BbCode("log.alchemy_crafted", new Dictionary<string, object?>
+                {
+                    ["item"] = _app.Text(def.NameKey),
+                    ["count"] = e.OutputCount
+                }));
+        }));
+        _subscriptions.Add(_session.Events.Subscribe<ItemEnergizedEvent>(e =>
+        {
+            if (_app.Data.Database.Items.TryGet(e.ItemDefinitionId, out var def))
+                AppendLog(_app.BbCode("log.alchemy_energized", new Dictionary<string, object?>
+                {
+                    ["item"] = _app.Text(def.NameKey),
+                    ["energy"] = e.EnergyGained
+                }));
+        }));
+        _subscriptions.Add(_session.Events.Subscribe<EnchantmentTriggeredEvent>(e =>
+        {
+            if (_app.Data.Database.Enchantments.TryGet(e.EnchantmentId, out var ench))
+                AppendLog(_app.BbCode("log.enchant_triggered", new Dictionary<string, object?> { ["enchant"] = _app.Text(ench.NameKey) }));
+        }));
+        _subscriptions.Add(_session.Events.Subscribe<GameStateChangedEvent>(_ => CallDeferred(nameof(ShowEndStateIfFinished))));
+    }
+
+    private void OpenAlchemyPotModal()
+    {
+        if (_endOverlay.Visible || _session.State != SessionState.Playing) return;
+        CloseAllModalsExcept(_alchemyPotDialog);
+        _alchemyPotDialog.Open(_session);
+        UpdateBlockingState();
+    }
+
+    private string ResolveActorName(string actorId)
+    {
+        if (actorId == _session.Hero.Id) return _app.Text(_session.Hero.Definition.NameKey);
+        var mob = _session.Mobs.FirstOrDefault(m => m.Id == actorId);
+        return mob != null ? _app.Text(mob.Definition.NameKey) : actorId;
+    }
+
+    private void AppendLog(string bbcode)
+    {
+        _logHistory.Add(bbcode);
+        if (_logHistory.Count > 60) _logHistory.RemoveAt(0);
+        int recentStart = Math.Max(0, _logHistory.Count - 4);
+        _recentLogView.Text = string.Join("\n", _logHistory.Skip(recentStart));
+        if (_journalDialog.Visible) _journalDialog.Refresh();
+    }
+
+    private void RefreshAvatar()
+    {
+        var hero = _session.Hero;
+        if (_lastAvatarTier == hero.ArmorTier) return;
+        _lastAvatarTier = hero.ArmorTier;
+        _avatarRect.Texture = PixelUiFactory.GetHeroAvatar(PixelUiFactory.ResolveHeroSpritePath(hero.Definition.Id), _lastAvatarTier, _uiScale);
+    }
+
+    private void RefreshHud()
+    {
+        RefreshAvatar();
+        var hero = _session.Hero;
+
+        // 1. 左上 StatusPane
+        float hpRatio = Math.Clamp(hero.Hp / MathF.Max(1f, hero.MaxHp), 0f, 1f);
+        _hpClip.Size = new Vector2(MathF.Round(128f * _uiScale * hpRatio), 9f * _uiScale);
+        _hpText.Text = $"{hero.Hp}/{hero.MaxHp}";
+        _lowHpWarnPulse = hero.IsAlive && hpRatio < 0.34f;
+
+        float xpMax = MathF.Max(1f, hero.ExperienceToNextLevel);
+        float xpRatio = Math.Clamp(hero.Experience / xpMax, 0f, 1f);
+        _expClip.Size = new Vector2(MathF.Round(128f * _uiScale * xpRatio), 7f * _uiScale);
+        _expText.Text = $"{hero.Experience}/{hero.ExperienceToNextLevel}";
+
+        _levelText.Text = $"lv. {hero.Level}";
+        _strText.Text = _app.Text("ui.hud.str", new Dictionary<string, object?>
+        {
+            ["str"] = (int)hero.Stats.GetFinal("base:strength")
+        });
+
+        _hungerLabel.Text = _app.Text("hunger." + hero.HungerStage.ToString().ToLowerInvariant());
+        _hungerLabel.Modulate = hero.HungerStage switch
+        {
+            HungerStage.Starving => new Color(1f, 0.35f, 0.35f),
+            HungerStage.Hungry => new Color(1f, 0.78f, 0.35f),
+            _ => new Color(0.85f, 0.92f, 0.78f)
+        };
+
+        _energyRow.Visible = hero.AlchemyEnergy > 0;
+        if (_energyRow.Visible)
+            _energyLabel.Text = hero.AlchemyEnergy.ToString();
+
+        foreach (Node child in _buffIconsBox.GetChildren()) child.QueueFree();
+        int buffIconScale = Math.Max(2, _uiScale + 1);
+        foreach (var buff in hero.Buffs)
+        {
+            if (PixelUiFactory.GetBuffIcon(buff, large: false, scale: buffIconScale) is not { } tex)
+                continue;
+            var capturedBuff = buff;
+            var buffBtn = new TextureButton
+            {
+                TextureNormal = tex,
+                CustomMinimumSize = tex.GetSize(),
+                SizeFlagsVertical = SizeFlags.ShrinkCenter,
+                StretchMode = TextureButton.StretchModeEnum.Keep,
+                TextureFilter = TextureFilterEnum.Nearest,
+                TooltipText = _app.Text(buff.Definition.NameKey),
+                MouseFilter = MouseFilterEnum.Stop
+            };
+            buffBtn.Pressed += () => OpenBuffInfo(capturedBuff);
+            _buffIconsBox.AddChild(buffBtn);
+        }
+
+        // 2. 右上 MenuPane 与顶部按钮 Keybinding Tooltip
+        _floorDepthText.Text = _session.Map.Depth.ToString();
+        _regionMiniLabel.Text = _app.Text(_session.Region.NameKey);
+        _avatarBtn.TooltipText = FormatActionTooltip(_app.Text("ui.hero_info.tab_stats"), "hero_info");
+        _logBtn.TooltipText = FormatActionTooltip(_app.Text("ui.hud.log_toggle"), "journal");
+        _menuBtn.TooltipText = FormatActionTooltip(_app.Text("ui.hud.menu"), "open_menu");
+
+        // 3. 顶部居中 BossHealthBar
+        var activeBoss = _session.Mobs.FirstOrDefault(m =>
+            m.IsAlive && (m.Definition.Tags.Contains("boss", StringComparer.OrdinalIgnoreCase)
+                          || m.Definition.Behaviors.Any(b => b.BehaviorId.Contains("boss", StringComparison.OrdinalIgnoreCase))
+                          || m.IsCharging));
+        if (activeBoss != null && (_bossEncounteredOnFloor || hero.FieldOfView.Contains(activeBoss.Position) || activeBoss.Hp < activeBoss.MaxHp))
+        {
+            _bossEncounteredOnFloor = true;
+            _bossBarRoot.Visible = true;
+            float bRatio = Math.Clamp(activeBoss.Hp / MathF.Max(1f, activeBoss.MaxHp), 0f, 1f);
+            _bossHpClip.Size = new Vector2(MathF.Round(47f * _uiScale * bRatio), 4f * _uiScale);
+            _bossHpText.Text = $"{_app.Text(activeBoss.Definition.NameKey)} {activeBoss.Hp}/{activeBoss.MaxHp}";
+        }
+        else
+        {
+            _bossBarRoot.Visible = false;
+        }
+
+        // 4. 底部 Toolbar 真实物品图标与动态键位悬停提示（无绑定时不展示括号）
+        _waitBtn.TooltipText = FormatActionTooltip(_app.Text("ui.wait"), "wait");
+        _searchBtn.TooltipText = FormatActionTooltip(_app.Text("ui.search"), "search");
+        _exploreBtn.TooltipText = FormatActionTooltip(_app.Text("ui.settings.input.action.auto_explore"), "auto_explore");
+        _bagBtn.TooltipText = FormatActionTooltip(_app.Text("ui.inventory"), "open_inventory");
+
+        int heroStrength = (int)hero.Stats.GetFinal("base:strength");
+        for (int i = 0; i < 4; i++)
+        {
+            string slotAction = $"quickslot_{i + 1}";
+            var slotUi = _quickSlots[i];
+
+            string? itemId = hero.Inventory.QuickSlots[i];
+            var item = itemId != null ? hero.Inventory.Find(itemId) : null;
+            if (item != null)
+            {
+                Texture2D? rawTex = ItemDisplayHelper.ResolveItemIcon(_app, item);
+                var trimmed = (Texture2D?)PixelUiFactory.GetTrimmedTexture(rawTex) ?? rawTex;
+                slotUi.ItemIcon.Texture = trimmed;
+                var glow = ItemVisualEffects.Resolve(item);
+                slotUi.Glow = glow;
+                slotUi.ItemIcon.Material = glow is { } spec ? ItemVisualEffects.GetGlowMaterial(spec) : null;
+                if (trimmed != null)
+                {
+                    Vector2 btnSize = slotUi.Button.CustomMinimumSize;
+                    Vector2 texSize = trimmed.GetSize();
+                    int iconScale = Math.Max(1, _uiScale);
+                    float maxDim = MathF.Max(12f, MathF.Min(btnSize.X, btnSize.Y) - 6f * _uiScale);
+                    float drawW = texSize.X * iconScale;
+                    float drawH = texSize.Y * iconScale;
+                    if (drawW > maxDim || drawH > maxDim)
+                    {
+                        float f = MathF.Min(maxDim / MathF.Max(1f, drawW), maxDim / MathF.Max(1f, drawH));
+                        drawW = MathF.Floor(drawW * f);
+                        drawH = MathF.Floor(drawH * f);
+                    }
+                    slotUi.ItemIcon.Size = new Vector2(drawW, drawH);
+                    slotUi.ItemIcon.Position = new Vector2(
+                        MathF.Floor((btnSize.X - drawW) * 0.5f),
+                        MathF.Floor((btnSize.Y - drawH) * 0.5f));
+                    slotUi.ItemIcon.Visible = true;
+                }
+                else
+                {
+                    slotUi.ItemIcon.Visible = false;
+                }
+
+                bool isEq = hero.Inventory.EquippedSlotOf(item) != null;
+                BadgeEntry? topLeftBadge = null;
+                if (ItemDisplayHelper.BuildSlotStatusBadge(item, isEq, out var statusColor) is { } statusText)
+                    topLeftBadge = new BadgeEntry(statusText, statusColor);
+
+                // 左下：数量；右上：力量需求；右下：强化等级
+                BadgeEntry? qtyBadge = item.Quantity > 1
+                    ? new BadgeEntry(item.Quantity.ToString(), new Color(0.96f, 0.96f, 0.92f))
+                    : null;
+
+                BadgeEntry? strengthBadge = null;
+                bool showCorner = item.IsIdentified || item.Definition.Identifiable != true;
+                Texture2D? cornerTex = showCorner ? ItemDisplayHelper.ResolveCornerIconTexture(item.Definition.Id) : null;
+                if (cornerTex != null)
+                {
+                    slotUi.Badges.SetTopRightIcon(cornerTex);
+                }
+                else
+                {
+                    slotUi.Badges.SetTopRightIcon(null);
+                    if (item.Definition.StrengthRequirement > 0)
+                    {
+                        int req = item.Definition.StrengthRequirement;
+                        Color strColor = heroStrength >= req ? new Color(0.95f, 0.96f, 1f) : new Color(1f, 0.27f, 0.27f);
+                        strengthBadge = new BadgeEntry($":{req}", strColor);
+                    }
+                }
+
+                BadgeEntry? levelBadge = null;
+                if (item.UpgradeLevel != 0)
+                {
+                    string lvlText = item.UpgradeLevel > 0 ? $"+{item.UpgradeLevel}" : item.UpgradeLevel.ToString();
+                    Color lvlColor = item.UpgradeLevel > 0 ? new Color(0.27f, 1f, 0.27f) : new Color(1f, 0.27f, 0.27f);
+                    levelBadge = new BadgeEntry(lvlText, lvlColor);
+                }
+
+                slotUi.Badges.SetBadges(topLeftBadge, strengthBadge, qtyBadge, levelBadge);
+                slotUi.Button.TooltipText = FormatActionTooltip(ItemDisplayHelper.ResolveDisplayName(_app, item, includeCount: false), slotAction);
+            }
+            else
+            {
+                slotUi.ItemIcon.Texture = null;
+                slotUi.ItemIcon.Material = null;
+                slotUi.ItemIcon.Visible = false;
+                slotUi.Glow = null;
+                slotUi.TwinkleDot.Visible = false;
+                slotUi.Badges.Clear();
+                slotUi.Button.TooltipText = FormatActionTooltip(
+                    _app.Text("ui.hud.slot_empty", new Dictionary<string, object?> { ["index"] = i + 1 }),
+                    slotAction);
+            }
+        }
+
+        var secWep = hero.Inventory.Equipped(EquipmentSlot.SecondaryWeapon);
+        _switchWeaponBtn.Visible = secWep != null;
+        if (secWep != null)
+            _switchWeaponBtn.TooltipText = $"{_app.Text("ui.hud.switch_weapon")} ({ItemDisplayHelper.ResolveDisplayName(_app, secWep, includeCount: false)})";
+
+        // 5. 上下文操作按钮（脚下物品显示真实物品图标，否则上下楼）
+        var map = _session.Map;
+        var groundItem = map.GroundItems.FirstOrDefault(gi => gi.Position == hero.Position);
+        if (groundItem != null)
+        {
+            var inst = _session.GroundItem(groundItem.ItemInstanceId);
+            _contextBtn.Text = _app.Text("ui.hud.pickup_item", new Dictionary<string, object?>
+            {
+                ["item"] = ItemDisplayHelper.ResolveDisplayName(_app, inst, includeCount: false)
+            });
+            _contextBtn.Icon = ItemDisplayHelper.ResolveItemIcon(_app, inst) ?? PixelUiFactory.GetIcon(UiIcon.BackpackLrg, 2);
+            _contextBtn.Visible = true;
+        }
+        else if (hero.Position == map.ExitPos && !map.IsExitLocked)
+        {
+            _contextBtn.Icon = PixelUiFactory.GetIcon(UiIcon.Stairs, 2);
+            _contextBtn.Text = _app.Text("ui.descend");
+            _contextBtn.Visible = true;
+        }
+        else if (hero.Position == map.EntrancePos && map.Depth > _session.Region.MinDepth)
+        {
+            _contextBtn.Icon = PixelUiFactory.GetIcon(UiIcon.Stairs, 2);
+            _contextBtn.Text = _app.Text("ui.ascend");
+            _contextBtn.Visible = true;
+        }
+        else
+        {
+            _contextBtn.Visible = false;
+        }
+        if (_contextBtn.Visible)
+            _contextBtn.TooltipText = FormatActionTooltip(_contextBtn.Text, "pickup");
+
+        // 6. 弹窗本地化刷新
+        if (_pauseOverlay.Visible) RebuildPauseMenuButtons();
+        if (!_input.IsTargetMode)
+            _examineLabel.Text = _app.Text("ui.examine.prompt");
+        _endRankingsBtn.Text = _app.Text("ui.menu.rankings");
+        _endMenuBtn.Text = _app.Text("ui.pause.main_menu");
+
+        if (_heroInfoDialog.Visible) _heroInfoDialog.Refresh();
+        if (_journalDialog.Visible) _journalDialog.Refresh();
+        if (_rankingsDialog.Visible) _rankingsDialog.Refresh();
+        if (_inventoryDialog.Visible) _inventoryDialog.Refresh();
+        if (_alchemyPotDialog.Visible) _alchemyPotDialog.Refresh();
+    }
+
+    private string FormatActionTooltip(string baseText, string actionId)
+    {
+        var keys = _app.Settings.KeyBindings.GetKeys(actionId);
+        var formatted = keys
+            .Where(k => k != 0)
+            .Select(k => KeyBindingsConfig.FormatKeyName((Key)k))
+            .Where(name => !string.IsNullOrEmpty(name))
+            .ToArray();
+        return formatted.Length > 0 ? $"{baseText}（{string.Join(" / ", formatted)}）" : baseText;
+    }
+
+    private void CloseAllModalsExcept(Control? keep = null)
+    {
+        if (keep != _journalDialog) _journalDialog.Close();
+        if (keep != _rankingsDialog) _rankingsDialog.Close();
+        if (keep != _heroInfoDialog) _heroInfoDialog.Close();
+        if (keep != _buffInfoDialog) _buffInfoDialog.Close();
+        if (keep != _inventoryDialog) _inventoryDialog.Close();
+        if (keep != _alchemyPotDialog) _alchemyPotDialog.Close();
+        if (keep != _settingsDialog) _settingsDialog.Close();
+        if (keep != _cellInfoDialog) _cellInfoDialog.Close();
+        if (keep != _pauseOverlay) _pauseOverlay.Visible = false;
+        CancelCellSelection();
+    }
+
+    private void OpenHeroInfo(int tab = 0)
+    {
+        if (_endOverlay.Visible) return;
+        CloseAllModalsExcept(_heroInfoDialog);
+        _heroInfoDialog.Open(_session, tab);
+        UpdateBlockingState();
+    }
+
+    private void OpenBuffInfo(Buff buff)
+    {
+        if (_endOverlay.Visible) return;
+        _buffInfoDialog.Open(buff);
+        UpdateBlockingState();
+    }
+
+    private void OpenJournal(int tab = 0)
+    {
+        if (_endOverlay.Visible) return;
+        CloseAllModalsExcept(_journalDialog);
+        _journalDialog.Open(_session, _logHistory, tab);
+        UpdateBlockingState();
+    }
+
+    private void HandleQuickSlotLeftClick(int index)
+    {
+        if ((uint)index >= 4 || _session.State != SessionState.Playing) return;
+        string? itemId = _session.Hero.Inventory.QuickSlots[index];
+        if (itemId == null || _session.Hero.Inventory.Find(itemId) == null)
+        {
+            // 原版手感：点击空快捷栏直接弹背包选物绑定
+            CloseAllModalsExcept(_inventoryDialog);
+            _inventoryDialog.OpenForQuickSlot(_session, index);
+            UpdateBlockingState();
+            return;
+        }
+        TriggerQuickSlot(index);
+    }
+
+    private void HandleQuickSlotRightClick(int index)
+    {
+        if ((uint)index >= 4 || _session.State != SessionState.Playing) return;
+        // 右键已有快捷栏直接进入重绑（已绑定也可重新选物覆盖）
+        CloseAllModalsExcept(_inventoryDialog);
+        _inventoryDialog.OpenForQuickSlot(_session, index);
+        UpdateBlockingState();
+    }
+
+    private void TriggerQuickSlot(int index)
+    {
+        if ((uint)index >= 4 || _session.State != SessionState.Playing) return;
+        string? itemId = _session.Hero.Inventory.QuickSlots[index];
+        if (itemId == null || _session.Hero.Inventory.Find(itemId) is not { } item) return;
+
+        if (item.IsGun)
+        {
+            if (_session.Hero.Inventory.EquippedSlotOf(item) == null)
+                ExecuteSimpleCommand(new EquipItemCommand(item.Id));
+            else if (item.Charges <= 0)
+                ExecuteSimpleCommand(new ReloadGunCommand(item.Id));
+            else
+                BeginTargeting(item, TargetingActionKind.ShootGun);
+            return;
+        }
+
+        if (item.Definition.Category == "wand" || item.Definition.Subcategory == "wand")
+        {
+            if (item.Charges > 0)
+                BeginTargeting(item, TargetingActionKind.ZapWand);
+            return;
+        }
+
+        if (item.Definition.Category == "artifact")
+        {
+            if (_session.Hero.Inventory.EquippedSlotOf(item) == null)
+                ExecuteSimpleCommand(new EquipItemCommand(item.Id));
+            else if (item.Definition.Behaviors.Any(b => b.BehaviorId == "chains_pull"))
+                BeginTargeting(item, TargetingActionKind.ActivateArtifact);
+            else
+                ExecuteSimpleCommand(new ActivateArtifactCommand(item.Id));
+            return;
+        }
+
+        if (item.Definition.Category is "missile" or "bomb"
+            || item.Definition.Behaviors.Any(b => b.Trigger == "throw_hit" && b.Trigger != "use" && !item.Definition.Behaviors.Any(u => u.Trigger is null or "use")))
+        {
+            BeginTargeting(item, TargetingActionKind.ThrowItem);
+            return;
+        }
+
+        if (_renderer.IsVisualTimelineBusy) return;
+        if (_session.Execute(new UseItemCommand(item.Id)))
+        {
+            _renderer.RefreshDynamicState();
+            _camera.UpdateHeroPosition(DungeonRenderer.GridToWorldCenter(_session.Hero.Position));
+            RefreshHud();
+        }
+        else if (item.Definition.Behaviors.Any(b => b.Trigger is null or "use"))
+        {
+            CloseAllModalsExcept(_inventoryDialog);
+            _inventoryDialog.OpenForItemTarget(_session, item);
+            UpdateBlockingState();
+        }
+        else if (item.Definition.Behaviors.Any(b => b.Trigger is "throw_hit" or "shatter"))
+        {
+            BeginTargeting(item, TargetingActionKind.ThrowItem);
+        }
+    }
+
+    private void OnContextButtonPressed()
+    {
+        var map = _session.Map;
+        var pos = _session.Hero.Position;
+        var groundItem = map.GroundItems.FirstOrDefault(gi => gi.Position == pos);
+        if (groundItem != null)
+        {
+            var snapshot = _session.GroundItem(groundItem.ItemInstanceId);
+            if (_session.Execute(new PickUpCommand()))
+            {
+                PlayPickupFlightAnimation(snapshot, pos);
+                _renderer.RefreshDynamicState();
+                _camera.UpdateHeroPosition(DungeonRenderer.GridToWorldCenter(_session.Hero.Position));
+                RefreshHud();
+            }
+        }
+        else if (pos == map.ExitPos && !map.IsExitLocked)
+        {
+            ExecuteSimpleCommand(new DescendCommand());
+        }
+        else if (pos == map.EntrancePos && map.Depth > _session.Region.MinDepth)
+        {
+            ExecuteSimpleCommand(new AscendCommand());
+        }
+    }
+
+    /// <summary>原版拾取抛物线飞向背包按钮动画。</summary>
+    private void PlayPickupFlightAnimation(ItemInstance item, GridPoint worldCell)
+    {
+        string sid = item.Definition.SpriteSheetId ?? "base:items_sheet";
+        if (!_app.Data.Database.Sprites.TryGet(sid, out var sheet)) return;
+        var tex = _app.Textures.GetNamedFrame(sheet, item.Definition.IconKey ?? "default");
+        if (tex == null) return;
+
+        Vector2 startScreen = _renderer.GridToScreenPosition(worldCell);
+        Vector2 endScreen = _bagBtn.GetGlobalRect().GetCenter();
+
+        var flyer = new TextureRect
+        {
+            Texture = tex,
+            Size = new Vector2(36f, 36f),
+            StretchMode = TextureRect.StretchModeEnum.KeepAspectCentered,
+            TextureFilter = TextureFilterEnum.Nearest,
+            MouseFilter = MouseFilterEnum.Ignore,
+            ZIndex = 30
+        };
+        flyer.Position = startScreen - flyer.Size * 0.5f;
+        _hudLayer.AddChild(flyer);
+
+        var mid = (startScreen + endScreen) * 0.5f + new Vector2(0f, -64f);
+        var tween = CreateTween();
+        tween.TweenProperty(flyer, "position", mid - flyer.Size * 0.5f, 0.16)
+            .SetTrans(Tween.TransitionType.Quad).SetEase(Tween.EaseType.Out);
+        tween.Parallel().TweenProperty(flyer, "scale", new Vector2(1.25f, 1.25f), 0.16);
+        tween.TweenProperty(flyer, "position", endScreen - flyer.Size * 0.5f, 0.18)
+            .SetTrans(Tween.TransitionType.Quad).SetEase(Tween.EaseType.In);
+        tween.Parallel().TweenProperty(flyer, "scale", new Vector2(0.45f, 0.45f), 0.18);
+        tween.Parallel().TweenProperty(flyer, "modulate:a", 0.25f, 0.18);
+        tween.TweenCallback(Callable.From(() => flyer.QueueFree()));
+    }
+
+    private void ExecuteSimpleCommand(IGameCommand cmd)
+    {
+        if (_session.State != SessionState.Playing || _renderer.IsVisualTimelineBusy) return;
+        if (_session.Execute(cmd))
+        {
+            _renderer.RefreshDynamicState();
+            _camera.UpdateHeroPosition(DungeonRenderer.GridToWorldCenter(_session.Hero.Position));
+            RefreshHud();
+        }
+    }
+
+    private void ToggleInventory()
+    {
+        if (_endOverlay.Visible) return;
+        if (_inventoryDialog.Visible) _inventoryDialog.Close();
+        else
+        {
+            CloseAllModalsExcept(_inventoryDialog);
+            _inventoryDialog.Open(_session);
+        }
+        UpdateBlockingState();
+    }
+
+    private void SpawnScreenFloatingText(FloatingTextRequest req)
+    {
+        if (!IsInstanceValid(_floatingTextLayer)) return;
+        Vector2 screenPos = _renderer.GetGlobalTransformWithCanvas() * req.WorldPos;
+        _floatingTextLayer.Show(screenPos, req, _uiScale);
+    }
+
+    private void OnExamineOrSearchPressed()
+    {
+        if (_endOverlay.Visible || _session.State != SessionState.Playing) return;
+
+        if (_input.IsExamineMode)
+        {
+            RunDirectSearch();
+            return;
+        }
+
+        CloseAllModalsExcept(null);
+        _input.IsExamineMode = true;
+        _examineLabel.Text = _app.Text("ui.examine.prompt");
+        _examineBanner.Visible = true;
+    }
+
+    private void ShortWait()
+    {
+        ExitExamineMode();
+        _renderer.ShowHeroStatus("ui.wait.status");
+        ExecuteSimpleCommand(new WaitCommand());
+    }
+
+    private void RunDirectSearch()
+    {
+        if (_endOverlay.Visible || _session.State != SessionState.Playing) return;
+        ExitExamineMode();
+        ExecuteSimpleCommand(new SearchCommand());
+    }
+
+    private void BeginTargeting(ItemInstance item, TargetingActionKind kind)
+    {
+        if (_endOverlay.Visible || _session.State != SessionState.Playing) return;
+        CloseAllModalsExcept(null);
+        _pendingTargetItem = item;
+        _pendingTargetKind = kind;
+        _input.IsExamineMode = false;
+        _input.IsTargetMode = true;
+
+        string promptKey = kind switch
+        {
+            TargetingActionKind.ShootGun => "ui.target.shoot",
+            TargetingActionKind.ZapWand => "ui.target.zap",
+            TargetingActionKind.ActivateArtifact => "ui.target.activate",
+            _ => "ui.target.throw"
+        };
+        _examineLabel.Text = _app.Text(promptKey);
+        _examineBanner.Visible = true;
+    }
+
+    private void HandleTargetCell(GridPoint cell)
+    {
+        var item = _pendingTargetItem;
+        var kind = _pendingTargetKind;
+        CancelCellSelection();
+        if (item == null || _session.State != SessionState.Playing) return;
+        if (cell == _session.Hero.Position && kind != TargetingActionKind.ActivateArtifact)
+        {
+            AppendLog(_app.BbCode("ui.target.invalid_self"));
+            return;
+        }
+
+        IGameCommand cmd = kind switch
+        {
+            TargetingActionKind.ShootGun => new ShootGunCommand(item.Id, cell),
+            TargetingActionKind.ZapWand => new ZapWandCommand(item.Id, cell),
+            TargetingActionKind.ActivateArtifact => new ActivateArtifactCommand(item.Id, cell),
+            _ => new ThrowItemCommand(item.Id, cell)
+        };
+        ExecuteSimpleCommand(cmd);
+    }
+
+    private void CancelCellSelection()
+    {
+        _pendingTargetItem = null;
+        if (IsInstanceValid(_input))
+        {
+            _input.IsExamineMode = false;
+            _input.IsTargetMode = false;
+        }
+        if (IsInstanceValid(_examineBanner))
+            _examineBanner.Visible = false;
+    }
+
+    private void ExitExamineMode() => CancelCellSelection();
+
+    private void HandleExamineCell(GridPoint cell)
+    {
+        ExitExamineMode();
+        var map = _session.Map;
+        if (!map.Contains(cell) || !map.Explored[map.Index(cell)])
+        {
+            _cellInfoDialog.OpenUnexplored();
+            UpdateBlockingState();
+            return;
+        }
+
+        if (cell == _session.Hero.Position)
+        {
+            OpenHeroInfo(0);
+            return;
+        }
+
+        if (_session.Hero.FieldOfView.Contains(cell)
+            && map.BlockingActorAt(cell) is Mob mob && mob.IsAlive)
+        {
+            _cellInfoDialog.OpenMob(mob);
+            UpdateBlockingState();
+            return;
+        }
+
+        var gi = map.GroundItems.FirstOrDefault(i => i.Position == cell);
+        if (gi != null)
+        {
+            var inst = _session.GroundItem(gi.ItemInstanceId);
+            _cellInfoDialog.OpenItem(inst, _session);
+            UpdateBlockingState();
+            return;
+        }
+
+        if (map.TryGetFacilityAt(cell, out var facility))
+        {
+            _cellInfoDialog.OpenFacility(facility);
+            UpdateBlockingState();
+            return;
+        }
+
+        _cellInfoDialog.OpenTerrain(map.GroundAt(cell), map, cell);
+        UpdateBlockingState();
+    }
+
+    private void HandleEscapePressed()
+    {
+        if (_rankingsDialog.Visible)
+        {
+            if (_rankingsDialog.TryHandleEscape()) UpdateBlockingState();
+            return;
+        }
+        if (_endOverlay.Visible) return;
+
+        if (_input.IsTargetMode || _input.IsExamineMode) { CancelCellSelection(); return; }
+        if (_cellInfoDialog.Visible) { _cellInfoDialog.Close(); UpdateBlockingState(); return; }
+        if (_settingsDialog.Visible) { _settingsDialog.Close(); UpdateBlockingState(); return; }
+        if (_buffInfoDialog.Visible) { _buffInfoDialog.Close(); UpdateBlockingState(); return; }
+        if (_inventoryDialog.Visible && _inventoryDialog.TryCloseSubModal()) return;
+        if (_inventoryDialog.Visible) { _inventoryDialog.Close(); UpdateBlockingState(); return; }
+        if (_alchemyPotDialog.Visible) { _alchemyPotDialog.Close(); UpdateBlockingState(); return; }
+        if (_heroInfoDialog.Visible) { _heroInfoDialog.Close(); UpdateBlockingState(); return; }
+        if (_journalDialog.Visible) { _journalDialog.Close(); UpdateBlockingState(); return; }
+
+        TogglePauseMenu();
+    }
+
+    private void TogglePauseMenu()
+    {
+        if (_endOverlay.Visible) return;
+        bool openNext = !_pauseOverlay.Visible;
+        if (openNext)
+        {
+            CloseAllModalsExcept(_pauseOverlay);
+            RebuildPauseMenuButtons();
+        }
+        _pauseOverlay.Visible = openNext;
+        RefreshHud();
+        UpdateBlockingState();
+    }
+
+    /// <summary>
+    /// 按原版 WndGame.java 重建右上角系统菜单按钮：
+    /// 存活时为「设置」+「主菜单」；死亡时中间插入「重新开始」。
+    /// </summary>
+    private void RebuildPauseMenuButtons()
+    {
+        if (!IsInstanceValid(_pauseButtonsBox)) return;
+        foreach (Node child in _pauseButtonsBox.GetChildren()) child.QueueFree();
+
+        int iconScale = Math.Max(1, _uiScale - 1);
+        int btnH = (int)MathF.Max(36f, 20f * _uiScale);
+
+        var (settingsBtn, _) = PixelUiFactory.CreateStyledButton(
+            _app.Text("ui.menu.settings"),
+            PixelUiFactory.GetIcon(UiIcon.Prefs, iconScale),
+            ChromeType.RedButton,
+            _uiScale,
+            () =>
+            {
+                _pauseOverlay.Visible = false;
+                _settingsDialog.Open();
+                UpdateBlockingState();
+            },
+            minHeight: btnH);
+        _pauseButtonsBox.AddChild(settingsBtn);
+
+        if (!_session.Hero.IsAlive)
+        {
+            var (restartBtn, _) = PixelUiFactory.CreateStyledButton(
+                _app.Text("ui.pause.restart"),
+                PixelUiFactory.GetIcon(UiIcon.Enter, iconScale),
+                ChromeType.RedButton,
+                _uiScale,
+                RestartNewRun,
+                textColor: new Color(1f, 0.88f, 0.35f),
+                minHeight: btnH);
+            _pauseButtonsBox.AddChild(restartBtn);
+        }
+
+        var (menuBtn, _) = PixelUiFactory.CreateStyledButton(
+            _app.Text("ui.pause.main_menu"),
+            PixelUiFactory.GetIcon(UiIcon.DisplayLand, iconScale),
+            ChromeType.RedButton,
+            _uiScale,
+            ReturnToMainMenu,
+            minHeight: btnH);
+        _pauseButtonsBox.AddChild(menuBtn);
+    }
+
+    private void RestartNewRun()
+    {
+        _app.DisposeCurrentSession();
+        GetTree().ChangeSceneToFile("res://scenes/HeroSelectScene.tscn");
+    }
+
+    private void UpdateBlockingState()
+    {
+        _input.IsUiBlocking =
+            _inventoryDialog.Visible ||
+            _alchemyPotDialog.Visible ||
+            _heroInfoDialog.Visible ||
+            _buffInfoDialog.Visible ||
+            _journalDialog.Visible ||
+            _rankingsDialog.Visible ||
+            _settingsDialog.Visible ||
+            _cellInfoDialog.Visible ||
+            _pauseOverlay.Visible ||
+            _endOverlay.Visible;
+    }
+
+    private void ShowEndStateIfFinished()
+    {
+        string scoreLine = _app.LastSubmittedRanking is { } rec
+            ? "\n" + _app.Text("ui.end.score_line", new Dictionary<string, object?> { ["score"] = rec.Score.ToString("N0", System.Globalization.CultureInfo.InvariantCulture) })
+            : "";
+
+        if (_session.State == SessionState.Victory)
+        {
+            _endBanner.Texture = PixelUiFactory.GetBanner(BannerType.BossSlain, 3);
+            _endTitle.Text = _app.Text("ui.end.victory_title");
+            _endDesc.Text = _app.Text("ui.end.victory_desc") + scoreLine;
+            ShowEndOverlayWithFade();
+        }
+        else if (_session.State == SessionState.GameOver)
+        {
+            _endBanner.Texture = PixelUiFactory.GetBanner(BannerType.GameOver, 3);
+            _endTitle.Text = _app.Text("ui.end.gameover_title");
+            _endDesc.Text = _app.Text("ui.end.gameover_desc", new Dictionary<string, object?> { ["depth"] = _session.Map.Depth }) + scoreLine;
+            ShowEndOverlayWithFade();
+        }
+    }
+
+    private void ShowEndOverlayWithFade()
+    {
+        CloseAllModalsExcept(null);
+        _endOverlay.Modulate = new Color(1f, 1f, 1f, 0f);
+        _endOverlay.Visible = true;
+        UpdateBlockingState();
+        var tween = CreateTween();
+        tween.TweenProperty(_endOverlay, "modulate:a", 1f, 0.4);
+    }
+
+    private void ReturnToMainMenu()
+    {
+        if (_session.State == SessionState.Playing && _session.Hero.IsAlive)
+        {
+            try { _app.SaveCurrentSlot(); }
+            catch (Exception ex) { GD.PushError($"[Save] Failed to save before returning to main menu: {ex}"); }
+        }
+        _app.DisposeCurrentSession();
+        GetTree().ChangeSceneToFile("res://scenes/MainMenu.tscn");
+    }
+}

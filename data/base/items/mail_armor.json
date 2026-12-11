@@ -1,0 +1,19 @@
+{
+  "id": "base:mail_armor",
+  "name_key": "items.mail_armor.name",
+  "description_key": "items.mail_armor.description",
+  "category": "armor",
+  "equip_slot": "Armor",
+  "base_values": {
+    "defense_min": 2,
+    "defense_max": 5
+  },
+  "sprite_sheet_id": "base:items_sheet",
+  "icon_key": "mail_armor",
+  "subcategory": "armor",
+  "default_action": "equip",
+  "aspects": {
+    "steel": 3
+  },
+  "tier": 3
+}

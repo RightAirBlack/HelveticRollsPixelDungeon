@@ -1,0 +1,18 @@
+{
+  "id": "base:broken_seal",
+  "name_key": "items.broken_seal.name",
+  "description_key": "items.broken_seal.description",
+  "category": "misc_equipment",
+  "subcategory": "misc_equipment",
+  "default_action": "equip",
+  "aspects": {
+    "steel": 1
+  },
+  "sprite_sheet_id": "base:items_sheet",
+  "icon_key": "broken_seal",
+  "equip_slot": "Misc",
+  "identified": true,
+  "stat_bonuses": {
+    "base:defense_max": 1
+  }
+}

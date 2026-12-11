@@ -1,0 +1,29 @@
+{
+  "id": "base:scroll_recharging",
+  "name_key": "items.scroll_recharging.name",
+  "description_key": "items.scroll_recharging.description",
+  "category": "scroll",
+  "subcategory": "scroll",
+  "default_action": "read",
+  "aspects": {
+    "paper": 2
+  },
+  "sprite_sheet_id": "base:items_sheet",
+  "icon_key": "scroll_recharging",
+  "stackable": true,
+  "identifiable": true,
+  "behaviors": [
+    {
+      "behavior_id": "charge_gear",
+      "trigger": "use",
+      "params": {}
+    },
+    {
+      "behavior_id": "apply_buff_on_use",
+      "trigger": "use",
+      "params": {
+        "buff_id": "base:recharging"
+      }
+    }
+  ]
+}

@@ -1,0 +1,21 @@
+[
+  {
+    "id": "base:v0_1_0",
+    "version": "v0.1.0",
+    "order": 1,
+    "is_major": true,
+    "tab_group": "0.1",
+    "title_key": "changes.v0_1_0.title",
+    "summary_key": "changes.v0_1_0.summary",
+    "color_hex": "#FFFF44",
+    "entries": [
+      {
+        "id": "base:change_engine",
+        "icon_type": "icon",
+        "icon_key": "prefs",
+        "title_key": "changes.v0_1_0.engine.title",
+        "body_key": "changes.v0_1_0.engine.body"
+      }
+    ]
+  }
+]

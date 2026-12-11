@@ -1,0 +1,31 @@
+using HelveticRolls.Core.Common;
+using HelveticRolls.Core.Data;
+
+namespace HelveticRolls.Core.Items;
+
+internal static class LootRoller
+{
+    internal static IEnumerable<(ItemDefinition Item, int Count)> Roll(GameDatabase db, string tableId,
+        int depth, IRandomSource random)
+    {
+        HashSet<string> active = [];
+        return Visit(tableId);
+
+        IEnumerable<(ItemDefinition, int)> Visit(string id)
+        {
+            if (!active.Add(id)) throw new InvalidDataException($"掉落表循环引用 {id}");
+            var candidates = db.LootTables[id].Entries.Where(e => depth >= (e.MinDepth ?? depth)
+                && depth <= (e.MaxDepth ?? depth) && e.Weight > 0).Select(e => (e, e.Weight)).ToArray();
+            if (candidates.Length > 0)
+            {
+                var entry = random.PickWeighted(candidates);
+                int count = random.NextInt(entry.MinCount, entry.MaxCount + 1);
+                if (entry.ItemId is {} item && count > 0) yield return (db.Items[item], count);
+                if (entry.TableId is {} child)
+                    for (int i = 0; i < count; i++)
+                        foreach (var drop in Visit(child)) yield return drop;
+            }
+            active.Remove(id);
+        }
+    }
+}

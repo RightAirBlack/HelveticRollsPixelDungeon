@@ -1,0 +1,27 @@
+{
+  "id": "base:aqua_brew",
+  "name_key": "items.aqua_brew.name",
+  "description_key": "items.aqua_brew.description",
+  "category": "potion",
+  "subcategory": "brew_elixir",
+  "default_action": "throw",
+  "aspects": {
+    "glass": 1
+  },
+  "sprite_sheet_id": "base:items_sheet",
+  "icon_key": "aqua_brew",
+  "stackable": true,
+  "identified": true,
+  "behaviors": [
+    {
+      "behavior_id": "flood",
+      "trigger": "shatter",
+      "params": {}
+    },
+    {
+      "behavior_id": "flood",
+      "trigger": "throw_hit",
+      "params": {}
+    }
+  ]
+}

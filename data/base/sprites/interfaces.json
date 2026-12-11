@@ -1,0 +1,120 @@
+[
+  {
+    "id": "base:buff_icons",
+    "texture_path": "res://assets/interfaces/large_buffs.png",
+    "frame_width": 16,
+    "frame_height": 16,
+    "pixels_per_tile": 16,
+    "pivot": [
+      0.5,
+      0.5
+    ],
+    "frames": {
+      "hungry": 5,
+      "starving": 6,
+      "ooze": 8,
+      "invisibility": 12,
+      "natural_recovery": 19,
+      "bleeding": 26,
+      "healing": 44,
+      "light": 22,
+      "blindness": 16,
+      "mind_vision": 0,
+      "haste": 41,
+      "levitation": 1,
+      "burning": 2,
+      "chilled": 15,
+      "poison": 3,
+      "arcane_armor": 20,
+      "barkskin": 24,
+      "recharging": 34,
+      "shield": 76,
+      "deferred_damage": 28,
+      "sleep": 30,
+      "paralysis": 4,
+      "terror": 10,
+      "apparition": 13,
+      "roots": 11,
+      "frozen": 15,
+      "cripple": 23,
+      "drowsy": 29,
+      "vertigo": 33,
+      "magic_charge": 34,
+      "stamina": 41,
+      "well_fed": 43
+    }
+  },
+  {
+    "id": "base:ui_chrome",
+    "texture_path": "res://assets/interfaces/chrome.png",
+    "frame_width": 128,
+    "frame_height": 64,
+    "pixels_per_tile": 16,
+    "pivot": [
+      0.0,
+      0.0
+    ],
+    "frames": {
+      "full": 0
+    }
+  },
+  {
+    "id": "base:ui_status_pane",
+    "texture_path": "res://assets/interfaces/status_pane.png",
+    "frame_width": 128,
+    "frame_height": 128,
+    "pixels_per_tile": 16,
+    "pivot": [
+      0.0,
+      0.0
+    ],
+    "frames": {
+      "full": 0
+    }
+  },
+  {
+    "id": "base:ui_toolbar",
+    "texture_path": "res://assets/interfaces/toolbar.png",
+    "frame_width": 256,
+    "frame_height": 32,
+    "pixels_per_tile": 16,
+    "pivot": [
+      0.0,
+      0.0
+    ],
+    "frames": {
+      "full": 0
+    }
+  },
+  {
+    "id": "base:ui_icons",
+    "texture_path": "res://assets/interfaces/icons.png",
+    "frame_width": 16,
+    "frame_height": 16,
+    "pixels_per_tile": 16,
+    "pivot": [
+      0.5,
+      0.5
+    ],
+    "frames": {
+      "search": 10,
+      "wait": 11,
+      "backpack": 12,
+      "menu": 13
+    }
+  },
+  {
+    "id": "base:ui_boss_hp",
+    "texture_path": "res://assets/interfaces/boss_hp.png",
+    "frame_width": 64,
+    "frame_height": 32,
+    "pixels_per_tile": 16,
+    "pivot": [
+      0.0,
+      0.0
+    ],
+    "frames": {
+      "full": 0
+    }
+  }
+]

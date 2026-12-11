@@ -1,0 +1,24 @@
+{
+  "id": "base:scroll_psionic_blast",
+  "name_key": "items.scroll_psionic_blast.name",
+  "description_key": "items.scroll_psionic_blast.description",
+  "category": "scroll",
+  "subcategory": "exotic_scroll",
+  "default_action": "read",
+  "aspects": {
+    "paper": 2
+  },
+  "sprite_sheet_id": "base:items_sheet",
+  "icon_key": "scroll_psionic_blast",
+  "stackable": true,
+  "identified": true,
+  "behaviors": [
+    {
+      "behavior_id": "blast_visible",
+      "trigger": "use",
+      "params": {
+        "amount": 12
+      }
+    }
+  ]
+}

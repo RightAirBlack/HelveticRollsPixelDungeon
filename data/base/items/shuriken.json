@@ -1,0 +1,26 @@
+{
+  "id": "base:shuriken",
+  "name_key": "items.shuriken.name",
+  "description_key": "items.shuriken.description",
+  "category": "missile",
+  "subcategory": "thrown",
+  "default_action": "throw",
+  "aspects": {
+    "steel": 2
+  },
+  "sprite_sheet_id": "base:items_sheet",
+  "icon_key": "shuriken",
+  "tier": 2,
+  "base_durability": 8,
+  "stackable": true,
+  "behaviors": [
+    {
+      "behavior_id": "throw_damage",
+      "trigger": "throw_hit",
+      "params": {
+        "min": 4,
+        "max": 8
+      }
+    }
+  ]
+}

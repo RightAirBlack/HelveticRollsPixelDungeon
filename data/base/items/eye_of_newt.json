@@ -1,0 +1,18 @@
+{
+  "id": "base:eye_of_newt",
+  "name_key": "items.eye_of_newt.name",
+  "description_key": "items.eye_of_newt.description",
+  "category": "trinket",
+  "subcategory": "trinket",
+  "default_action": "equip",
+  "aspects": {
+    "light": 1
+  },
+  "sprite_sheet_id": "base:items_sheet",
+  "icon_key": "eye_of_newt",
+  "equip_slot": "Misc",
+  "identified": true,
+  "stat_bonuses": {
+    "base:view_distance": 2
+  }
+}

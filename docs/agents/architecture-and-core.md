@@ -1,0 +1,39 @@
+# Core 引擎与数据驱动架构（`src/Core/`）
+
+`HelveticRolls.Core`（`src/Core/HelveticRolls.Core.csproj`）是纯 .NET 8 类库，**零 Godot 依赖**，支持独立构建与 xUnit 单元测试（`tests/HelveticRolls.Core.Tests/`）。
+
+## 核心回合与实体模型（`src/Core/Actors/`）
+
+遵循原版 SPD 调度架构：
+- **基类层次**：`Actor` -> `Character`（`Hero`、`Mob`）、`Buff`、`Blob`；全部注册到 `TurnScheduler` 时间轮。
+- **回合调度与命令**：`GameSession`（拆分于 `GameSession.cs`、`GameSession.Items.cs`、`GameSession.Equipment.cs`、`GameSession.Save.cs`）通过 `DungeonCommands.cs` / `src/Core/Commands/GameCommands.cs` 执行 `MoveCommand`、`MeleeAttackCommand`、`WaitCommand`、`SearchCommand`、`InteractCommand`、`PickUpCommand`、`DescendCommand`、`AscendCommand`、`ThrowItemCommand`、`UseItemOnCommand`（含分支选择参数）等，由 `TurnScheduler` 推进怪物、元素 `Blob`（`Fire`、`ToxicGas`、`ParalyticGas`、`ConfusionGas`、`LiquidFlame`、`Freezing`、`Electricity`、`WaterOfHealth`、`Foliage`、`GooWarn`）与 `Buff` 时序。
+- **领域视觉/音效事件**：`src/Core/Events/DungeonEvents.cs` 以纯 C# 事件向表现层广播投射物、光束、锥区、附魔、爆炸、Buff 变更等表现信号，保持 Core 与 Godot 解耦。
+- **战斗与饥饿**：
+  - `src/Core/Combat/CombatResolver.cs` 负责命中、闪避、减伤及 SPD 伏击（Surprise Attack，必中）。
+  - `Hero.HungerStage` 为 `Satiated`、`Hungry`、`Starving`（UI 睡眠中断也依据该枚举）。
+- **物品与背包**：`src/Core/Items/Inventory.cs`、`LootRoller.cs`。装备槽位使用 `EquipmentSlot.Weapon` / `EquipmentSlot.Armor`，读取接口为 `hero.Inventory.Equipped(EquipmentSlot.Armor)`。
+
+## 世界、视野、弹道与寻路（`src/Core/World/`）
+
+- `LevelMap` / `LevelMap.Facilities.cs`：地形 `TerrainType`、设施 `FacilityInstance`、地面物品与已探索标记 `Explored[]`。
+- `Fov/ShadowcastFov.cs`：八象限 Shadowcast 视野计算。
+- `Pathfinding/Ballistica.cs` & `ConeAOE.cs`：原版直线弹道碰撞检测（穿墙/停格/反弹）与锥形范围扩散。
+- `Pathfinding/AStarPathfinder.cs`：支持避开已知陷阱的 A* 自动寻路。
+- `Common/DungeonSeed.cs`：统一原版 `XXX-XXX-XXX` 26 进制种子编码与解析。
+- `Generation/`：`StandardRoomLevelGenerator` 与 `SewerBossLevelGenerator`（当前垂直切片覆盖下水道 1–5 层及 Goo Boss 竞技场）。
+
+## 数据驱动、本地化与 Mod（`Data/`、`Localization/`、`Mods/`）
+
+- **JSON 契约**：`src/Core/Data/Definitions.cs` + `DefinitionJson.cs`（使用 `SnakeCaseLower` 命名策略，例如 `ItemDefinition.Extra` 自动映射物品 JSON 中的 `"extra"` 字典）。
+- **加载路径**：`IDataFileProvider` 由游戏端 `GodotDataFileProvider` 实现，同时扫描 `res://data/base/` 与 `ProjectSettings.GlobalizePath("user://mods")` 外部 Mod 目录；支持热重载，具体字段规范见 [`../modding_guide.md`](../modding_guide.md)。
+- **i18n**：`JsonLocalizationService` + `RichTextFormatter`（解析 `<item>`、`<mob>`、`<dmg>`、`<heal>`、`<warn>` 标签为 Godot BBCode）。
+
+## Jint 沙箱脚本（`src/Core/Scripting/`）
+
+使用 **Jint 4.18.2**，通过 `ModScriptHost`、`ModScriptContext`、`ScriptDtos`、`ScriptEntityRegistry`、`ScriptGameApi`、`ScriptSandboxOptions` 运行 Mod JS 逻辑：
+- 仅暴露不可变 DTO 与整型实体 ID（如通过 `ScriptGameApi` 操作数值/状态）。
+- 严禁向 `SetValue()` 传递 `Godot.Node` 或可变内部领域实例。
+
+## 存档系统（`src/Core/Save/`）
+
+- `SaveManager` + `SaveModels`：4 槽位 JSON 存档，支持楼层快照（含 `SavedFloor.Blobs`、物品 `SavedItem.Augment` / `SavedItem.FuseRemaining`）恢复、Mod 校验提示与死亡删档（Permadeath）。

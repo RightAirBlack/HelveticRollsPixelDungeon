@@ -1,0 +1,48 @@
+# AGENTS.md — 瑞士卷的像素地牢（Helvetic Roll's Pixel Dungeon）
+
+基于破碎像素地牢（Shattered Pixel Dungeon）移植到 **Godot 4.7.2 (.NET / C#)** 的 Roguelike 项目。当前实现桌面端（Windows 优先），预留 Android 适配接口；已完成第一大区（下水道 1–5 层 + Goo Boss）与英雄 `base:warrior` 垂直切片。
+
+## 硬性边界（严禁违反）
+
+1. **`references/helveticrolls-pixel-dungeon/` 严格只读**：仅作原版 SPD Java 行为与贴图逻辑参照，禁止修改或纳入 Godot 资源管理。
+2. **`HelveticRolls.Core`（`src/Core/`）零 Godot 依赖**：核心逻辑必须保持纯 C#/.NET 8，可独立通过 `dotnet test` 运行。
+3. **Jint 沙箱安全边界**：严禁把 `Godot.Node` 或可变内部 C# 领域对象传给 `SetValue()`；`src/Game/**/*.cs` 中不得出现 `using Jint` 或 `SetValue(`。所有脚本交互须经纯 C# DTO / ID 映射封装。
+4. **数据驱动**：实体、物品、怪物、动画、粒子样式与本地化放在 `data/base/`（JSON）及外部 `user://mods/<mod_id>/`，避免硬编码内容。
+5. **注释、日志与 i18n 规范**：
+   - 代码注释只写关键不变量、领域规则或非显而易见的“为什么”，不要复述一眼可见的代码动作。
+   - 错误与警告日志（`GD.PushError`/`GD.PushWarning`/`GD.PrintErr` 及异常消息）统一使用**英文**。
+   - i18n（`data/base/i18n/zh_CN.json`、`en_US.json`）只放描述性游戏文本，不写提示词要求、内部枚举编号或冗余的 `*_hint` 说明。
+
+## 目录总览
+
+- `src/Core/`：纯 C# 核心引擎（回合调度、Actor/Buff/Blob、战斗、地牢生成、FOV/A*、存档、Mod 加载、Jint 脚本宿主）
+- `src/Game/`：Godot 适配层（Bootstrap、Render、Particle/FX、Pixel UI、Input）
+- `scenes/`：`MainMenu.tscn`、`StartScene.tscn`、`HeroSelectScene.tscn`、`DungeonScene.tscn`
+- `data/base/`：基础数据包 JSON（`heroes/`、`mobs/`、`items/`、`buffs/`、`facilities/`、`regions/`、`sprites/`、`stats/`、`loot_tables/`、`i18n/`、`manifest.json`）
+- `assets/`：转换后的精灵表、UI Chrome、字体、音效与粒子贴图
+- `tests/HelveticRolls.Core.Tests/`：核心引擎 xUnit 测试套件
+- `docs/`：文档目录（含 `.gdignore`，不会被 Godot 导入）
+
+## 按需加载模块文档（节省上下文 Token）
+
+只读取与当前任务相关的模块，不必全量读完：
+
+| 任务领域 | 读取文档 |
+|---|---|
+| 核心玩法、Actor/Buff/Blob、存档、数据包/Mod、Jint 脚本 | [`docs/agents/architecture-and-core.md`](docs/agents/architecture-and-core.md)、[`docs/modding_guide.md`](docs/modding_guide.md) |
+| 地图渲染、16×32 设施分层、精灵动画、FogOfWar、粒子与物品特效 | [`docs/agents/rendering-and-assets.md`](docs/agents/rendering-and-assets.md)、[`docs/assets_guide_for_codex.md`](docs/assets_guide_for_codex.md) |
+| 场景流、像素 UI、背包/设置、自定义按键、长按搜索与睡眠 | [`docs/agents/ui-and-input.md`](docs/agents/ui-and-input.md) |
+| 编码约定、PowerShell 技巧、已知非致命警告与待办路线图 | [`docs/agents/conventions-and-pitfalls.md`](docs/agents/conventions-and-pitfalls.md) |
+
+## 常用验证命令（Windows PowerShell 5.1）
+
+```powershell
+# 1. 编译整个解决方案（Core + Tests + Game）
+dotnet build HelveticRollsPixelDungeon.sln --no-restore
+
+# 2. 运行 Core 单元测试
+dotnet test tests/HelveticRolls.Core.Tests/HelveticRolls.Core.Tests.csproj --no-restore
+
+# 3. Godot 无头烟雾测试（分别检查主要场景）
+& "E:\Godot\Godot_v4.7.2-stable_mono_win64\Godot_v4.7.2-stable_mono_win64_console.exe" --headless --path "e:\Godot\works\hpd" --quit-after 30 res://scenes/DungeonScene.tscn
+```

@@ -1,0 +1,21 @@
+{
+  "id": "base:magic_sheep",
+  "name_key": "mobs.magic_sheep.name",
+  "description_key": "mobs.magic_sheep.description",
+  "ai_type": "Passive",
+  "sprite_sheet_id": "base:sheep_sprite",
+  "base_stats": {
+    "base:max_hp": 1,
+    "base:hp": 1
+  },
+  "behaviors": [
+    {
+      "behavior_id": "ai_passive",
+      "trigger": "turn",
+      "params": {}
+    }
+  ],
+  "tags": [
+    "summoned"
+  ]
+}

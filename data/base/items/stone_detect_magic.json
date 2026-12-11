@@ -1,0 +1,22 @@
+{
+  "id": "base:stone_detect_magic",
+  "name_key": "items.stone_detect_magic.name",
+  "description_key": "items.stone_detect_magic.description",
+  "category": "stone",
+  "subcategory": "stone",
+  "default_action": "use",
+  "aspects": {
+    "inorganic": 2
+  },
+  "sprite_sheet_id": "base:items_sheet",
+  "icon_key": "stone_detect_magic",
+  "stackable": true,
+  "identified": true,
+  "behaviors": [
+    {
+      "behavior_id": "detect_magic",
+      "trigger": "use",
+      "params": {}
+    }
+  ]
+}

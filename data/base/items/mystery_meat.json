@@ -1,0 +1,32 @@
+{
+  "id": "base:mystery_meat",
+  "name_key": "items.mystery_meat.name",
+  "description_key": "items.mystery_meat.description",
+  "category": "food",
+  "subcategory": "food",
+  "default_action": "eat",
+  "aspects": {
+    "unknown": 1
+  },
+  "sprite_sheet_id": "base:items_sheet",
+  "icon_key": "mystery_meat",
+  "stackable": true,
+  "identified": true,
+  "tags": [
+    "meat"
+  ],
+  "behaviors": [
+    {
+      "behavior_id": "restore_hunger",
+      "trigger": "use",
+      "params": {
+        "amount": 90
+      }
+    },
+    {
+      "behavior_id": "mystery_meat_effect",
+      "trigger": "use",
+      "params": {}
+    }
+  ]
+}

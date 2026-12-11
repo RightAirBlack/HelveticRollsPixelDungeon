@@ -1,0 +1,23 @@
+{
+  "id": "base:cloak_of_shadows",
+  "name_key": "items.cloak_of_shadows.name",
+  "description_key": "items.cloak_of_shadows.description",
+  "category": "artifact",
+  "subcategory": "artifact",
+  "default_action": "activate",
+  "aspects": {
+    "silver": 2
+  },
+  "sprite_sheet_id": "base:items_sheet",
+  "icon_key": "cloak_of_shadows",
+  "equip_slot": "Artifact",
+  "base_charges": 3,
+  "identified": true,
+  "behaviors": [
+    {
+      "behavior_id": "cloak_stealth",
+      "trigger": "activate",
+      "params": {}
+    }
+  ]
+}

@@ -1,0 +1,24 @@
+{
+  "id": "base:potion_shielding",
+  "name_key": "items.potion_shielding.name",
+  "description_key": "items.potion_shielding.description",
+  "category": "potion",
+  "subcategory": "exotic_potion",
+  "default_action": "drink",
+  "aspects": {
+    "glass": 1
+  },
+  "sprite_sheet_id": "base:items_sheet",
+  "icon_key": "potion_shielding",
+  "stackable": true,
+  "identified": true,
+  "behaviors": [
+    {
+      "behavior_id": "apply_buff_on_use",
+      "trigger": "use",
+      "params": {
+        "buff_id": "base:shield"
+      }
+    }
+  ]
+}

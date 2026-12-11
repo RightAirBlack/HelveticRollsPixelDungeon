@@ -1,0 +1,24 @@
+{
+  "id": "swiss_roll_sample:swiss_roll_display",
+  "name_key": "facilities.swiss_roll_display.name",
+  "description_key": "facilities.swiss_roll_display.description",
+  "blocks_movement": true,
+  "blocks_vision": false,
+  "is_interactable": true,
+  "sprite_id": "swiss_roll_sample:hd_display_sheet",
+  "default_frame": "intact",
+  "default_state": "intact",
+  "tags": [
+    "sample_display",
+    "sweet"
+  ],
+  "behaviors": [
+    {
+      "behavior_id": "swiss_roll_sample:display_interact",
+      "trigger": "interact",
+      "params": {
+        "gift_item_id": "swiss_roll_sample:swiss_roll_cake"
+      }
+    }
+  ]
+}

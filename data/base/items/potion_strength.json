@@ -1,0 +1,30 @@
+{
+  "id": "base:potion_strength",
+  "name_key": "items.potion_strength.name",
+  "description_key": "items.potion_strength.description",
+  "category": "potion",
+  "stackable": true,
+  "behaviors": [
+    {
+      "behavior_id": "increase_stat",
+      "trigger": "use",
+      "params": {
+        "stat_id": "base:strength",
+        "amount": 1
+      }
+    }
+  ],
+  "sprite_sheet_id": "base:items_sheet",
+  "icon_key": "potion_strength",
+  "extra": {
+    "glow_color": "#FFD044",
+    "glow_period": 1.1,
+    "glow_particle": "Flame"
+  },
+  "subcategory": "potion",
+  "default_action": "drink",
+  "aspects": {
+    "glass": 1
+  },
+  "identifiable": true
+}

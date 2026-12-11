@@ -1,0 +1,87 @@
+{
+  "id": "base:sewers",
+  "name_key": "regions.sewers.name",
+  "description_key": "regions.sewers.description",
+  "min_depth": 1,
+  "max_depth": 5,
+  "boss_depth": 5,
+  "boss_mob_id": "base:goo",
+  "map_size": {
+    "min_width": 32,
+    "max_width": 38,
+    "min_height": 30,
+    "max_height": 36
+  },
+  "room_template_weights": {
+    "water": 3,
+    "grass": 3,
+    "treasure": 1,
+    "plain": 4
+  },
+  "loot_table_id": "base:sewer_loot",
+  "spawn_table": [
+    {
+      "mob_id": "base:marsupial_rat",
+      "weight": 8,
+      "min_depth": 1,
+      "max_depth": 3
+    },
+    {
+      "mob_id": "base:albino_rat",
+      "weight": 2,
+      "min_depth": 1,
+      "max_depth": 4
+    },
+    {
+      "mob_id": "base:gnoll_scout",
+      "weight": 4,
+      "min_depth": 2,
+      "max_depth": 4
+    },
+    {
+      "mob_id": "base:sewer_crab",
+      "weight": 4,
+      "min_depth": 3,
+      "max_depth": 4
+    },
+    {
+      "mob_id": "base:swarm_of_flies",
+      "weight": 3,
+      "min_depth": 3,
+      "max_depth": 4
+    }
+  ],
+  "extra": {
+    "generator_id": "modular",
+    "layout_strategy": "grid_rooms",
+    "decoration_strategy": "standard_decoration",
+    "placement_strategy": "standard_placement",
+    "boss_generator_id": "sewer_boss",
+    "min_rooms": 6,
+    "max_rooms": 9,
+    "water_density": 0.18,
+    "grass_density": 0.12,
+    "entrance_view_radius": 8,
+    "mob_counts": [
+      3,
+      4,
+      5,
+      6,
+      1
+    ],
+    "item_counts": [
+      3,
+      3,
+      4,
+      4,
+      0
+    ],
+    "grass_drop_chance": 0.18,
+    "grass_table_id": "base:grass_drops",
+    "trap_damage": 2,
+    "boss_bgm_id": "sewers_boss",
+    "water_texture": "res://assets/environment/sewers/water.png"
+  },
+  "terrain_theme_id": "base:sewers_terrain",
+  "bgm_id": "sewers_1"
+}

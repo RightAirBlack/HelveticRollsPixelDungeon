@@ -1,0 +1,27 @@
+{
+  "id": "base:phase_shift",
+  "name_key": "items.phase_shift.name",
+  "description_key": "items.phase_shift.description",
+  "category": "spell",
+  "subcategory": "spell",
+  "default_action": "throw",
+  "aspects": {
+    "inorganic": 2
+  },
+  "sprite_sheet_id": "base:items_sheet",
+  "icon_key": "phase_shift",
+  "stackable": true,
+  "identified": true,
+  "behaviors": [
+    {
+      "behavior_id": "phase_shift",
+      "trigger": "shatter",
+      "params": {}
+    },
+    {
+      "behavior_id": "phase_shift",
+      "trigger": "throw_hit",
+      "params": {}
+    }
+  ]
+}

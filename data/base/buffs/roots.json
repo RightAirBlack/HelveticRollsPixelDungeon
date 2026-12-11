@@ -1,0 +1,12 @@
+{
+  "id": "base:roots",
+  "name_key": "buffs.roots.name",
+  "description_key": "buffs.roots.description",
+  "default_duration": 5,
+  "is_negative": true,
+  "tags": [
+    "roots",
+    "rooted"
+  ],
+  "icon_key": "roots"
+}

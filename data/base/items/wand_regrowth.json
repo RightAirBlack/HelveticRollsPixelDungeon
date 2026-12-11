@@ -1,0 +1,24 @@
+{
+  "id": "base:wand_regrowth",
+  "name_key": "items.wand_regrowth.name",
+  "description_key": "items.wand_regrowth.description",
+  "category": "wand",
+  "subcategory": "wand",
+  "default_action": "zap",
+  "aspects": {
+    "wood": 2
+  },
+  "sprite_sheet_id": "base:items_sheet",
+  "icon_key": "wand_regrowth",
+  "base_charges": 3,
+  "identified": true,
+  "behaviors": [
+    {
+      "behavior_id": "zap_regrowth",
+      "trigger": "zap",
+      "params": {
+        "amount": 6
+      }
+    }
+  ]
+}

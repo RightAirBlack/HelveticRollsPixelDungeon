@@ -1,0 +1,365 @@
+{
+  "id": "base:sewer_cache",
+  "entries": [
+    {
+      "item_id": "base:amulet",
+      "weight": 4,
+      "min_depth": 1,
+      "max_depth": 5
+    },
+    {
+      "item_id": "base:assassins_blade",
+      "weight": 1,
+      "min_depth": 4,
+      "max_depth": 5
+    },
+    {
+      "item_id": "base:blunderbuss",
+      "weight": 2,
+      "min_depth": 3,
+      "max_depth": 5
+    },
+    {
+      "item_id": "base:bolas",
+      "weight": 2,
+      "min_depth": 3,
+      "max_depth": 5
+    },
+    {
+      "item_id": "base:broken_seal",
+      "weight": 4,
+      "min_depth": 1,
+      "max_depth": 5
+    },
+    {
+      "item_id": "base:chalice_of_blood",
+      "weight": 4,
+      "min_depth": 1,
+      "max_depth": 5
+    },
+    {
+      "item_id": "base:chargrilled_meat",
+      "weight": 4,
+      "min_depth": 1,
+      "max_depth": 5
+    },
+    {
+      "item_id": "base:ethereal_chains",
+      "weight": 4,
+      "min_depth": 1,
+      "max_depth": 5
+    },
+    {
+      "item_id": "base:eye_of_newt",
+      "weight": 4,
+      "min_depth": 1,
+      "max_depth": 5
+    },
+    {
+      "item_id": "base:flintlock_pistol",
+      "weight": 3,
+      "min_depth": 2,
+      "max_depth": 5
+    },
+    {
+      "item_id": "base:frozen_carpaccio",
+      "weight": 4,
+      "min_depth": 1,
+      "max_depth": 5
+    },
+    {
+      "item_id": "base:glaive",
+      "weight": 1,
+      "min_depth": 4,
+      "max_depth": 5
+    },
+    {
+      "item_id": "base:gold",
+      "weight": 4,
+      "min_depth": 1,
+      "max_depth": 5
+    },
+    {
+      "item_id": "base:greatsword",
+      "weight": 1,
+      "min_depth": 4,
+      "max_depth": 5
+    },
+    {
+      "item_id": "base:heavy_boomerang",
+      "weight": 1,
+      "min_depth": 4,
+      "max_depth": 5
+    },
+    {
+      "item_id": "base:horn_of_plenty",
+      "weight": 4,
+      "min_depth": 1,
+      "max_depth": 5
+    },
+    {
+      "item_id": "base:javelin",
+      "weight": 1,
+      "min_depth": 4,
+      "max_depth": 5
+    },
+    {
+      "item_id": "base:kunai",
+      "weight": 2,
+      "min_depth": 3,
+      "max_depth": 5
+    },
+    {
+      "item_id": "base:mace",
+      "weight": 2,
+      "min_depth": 3,
+      "max_depth": 5
+    },
+    {
+      "item_id": "base:mimic_tooth",
+      "weight": 4,
+      "min_depth": 1,
+      "max_depth": 5
+    },
+    {
+      "item_id": "base:plate_armor",
+      "weight": 1,
+      "min_depth": 4,
+      "max_depth": 5
+    },
+    {
+      "item_id": "base:potion_experience",
+      "weight": 4,
+      "min_depth": 1,
+      "max_depth": 5
+    },
+    {
+      "item_id": "base:potion_mind_vision",
+      "weight": 4,
+      "min_depth": 1,
+      "max_depth": 5
+    },
+    {
+      "item_id": "base:potion_toxic_gas",
+      "weight": 4,
+      "min_depth": 1,
+      "max_depth": 5
+    },
+    {
+      "item_id": "base:potion_paralytic_gas",
+      "weight": 4,
+      "min_depth": 1,
+      "max_depth": 5
+    },
+    {
+      "item_id": "base:ring_accuracy",
+      "weight": 4,
+      "min_depth": 1,
+      "max_depth": 5
+    },
+    {
+      "item_id": "base:ring_arcana",
+      "weight": 4,
+      "min_depth": 1,
+      "max_depth": 5
+    },
+    {
+      "item_id": "base:ring_energy",
+      "weight": 4,
+      "min_depth": 1,
+      "max_depth": 5
+    },
+    {
+      "item_id": "base:ring_evasion",
+      "weight": 4,
+      "min_depth": 1,
+      "max_depth": 5
+    },
+    {
+      "item_id": "base:ring_furor",
+      "weight": 4,
+      "min_depth": 1,
+      "max_depth": 5
+    },
+    {
+      "item_id": "base:ring_might",
+      "weight": 4,
+      "min_depth": 1,
+      "max_depth": 5
+    },
+    {
+      "item_id": "base:ring_tenacity",
+      "weight": 4,
+      "min_depth": 1,
+      "max_depth": 5
+    },
+    {
+      "item_id": "base:sandals_of_nature",
+      "weight": 4,
+      "min_depth": 1,
+      "max_depth": 5
+    },
+    {
+      "item_id": "base:scale_armor",
+      "weight": 1,
+      "min_depth": 4,
+      "max_depth": 5
+    },
+    {
+      "item_id": "base:scroll_lullaby",
+      "weight": 4,
+      "min_depth": 1,
+      "max_depth": 5
+    },
+    {
+      "item_id": "base:scroll_magic_mapping",
+      "weight": 4,
+      "min_depth": 1,
+      "max_depth": 5
+    },
+    {
+      "item_id": "base:scroll_mirror_image",
+      "weight": 4,
+      "min_depth": 1,
+      "max_depth": 5
+    },
+    {
+      "item_id": "base:scroll_recharging",
+      "weight": 4,
+      "min_depth": 1,
+      "max_depth": 5
+    },
+    {
+      "item_id": "base:scroll_transmutation",
+      "weight": 4,
+      "min_depth": 1,
+      "max_depth": 5
+    },
+    {
+      "item_id": "base:small_ration",
+      "weight": 4,
+      "min_depth": 1,
+      "max_depth": 5
+    },
+    {
+      "item_id": "base:stewed_meat",
+      "weight": 4,
+      "min_depth": 1,
+      "max_depth": 5
+    },
+    {
+      "item_id": "base:stone_augmentation",
+      "weight": 4,
+      "min_depth": 1,
+      "max_depth": 5
+    },
+    {
+      "item_id": "base:stone_blast",
+      "weight": 4,
+      "min_depth": 1,
+      "max_depth": 5
+    },
+    {
+      "item_id": "base:stone_deep_sleep",
+      "weight": 4,
+      "min_depth": 1,
+      "max_depth": 5
+    },
+    {
+      "item_id": "base:stone_detect_magic",
+      "weight": 4,
+      "min_depth": 1,
+      "max_depth": 5
+    },
+    {
+      "item_id": "base:stone_enchantment",
+      "weight": 4,
+      "min_depth": 1,
+      "max_depth": 5
+    },
+    {
+      "item_id": "base:stone_flock",
+      "weight": 4,
+      "min_depth": 1,
+      "max_depth": 5
+    },
+    {
+      "item_id": "base:stone_intuition",
+      "weight": 4,
+      "min_depth": 1,
+      "max_depth": 5
+    },
+    {
+      "item_id": "base:stylus",
+      "weight": 4,
+      "min_depth": 1,
+      "max_depth": 5
+    },
+    {
+      "item_id": "base:sword",
+      "weight": 2,
+      "min_depth": 3,
+      "max_depth": 5
+    },
+    {
+      "item_id": "base:talisman_of_foresight",
+      "weight": 4,
+      "min_depth": 1,
+      "max_depth": 5
+    },
+    {
+      "item_id": "base:tomahawk",
+      "weight": 1,
+      "min_depth": 4,
+      "max_depth": 5
+    },
+    {
+      "item_id": "base:velvet_pouch",
+      "weight": 4,
+      "min_depth": 1,
+      "max_depth": 5
+    },
+    {
+      "item_id": "base:vial_of_blood",
+      "weight": 4,
+      "min_depth": 1,
+      "max_depth": 5
+    },
+    {
+      "item_id": "base:wand_blast_wave",
+      "weight": 4,
+      "min_depth": 1,
+      "max_depth": 5
+    },
+    {
+      "item_id": "base:wand_fireblast",
+      "weight": 4,
+      "min_depth": 1,
+      "max_depth": 5
+    },
+    {
+      "item_id": "base:wand_frost",
+      "weight": 4,
+      "min_depth": 1,
+      "max_depth": 5
+    },
+    {
+      "item_id": "base:wand_lightning",
+      "weight": 4,
+      "min_depth": 1,
+      "max_depth": 5
+    },
+    {
+      "item_id": "base:wand_prismatic_light",
+      "weight": 4,
+      "min_depth": 1,
+      "max_depth": 5
+    },
+    {
+      "item_id": "base:wand_regrowth",
+      "weight": 4,
+      "min_depth": 1,
+      "max_depth": 5
+    }
+  ]
+}

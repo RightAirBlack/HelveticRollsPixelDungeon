@@ -1,0 +1,18 @@
+{
+  "id": "base:ring_arcana",
+  "name_key": "items.ring_arcana.name",
+  "description_key": "items.ring_arcana.description",
+  "category": "ring",
+  "subcategory": "ring",
+  "default_action": "equip",
+  "aspects": {
+    "gold": 1
+  },
+  "sprite_sheet_id": "base:items_sheet",
+  "icon_key": "ring_arcana",
+  "equip_slot": "Ring",
+  "identifiable": true,
+  "tags": [
+    "arcana_ring"
+  ]
+}

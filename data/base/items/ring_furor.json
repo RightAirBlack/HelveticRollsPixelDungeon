@@ -1,0 +1,18 @@
+{
+  "id": "base:ring_furor",
+  "name_key": "items.ring_furor.name",
+  "description_key": "items.ring_furor.description",
+  "category": "ring",
+  "subcategory": "ring",
+  "default_action": "equip",
+  "aspects": {
+    "gold": 1
+  },
+  "sprite_sheet_id": "base:items_sheet",
+  "icon_key": "ring_furor",
+  "equip_slot": "Ring",
+  "identifiable": true,
+  "stat_bonuses": {
+    "base:attack_speed": 0.25
+  }
+}

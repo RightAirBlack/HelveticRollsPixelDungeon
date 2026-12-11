@@ -1,0 +1,22 @@
+{
+  "id": "base:sheep_sprite",
+  "texture_path": "res://assets/sprites/sheep.png",
+  "frame_width": 16,
+  "frame_height": 15,
+  "frames": {
+    "idle": 0
+  },
+  "animations": {
+    "idle": {
+      "frames": [
+        0,
+        0,
+        1,
+        2,
+        3,
+        0
+      ],
+      "fps": 4
+    }
+  }
+}

@@ -1,0 +1,40 @@
+{
+  "id": "base:potion_levitation",
+  "name_key": "items.potion_levitation.name",
+  "description_key": "items.potion_levitation.description",
+  "category": "potion",
+  "subcategory": "potion",
+  "default_action": "drink",
+  "aspects": {
+    "glass": 1
+  },
+  "sprite_sheet_id": "base:items_sheet",
+  "icon_key": "potion_levitation",
+  "stackable": true,
+  "identifiable": true,
+  "behaviors": [
+    {
+      "behavior_id": "apply_buff_on_use",
+      "trigger": "use",
+      "params": {
+        "buff_id": "base:levitation"
+      }
+    },
+    {
+      "behavior_id": "shatter_blob",
+      "trigger": "shatter",
+      "params": {
+        "blob_id": "base:confusion_gas",
+        "volume": 28
+      }
+    },
+    {
+      "behavior_id": "shatter_blob",
+      "trigger": "throw_hit",
+      "params": {
+        "blob_id": "base:confusion_gas",
+        "volume": 28
+      }
+    }
+  ]
+}

@@ -1,0 +1,19 @@
+{
+  "id": "base:natural_recovery",
+  "name_key": "buffs.natural_recovery.name",
+  "description_key": "buffs.natural_recovery.description",
+  "default_duration": -1,
+  "is_negative": false,
+  "tags": [],
+  "behaviors": [
+    {
+      "behavior_id": "regeneration",
+      "params": {
+        "amount": 1,
+        "interval": 12,
+        "blocked_by_tag": "blocks_natural_healing"
+      }
+    }
+  ],
+  "icon_key": "natural_recovery"
+}

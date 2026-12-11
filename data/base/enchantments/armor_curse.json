@@ -1,0 +1,53 @@
+[
+  {
+    "id": "base:metabolism",
+    "name_key": "enchantments.metabolism.name",
+    "description_key": "enchantments.metabolism.description",
+    "kind": "armor_curse",
+    "rarity": "common",
+    "is_curse": true,
+    "color_hex": "#AA6655",
+    "proc_chance": 0.25,
+    "behaviors": [
+      {
+        "behavior_id": "metabolism",
+        "trigger": "proc",
+        "params": {}
+      }
+    ]
+  },
+  {
+    "id": "base:displacement",
+    "name_key": "enchantments.displacement.name",
+    "description_key": "enchantments.displacement.description",
+    "kind": "armor_curse",
+    "rarity": "common",
+    "is_curse": true,
+    "color_hex": "#8844AA",
+    "proc_chance": 0.25,
+    "behaviors": [
+      {
+        "behavior_id": "displacement",
+        "trigger": "proc",
+        "params": {}
+      }
+    ]
+  },
+  {
+    "id": "base:stench",
+    "name_key": "enchantments.stench.name",
+    "description_key": "enchantments.stench.description",
+    "kind": "armor_curse",
+    "rarity": "common",
+    "is_curse": true,
+    "color_hex": "#889944",
+    "proc_chance": 0.25,
+    "behaviors": [
+      {
+        "behavior_id": "stench",
+        "trigger": "proc",
+        "params": {}
+      }
+    ]
+  }
+]

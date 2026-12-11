@@ -1,0 +1,30 @@
+{
+  "id": "base:high_grass",
+  "name_key": "facilities.high_grass.name",
+  "description_key": "facilities.high_grass.description",
+  "blocks_movement": false,
+  "blocks_vision": true,
+  "is_interactable": true,
+  "sprite_id": "base:sewers_high_grass",
+  "default_state": "intact",
+  "default_frame": "intact",
+  "tags": [
+    "vegetation"
+  ],
+  "states": {
+    "intact_alt": {
+      "sprite_id": "base:sewers_high_grass_alt",
+      "frame": "intact_alt"
+    },
+    "trampled": {
+      "sprite_id": "base:sewers_furrowed_grass",
+      "frame": "trampled",
+      "blocks_vision": false
+    },
+    "trampled_alt": {
+      "sprite_id": "base:sewers_furrowed_grass_alt",
+      "frame": "trampled_alt",
+      "blocks_vision": false
+    }
+  }
+}

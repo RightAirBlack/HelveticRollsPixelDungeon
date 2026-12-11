@@ -1,0 +1,25 @@
+{
+  "id": "base:chilled",
+  "name_key": "buffs.chilled.name",
+  "description_key": "buffs.chilled.description",
+  "default_duration": 10,
+  "is_negative": true,
+  "tags": [
+    "chilled"
+  ],
+  "icon_key": "chilled",
+  "modifiers": [
+    {
+      "source_id": "base:chilled",
+      "stat_id": "base:move_speed",
+      "operation": "Flat",
+      "value": -0.3
+    },
+    {
+      "source_id": "base:chilled",
+      "stat_id": "base:attack_speed",
+      "operation": "Flat",
+      "value": -0.3
+    }
+  ]
+}

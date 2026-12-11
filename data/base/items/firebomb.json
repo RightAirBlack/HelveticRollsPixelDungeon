@@ -1,0 +1,47 @@
+{
+  "id": "base:firebomb",
+  "name_key": "items.firebomb.name",
+  "description_key": "items.firebomb.description",
+  "category": "bomb",
+  "subcategory": "bomb",
+  "default_action": "throw",
+  "aspects": {
+    "steel": 2
+  },
+  "sprite_sheet_id": "base:items_sheet",
+  "icon_key": "firebomb",
+  "stackable": true,
+  "identified": true,
+  "behaviors": [
+    {
+      "behavior_id": "explosion",
+      "trigger": "shatter",
+      "params": {
+        "amount": 9
+      }
+    },
+    {
+      "behavior_id": "splash_buff",
+      "trigger": "shatter",
+      "params": {
+        "buff_id": "base:burning",
+        "radius": 1
+      }
+    },
+    {
+      "behavior_id": "explosion",
+      "trigger": "throw_hit",
+      "params": {
+        "amount": 9
+      }
+    },
+    {
+      "behavior_id": "splash_buff",
+      "trigger": "throw_hit",
+      "params": {
+        "buff_id": "base:burning",
+        "radius": 1
+      }
+    }
+  ]
+}

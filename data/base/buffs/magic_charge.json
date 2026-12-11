@@ -1,0 +1,11 @@
+{
+  "id": "base:magic_charge",
+  "name_key": "buffs.magic_charge.name",
+  "description_key": "buffs.magic_charge.description",
+  "default_duration": 20,
+  "is_negative": false,
+  "tags": [
+    "magic_charge"
+  ],
+  "icon_key": "magic_charge"
+}

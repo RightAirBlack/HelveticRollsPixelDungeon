@@ -1,0 +1,17 @@
+{
+  "id": "base:mind_vision",
+  "name_key": "buffs.mind_vision.name",
+  "description_key": "buffs.mind_vision.description",
+  "default_duration": 20,
+  "is_negative": false,
+  "tags": [
+    "mind_vision"
+  ],
+  "icon_key": "mind_vision",
+  "behaviors": [
+    {
+      "behavior_id": "sense_mobs",
+      "params": {}
+    }
+  ]
+}

@@ -1,0 +1,47 @@
+{
+  "id": "base:swarm_of_flies",
+  "name_key": "mobs.swarm_of_flies.name",
+  "description_key": "mobs.swarm_of_flies.description",
+  "base_stats": {
+    "base:max_hp": 14,
+    "base:hp": 14,
+    "base:accuracy": 8,
+    "base:evasion": 7,
+    "base:attack_min": 1,
+    "base:attack_max": 4,
+    "base:defense_min": 0,
+    "base:defense_max": 1,
+    "base:move_speed": 1,
+    "base:attack_speed": 1,
+    "base:view_distance": 7
+  },
+  "ai_type": "Sleeping",
+  "experience": 3,
+  "loot_table_id": "base:swarm_drops",
+  "behaviors": [
+    {
+      "behavior_id": "split_on_hit",
+      "trigger": "damaged",
+      "params": {
+        "min_hp": 4,
+        "chance": 0.8
+      }
+    },
+    {
+      "behavior_id": "ai_sleeping",
+      "trigger": "turn",
+      "params": {}
+    },
+    {
+      "behavior_id": "ai_hunting",
+      "trigger": "turn",
+      "params": {}
+    },
+    {
+      "behavior_id": "ai_wandering",
+      "trigger": "turn",
+      "params": {}
+    }
+  ],
+  "sprite_sheet_id": "base:swarm_sprite"
+}

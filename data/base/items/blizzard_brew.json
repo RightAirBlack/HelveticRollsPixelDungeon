@@ -1,0 +1,33 @@
+{
+  "id": "base:blizzard_brew",
+  "name_key": "items.blizzard_brew.name",
+  "description_key": "items.blizzard_brew.description",
+  "category": "potion",
+  "subcategory": "brew_elixir",
+  "default_action": "throw",
+  "aspects": {
+    "glass": 1
+  },
+  "sprite_sheet_id": "base:items_sheet",
+  "icon_key": "blizzard_brew",
+  "stackable": true,
+  "identified": true,
+  "behaviors": [
+    {
+      "behavior_id": "splash_buff",
+      "trigger": "shatter",
+      "params": {
+        "buff_id": "base:chilled",
+        "radius": 2
+      }
+    },
+    {
+      "behavior_id": "splash_buff",
+      "trigger": "throw_hit",
+      "params": {
+        "buff_id": "base:chilled",
+        "radius": 2
+      }
+    }
+  ]
+}

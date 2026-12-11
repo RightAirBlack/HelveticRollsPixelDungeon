@@ -1,0 +1,23 @@
+{
+  "id": "base:statue",
+  "name_key": "facilities.statue.name",
+  "description_key": "facilities.statue.description",
+  "blocks_movement": true,
+  "blocks_vision": false,
+  "is_interactable": false,
+  "sprite_id": "base:sewers_statue",
+  "default_state": "intact",
+  "default_frame": "intact",
+  "tags": [
+    "statue"
+  ],
+  "states": {
+    "ornate": {
+      "sprite_id": "base:sewers_statue_sp",
+      "frame": "ornate"
+    },
+    "pillar": {
+      "blocks_vision": true
+    }
+  }
+}

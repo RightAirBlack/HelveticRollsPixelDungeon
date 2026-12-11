@@ -1,0 +1,19 @@
+{
+  "id": "base:leather_armor",
+  "name_key": "items.leather_armor.name",
+  "description_key": "items.leather_armor.description",
+  "category": "armor",
+  "equip_slot": "Armor",
+  "base_values": {
+    "defense_min": 1,
+    "defense_max": 3
+  },
+  "sprite_sheet_id": "base:items_sheet",
+  "icon_key": "leather_armor",
+  "subcategory": "armor",
+  "default_action": "equip",
+  "aspects": {
+    "leather": 2
+  },
+  "tier": 2
+}

@@ -1,0 +1,31 @@
+# 渲染、动画、粒子与贴图管线（`src/Game/Rendering/`）
+
+## 四层地图渲染器（`src/Game/Rendering/DungeonRenderer.cs`）
+
+`TileSizePx = 16`，坐标转换使用 `GridToWorldCenter` / `WorldToGrid`：
+1. **`GroundLayer` (Z=0)**：地板、深渊拼合、流动水 Shader 与 16 向水岸边缘、南立面 `raised_wall`、侧向门底、陷阱。
+2. **`YSortLayer` (Z=2, `YSortEnabled=true`)**：16×32 设施下半截 `LowerRoot`、居中地面物品、英雄与怪物精灵（按 `DefaultPerspectiveRaise = 6f / 16f` 上抬，避免南墙遮檐遮挡）。
+3. **`UpperWallLayer` (Z=4)**：`wall_internal`、北侧遮檐 `wall_overhang`、16×32 设施上半截 `UpperRoot`、侧向门框与出口下沿（保证正面门/雕像上沿正确遮挡而非盖住前方单位）。
+4. **`_fogSprite` + `FxLayer` (Z=10)**：
+   - 迷雾使用 `2×2` 线性采样平滑黑边过渡，但墙外完全不可见区域保持纯黑不泄露地形。
+   - `FxLayer` 承载 Boss 蓄力警示格、`PixelParticleSystem` 与悬停状态。
+
+## 精灵表与动画状态机
+
+- 贴图加载与按帧切分由 `src/Game/Bootstrap/ModTextureLoader.cs` 缓存；具体贴图坐标、转换工具和目录结构见 [`../assets_guide_for_codex.md`](../assets_guide_for_codex.md) 和 [`../asset_catalog.json`](../asset_catalog.json)。
+- **英雄精灵**（`data/base/sprites/warrior.json`）：`warrior.png` 为 `21×8` 帧网格（单帧 `12×15`），行偏移为 `tier * 21`（由 `hero.Inventory.Equipped(EquipmentSlot.Armor)` 决定）。
+- **状态机**：支持 `idle`、`run`、`attack`、`zap`、`operate`、`fly`、`read`、`die` 及 `base:goo_sprite` 的 `pumpAttack`。一次性动作播完后自动回退到 `run` 或 `idle`。
+- **外部驱动入口**：`DungeonRenderer` 提供 `PlayHeroAnim`、`SetSleeping`、`EmitSearchEffect`、`EmitUseItemEffect`。
+
+## 粒子、领域事件特效与时序同步
+
+- **背景平铺组件**：`src/Game/UI/PixelArchsBackground.cs` 通过显式 `(x, y)` `DrawTexture` 循环绘制全屏滚动石拱纹理。
+- **元素气体渲染**：`src/Game/Rendering/Effects/BlobRenderer.cs` 将 Core 层各类活跃 `Blob` 格点渲染为分层像素气体/火焰/电弧与水面特效。
+- **原版事件特效工厂**：`src/Game/Rendering/Effects/VanillaFxFactory.cs` 负责投射物飞行、射线光束（`Beam`）、扇形锥区（`ConeAOE`）、受击闪白、水花波纹与爆炸光效。
+- **视觉时序队列（`src/Game/Rendering/Effects/VisualSequenceQueue.cs`）**：捕获投射物飞行耗时（上限 `0.45s`）并延后同回合产生的受击飘字、流血、死亡动画与音效；`DungeonRenderer.SyncActors()` 在有飞行延迟时先保留死者精灵并标记 `IsDying` 排队播死亡动画，随后再调用 `EndTurnCapture()`。
+- **事件驱动音效**：`src/Game/Audio/AudioManager.cs` 订阅 Core 事件播放打击、爆炸、法杖、投掷与 Buff 音效（其中英雄 `BuffChangedEvent` 依据 `BuffDefinition.IsNegative` 决定是否播放 `"debuff"`）。
+- **`src/Game/Rendering/PixelParticleSystem.cs`**：挂载在 `FxLayer`（上限 420 粒子），复刻原版 `Speck.java` 35 种 `SpeckType`（来自 `res://assets/effects/specks.png` 7×7 网格）和 23 种 `ParticleKind` 样式，外加 `EmitRipple`、`EmitSearchRing`、`EmitSleepZzz`。
+- **`src/Game/Rendering/ItemVisualEffects.cs`**：
+  - 优先读取物品 JSON `extra` 中的 `glow_color`（Hex）、`glow_period`（秒）、`glow_particle`（对应 `ParticleKind` 枚举名）。
+  - 未配置 `extra` 时，自动为 `+N` 物品加青金附魔脉动与 `Spark` 粒子、为 `-N` 物品加紫红诅咒脉动与 `Shadow` 粒子。
+  - 通过缓存 `ShaderMaterial` 同步驱动地面物品、`ItemSlotControl` 与快捷栏图标闪烁。

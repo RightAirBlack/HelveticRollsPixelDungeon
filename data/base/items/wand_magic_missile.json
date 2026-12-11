@@ -1,0 +1,24 @@
+{
+  "id": "base:wand_magic_missile",
+  "name_key": "items.wand_magic_missile.name",
+  "description_key": "items.wand_magic_missile.description",
+  "category": "wand",
+  "subcategory": "wand",
+  "default_action": "zap",
+  "aspects": {
+    "wood": 2
+  },
+  "sprite_sheet_id": "base:items_sheet",
+  "icon_key": "wand_magic_missile",
+  "base_charges": 3,
+  "identified": true,
+  "behaviors": [
+    {
+      "behavior_id": "zap_damage",
+      "trigger": "zap",
+      "params": {
+        "amount": 6
+      }
+    }
+  ]
+}

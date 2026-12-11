@@ -1,0 +1,13 @@
+{
+  "id": "base:swarm_drops",
+  "entries": [
+    {
+      "item_id": "base:potion_healing",
+      "weight": 1,
+      "min_count": 0,
+      "max_count": 1,
+      "min_depth": 1,
+      "max_depth": 5
+    }
+  ]
+}

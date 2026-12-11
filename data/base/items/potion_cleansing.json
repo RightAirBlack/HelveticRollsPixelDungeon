@@ -1,0 +1,29 @@
+{
+  "id": "base:potion_cleansing",
+  "name_key": "items.potion_cleansing.name",
+  "description_key": "items.potion_cleansing.description",
+  "category": "potion",
+  "subcategory": "exotic_potion",
+  "default_action": "drink",
+  "aspects": {
+    "glass": 1
+  },
+  "sprite_sheet_id": "base:items_sheet",
+  "icon_key": "potion_cleansing",
+  "stackable": true,
+  "identified": true,
+  "behaviors": [
+    {
+      "behavior_id": "cleanse",
+      "trigger": "use",
+      "params": {}
+    },
+    {
+      "behavior_id": "heal_hp",
+      "trigger": "use",
+      "params": {
+        "amount": 4
+      }
+    }
+  ]
+}

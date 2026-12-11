@@ -1,0 +1,17 @@
+{
+  "id": "base:ooze",
+  "name_key": "buffs.ooze.name",
+  "description_key": "buffs.ooze.description",
+  "default_duration": 5,
+  "is_negative": true,
+  "tags": [],
+  "behaviors": [
+    {
+      "behavior_id": "ooze_dot",
+      "params": {
+        "damage": 1
+      }
+    }
+  ],
+  "icon_key": "ooze"
+}

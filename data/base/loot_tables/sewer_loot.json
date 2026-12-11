@@ -1,0 +1,253 @@
+{
+  "id": "base:sewer_loot",
+  "entries": [
+    {
+      "item_id": "base:ration",
+      "weight": 9,
+      "min_count": 1,
+      "max_count": 1,
+      "min_depth": 1,
+      "max_depth": 5
+    },
+    {
+      "item_id": "base:pasty",
+      "weight": 3,
+      "min_count": 1,
+      "max_count": 1,
+      "min_depth": 1,
+      "max_depth": 5
+    },
+    {
+      "item_id": "base:potion_healing",
+      "weight": 8,
+      "min_count": 1,
+      "max_count": 1,
+      "min_depth": 1,
+      "max_depth": 5
+    },
+    {
+      "item_id": "base:potion_strength",
+      "weight": 3,
+      "min_count": 1,
+      "max_count": 1,
+      "min_depth": 1,
+      "max_depth": 5
+    },
+    {
+      "item_id": "base:potion_invisibility",
+      "weight": 2,
+      "min_count": 1,
+      "max_count": 1,
+      "min_depth": 1,
+      "max_depth": 5
+    },
+    {
+      "item_id": "base:scroll_identify",
+      "weight": 3,
+      "min_count": 1,
+      "max_count": 1,
+      "min_depth": 1,
+      "max_depth": 5
+    },
+    {
+      "item_id": "base:scroll_upgrade",
+      "weight": 4,
+      "min_count": 1,
+      "max_count": 1,
+      "min_depth": 1,
+      "max_depth": 5
+    },
+    {
+      "item_id": "base:dagger",
+      "weight": 3,
+      "min_count": 1,
+      "max_count": 1,
+      "min_depth": 1,
+      "max_depth": 5
+    },
+    {
+      "item_id": "base:quarterstaff",
+      "weight": 3,
+      "min_count": 1,
+      "max_count": 1,
+      "min_depth": 1,
+      "max_depth": 5
+    },
+    {
+      "item_id": "base:hand_axe",
+      "weight": 2,
+      "min_count": 1,
+      "max_count": 1,
+      "min_depth": 1,
+      "max_depth": 5
+    },
+    {
+      "item_id": "base:leather_armor",
+      "weight": 3,
+      "min_count": 1,
+      "max_count": 1,
+      "min_depth": 1,
+      "max_depth": 5
+    },
+    {
+      "item_id": "base:mail_armor",
+      "weight": 2,
+      "min_count": 1,
+      "max_count": 1,
+      "min_depth": 3,
+      "max_depth": 5
+    },
+    {
+      "item_id": "base:throwing_knife",
+      "weight": 3,
+      "min_count": 2,
+      "max_count": 4,
+      "min_depth": 1,
+      "max_depth": 5
+    },
+    {
+      "item_id": "base:spear",
+      "weight": 1,
+      "min_depth": 1,
+      "max_depth": 5
+    },
+    {
+      "item_id": "base:shuriken",
+      "weight": 1,
+      "min_depth": 1,
+      "max_depth": 5
+    },
+    {
+      "item_id": "base:steel_handgun",
+      "weight": 1,
+      "min_depth": 3,
+      "max_depth": 5
+    },
+    {
+      "item_id": "base:wand_magic_missile",
+      "weight": 1,
+      "min_depth": 1,
+      "max_depth": 5
+    },
+    {
+      "item_id": "base:cloak_of_shadows",
+      "weight": 1,
+      "min_depth": 3,
+      "max_depth": 5
+    },
+    {
+      "item_id": "base:ring_haste",
+      "weight": 1,
+      "min_depth": 3,
+      "max_depth": 5
+    },
+    {
+      "item_id": "base:potion_haste",
+      "weight": 1,
+      "min_depth": 1,
+      "max_depth": 5
+    },
+    {
+      "item_id": "base:scroll_teleportation",
+      "weight": 1,
+      "min_depth": 1,
+      "max_depth": 5
+    },
+    {
+      "item_id": "base:stone_blink",
+      "weight": 1,
+      "min_depth": 1,
+      "max_depth": 5
+    },
+    {
+      "item_id": "base:torch",
+      "weight": 4,
+      "min_depth": 1,
+      "max_depth": 5
+    },
+    {
+      "item_id": "base:energy_crystal",
+      "weight": 4,
+      "min_depth": 1,
+      "max_depth": 5
+    },
+    {
+      "item_id": "base:swiss_roll",
+      "weight": 1,
+      "min_depth": 1,
+      "max_depth": 5
+    },
+    {
+      "item_id": "base:mystery_meat",
+      "weight": 1,
+      "min_depth": 1,
+      "max_depth": 5
+    },
+    {
+      "item_id": "base:bomb",
+      "weight": 1,
+      "min_depth": 1,
+      "max_depth": 5
+    },
+    {
+      "item_id": "base:potion_liquid_flame",
+      "weight": 1,
+      "min_depth": 1,
+      "max_depth": 5
+    },
+    {
+      "item_id": "base:potion_frost",
+      "weight": 1,
+      "min_depth": 1,
+      "max_depth": 5
+    },
+    {
+      "item_id": "base:arcane_resin",
+      "weight": 1,
+      "min_depth": 1,
+      "max_depth": 5
+    },
+    {
+      "item_id": "base:liquid_metal",
+      "weight": 1,
+      "min_depth": 1,
+      "max_depth": 5
+    },
+    {
+      "item_id": "base:scroll_remove_curse",
+      "weight": 1,
+      "min_depth": 1,
+      "max_depth": 5
+    },
+    {
+      "item_id": "base:potion_purity",
+      "weight": 1,
+      "min_depth": 1,
+      "max_depth": 5
+    },
+    {
+      "item_id": "base:potion_levitation",
+      "weight": 1,
+      "min_depth": 1,
+      "max_depth": 5
+    },
+    {
+      "item_id": "base:potion_paralytic_gas",
+      "weight": 1,
+      "min_depth": 1,
+      "max_depth": 5
+    },
+    {
+      "item_id": "base:scroll_terror",
+      "weight": 1,
+      "min_depth": 1,
+      "max_depth": 5
+    },
+    {
+      "table_id": "base:sewer_cache",
+      "weight": 8,
+      "min_depth": 1,
+      "max_depth": 5
+    }
+  ]
+}

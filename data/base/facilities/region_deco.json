@@ -1,0 +1,20 @@
+{
+  "id": "base:region_deco",
+  "name_key": "facilities.region_deco.name",
+  "description_key": "facilities.region_deco.description",
+  "blocks_movement": true,
+  "blocks_vision": false,
+  "is_interactable": false,
+  "sprite_id": "base:sewers_region_deco",
+  "default_state": "intact",
+  "default_frame": "intact",
+  "tags": [
+    "decoration"
+  ],
+  "states": {
+    "alternate": {
+      "sprite_id": "base:sewers_region_deco_alt",
+      "frame": "alternate"
+    }
+  }
+}

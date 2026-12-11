@@ -1,0 +1,17 @@
+{
+  "id": "base:sleep",
+  "name_key": "buffs.sleep.name",
+  "description_key": "buffs.sleep.description",
+  "default_duration": 8,
+  "is_negative": true,
+  "tags": [
+    "asleep"
+  ],
+  "icon_key": "sleep",
+  "behaviors": [
+    {
+      "behavior_id": "magic_sleep",
+      "params": {}
+    }
+  ]
+}

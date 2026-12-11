@@ -1,0 +1,187 @@
+using System.Diagnostics.CodeAnalysis;
+using HelveticRolls.Core.Common;
+using HelveticRolls.Core.Data;
+using HelveticRolls.Core.World.Fov;
+
+namespace HelveticRolls.Core.World;
+
+public sealed partial class LevelMap
+{
+    private sealed record Placement(FacilityInstance Facility, TerrainType Ground);
+    private readonly IDataRegistry<FacilityDefinition>? _definitions;
+    private readonly Dictionary<GridPoint, Placement> _facilities = [];
+    private readonly Dictionary<string, HashSet<FacilityInstance>> _byDefinition = new(StringComparer.Ordinal);
+    private readonly Dictionary<string, HashSet<FacilityInstance>> _byTag = new(StringComparer.Ordinal);
+
+    public bool TryGetFacilityAt(GridPoint pos, [NotNullWhen(true)] out FacilityInstance? facility)
+    {
+        facility = _facilities.GetValueOrDefault(pos)?.Facility;
+        return facility != null;
+    }
+
+    public bool HasFacilityAt(GridPoint pos) => _facilities.ContainsKey(pos);
+
+    public IReadOnlyList<FacilityInstance> GetFacilitiesByDefinition(string definitionId) =>
+        _byDefinition.TryGetValue(definitionId, out var matches) ? matches.ToArray() : [];
+
+    public IReadOnlyList<FacilityInstance> GetFacilitiesByTag(string tag) =>
+        _byTag.TryGetValue(tag, out var matches) ? matches.ToArray() : [];
+
+    public IReadOnlyList<FacilityInstance> GetFacilitiesInRect(GridRect rect)
+    {
+        int left = Math.Clamp(rect.X, 0, Width), top = Math.Clamp(rect.Y, 0, Height);
+        int right = (int)Math.Clamp(rect.RightExclusive, left, Width);
+        int bottom = (int)Math.Clamp(rect.BottomExclusive, top, Height);
+        if (left == right || top == bottom) return [];
+        if ((long)(right - left) * (bottom - top) > _facilities.Count)
+            return _facilities.Values.Where(p => rect.Contains(p.Facility.Position)).Select(p => p.Facility).ToArray();
+
+        List<FacilityInstance> found = [];
+        for (int y = top; y < bottom; y++)
+            for (int x = left; x < right; x++)
+                if (TryGetFacilityAt(new(x, y), out var facility)) found.Add(facility);
+        return found;
+    }
+
+    /// <summary>按直线距离查找，仅遍历已登记的设施；等距时选靠上、再靠左的一项。</summary>
+    public FacilityInstance? FindNearestFacility(GridPoint origin, Func<FacilityInstance, bool>? predicate = null) =>
+        _facilities.Values.Select(p => p.Facility).Where(f => predicate == null || predicate(f))
+            .MinBy(f => (origin.EuclideanDistanceSquared(f.Position), f.Position.Y, f.Position.X));
+
+    public bool AddFacility(FacilityInstance facility)
+    {
+        ArgumentNullException.ThrowIfNull(facility);
+        GridPoint pos = facility.Position;
+        if (!Contains(pos) || facility.Map != null || HasFacilityAt(pos)) return false;
+        bool wasOpaque = BlocksVision(pos);
+        Attach(facility, this[pos]);
+        RefreshVisibility(pos, wasOpaque);
+        return true;
+    }
+
+    /// <summary>读档恢复专用：保留原本的底层地面地形并重建设施索引，不重算迷雾。</summary>
+    internal void RestoreFacility(FacilityInstance facility, TerrainType underlyingGround)
+    {
+        ArgumentNullException.ThrowIfNull(facility);
+        Attach(facility, underlyingGround);
+    }
+
+    public bool RemoveFacility(GridPoint pos)
+    {
+        if (!_facilities.TryGetValue(pos, out var placement)) return false;
+        bool wasOpaque = BlocksVision(pos);
+        Detach(placement);
+        RefreshVisibility(pos, wasOpaque);
+        return true;
+    }
+
+    public bool SetFacilityState(GridPoint pos, string state)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(state);
+        if (!_facilities.TryGetValue(pos, out var placement)) return false;
+        bool wasOpaque = BlocksVision(pos);
+        placement.Facility.State = state;
+        _terrain[Index(pos)] = TerrainWithFacility(placement);
+        RefreshVisibility(pos, wasOpaque);
+        return true;
+    }
+
+    // 坐标、定义和标签始终在同一处登记/注销。重复标签只登记一次，最后一个实例移除时回收空桶。
+    // 状态不改变定义、标签或坐标，因此切换状态只需更新地形投影与视野。
+    private void Attach(FacilityInstance facility, TerrainType ground)
+    {
+        var placement = new Placement(facility, ground);
+        _facilities.Add(facility.Position, placement);
+        facility.Map = this;
+        IndexIn(_byDefinition, facility.Definition.Id);
+        foreach (string tag in facility.Definition.Tags) IndexIn(_byTag, tag);
+        _terrain[Index(facility.Position)] = TerrainWithFacility(placement);
+
+        void IndexIn(Dictionary<string, HashSet<FacilityInstance>> index, string key)
+        {
+            if (!index.TryGetValue(key, out var entries)) index.Add(key, entries = []);
+            entries.Add(facility);
+        }
+    }
+
+    private void Detach(Placement placement)
+    {
+        var facility = placement.Facility;
+        _facilities.Remove(facility.Position);
+        facility.Map = null;
+        RemoveFrom(_byDefinition, facility.Definition.Id);
+        foreach (string tag in facility.Definition.Tags.Distinct()) RemoveFrom(_byTag, tag);
+        _terrain[Index(facility.Position)] = placement.Ground;
+
+        void RemoveFrom(Dictionary<string, HashSet<FacilityInstance>> index, string key)
+        {
+            var entries = index[key];
+            entries.Remove(facility);
+            if (entries.Count == 0) index.Remove(key);
+        }
+    }
+
+    public TerrainType GroundAt(GridPoint pos) =>
+        _facilities.TryGetValue(pos, out var p) ? p.Ground : this[pos];
+    public bool IsPassable(GridPoint pos) => _facilities.TryGetValue(pos, out var p)
+        ? p.Ground.IsPassable() && !p.Facility.IsBlockingMovement : this[pos].IsPassable();
+    public bool BlocksVision(GridPoint pos) => _facilities.TryGetValue(pos, out var p)
+        ? p.Ground.BlocksVision() || p.Facility.IsBlockingVision : this[pos].BlocksVision();
+    internal bool CanOpenDoor(GridPoint pos) => this[pos] == TerrainType.ClosedDoor &&
+        (!_facilities.TryGetValue(pos, out var p) || p.Facility.State == "closed" &&
+            p.Facility.Definition.IsInteractable && p.Ground.IsPassable());
+
+    private static TerrainType TerrainWithFacility(Placement p) => p.Facility.Definition.Id switch
+    {
+        "base:door" => p.Facility.State == "open" ? TerrainType.OpenDoor : TerrainType.ClosedDoor,
+        "base:high_grass" => p.Facility.State is "trampled" or "trampled_alt" ? TerrainType.Grass : TerrainType.HighGrass,
+        "base:statue" => TerrainType.Statue,
+        "base:barricade" => TerrainType.Barricade,
+        _ => p.Ground
+    };
+
+    private void SetTerrain(GridPoint pos, TerrainType tile)
+    {
+        int index = Index(pos);
+        // 旧生成器按格写地形。将设施格建立在地板/草地上，保留既有地形读法和实例身份。
+        (string? id, string? state) = tile switch
+        {
+            TerrainType.ClosedDoor => ("base:door", "closed"),
+            TerrainType.OpenDoor => ("base:door", "open"),
+            TerrainType.HighGrass => ("base:high_grass", "intact"),
+            // 旧地形的雕像是可躲避 Goo 攻击的遮挡柱；直接摆放的雕像使用数据包的默认状态。
+            TerrainType.Statue => ("base:statue", "pillar"),
+            TerrainType.Barricade => ("base:barricade", null),
+            _ => (null, null)
+        };
+        bool wasOpaque = BlocksVision(pos);
+        if (_facilities.TryGetValue(pos, out var prior))
+        {
+            if (prior.Facility.Definition.Id == id ||
+                tile == TerrainType.Grass && prior.Facility.Definition.Id == "base:high_grass")
+            {
+                SetFacilityState(pos, tile == TerrainType.Grass ? "trampled" : state ?? prior.Facility.Definition.DefaultState);
+                return;
+            }
+            Detach(prior);
+        }
+        _traps.Remove(pos);
+        if (tile.IsTrap()) _traps.Add(pos);
+        _terrain[index] = tile;
+        if (id != null && _definitions != null && _definitions.TryGet(id, out var definition))
+            Attach(new($"{Depth}:{pos.X},{pos.Y}", definition, pos, state),
+                tile == TerrainType.HighGrass ? TerrainType.Grass : TerrainType.Floor);
+        RefreshVisibility(pos, wasOpaque);
+    }
+
+    internal (GridPoint Origin, int Radius)? LastView { get; set; }
+    internal IReadOnlySet<GridPoint> CurrentView { get; set; } = new HashSet<GridPoint>();
+
+    private void RefreshVisibility(GridPoint pos, bool wasOpaque)
+    {
+        // 门开启或草被踩平后，通行直接读取新状态。遮挡变化只重算已观察过的当前视野，
+        // 保留 Explored 历史；生成阶段尚无观察者，不提前揭开迷雾。
+        if (LastView is {} view && wasOpaque != BlocksVision(pos))
+            ShadowcastFov.Compute(this, view.Origin, view.Radius);
+    }
+}

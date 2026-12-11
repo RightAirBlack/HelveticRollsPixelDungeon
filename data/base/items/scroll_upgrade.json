@@ -1,0 +1,29 @@
+{
+  "id": "base:scroll_upgrade",
+  "name_key": "items.scroll_upgrade.name",
+  "description_key": "items.scroll_upgrade.description",
+  "category": "scroll",
+  "stackable": true,
+  "behaviors": [
+    {
+      "behavior_id": "upgrade_equipment",
+      "trigger": "use",
+      "params": {
+        "amount": 1
+      }
+    }
+  ],
+  "sprite_sheet_id": "base:items_sheet",
+  "icon_key": "scroll_upgrade",
+  "extra": {
+    "glow_color": "#44FF88",
+    "glow_period": 1.0,
+    "glow_particle": "Energy"
+  },
+  "subcategory": "scroll",
+  "default_action": "read",
+  "aspects": {
+    "paper": 2
+  },
+  "identifiable": true
+}

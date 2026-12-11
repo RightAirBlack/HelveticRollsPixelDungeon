@@ -1,0 +1,31 @@
+{
+  "id": "base:bomb",
+  "name_key": "items.bomb.name",
+  "description_key": "items.bomb.description",
+  "category": "bomb",
+  "subcategory": "bomb",
+  "default_action": "throw",
+  "aspects": {
+    "steel": 2
+  },
+  "sprite_sheet_id": "base:items_sheet",
+  "icon_key": "bomb",
+  "stackable": true,
+  "identified": true,
+  "behaviors": [
+    {
+      "behavior_id": "explosion",
+      "trigger": "shatter",
+      "params": {
+        "amount": 9
+      }
+    },
+    {
+      "behavior_id": "explosion",
+      "trigger": "throw_hit",
+      "params": {
+        "amount": 9
+      }
+    }
+  ]
+}

@@ -1,0 +1,21 @@
+{
+  "id": "base:greatsword",
+  "name_key": "items.greatsword.name",
+  "description_key": "items.greatsword.description",
+  "category": "weapon",
+  "subcategory": "melee",
+  "default_action": "equip",
+  "aspects": {
+    "steel": 2
+  },
+  "sprite_sheet_id": "base:items_sheet",
+  "icon_key": "greatsword",
+  "equip_slot": "Weapon",
+  "tier": 5,
+  "strength_requirement": 18,
+  "base_values": {
+    "attack_min": 5,
+    "attack_max": 25,
+    "understrength_factor": 1.25
+  }
+}

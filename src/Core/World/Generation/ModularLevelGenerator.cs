@@ -1,0 +1,25 @@
+using HelveticRolls.Core.Common;
+using HelveticRolls.Core.Data;
+
+namespace HelveticRolls.Core.World.Generation;
+
+/// <summary>
+/// 策略模式组合管线：依次执行布局（ILayoutStrategy）、装饰（IDecorationStrategy）与投放点计算（IPlacementStrategy）。
+/// </summary>
+public sealed class ModularLevelGenerator(
+    ILayoutStrategy layout,
+    IDecorationStrategy decoration,
+    IPlacementStrategy placement) : ILevelGenerator
+{
+    private readonly ILayoutStrategy _layout = layout ?? throw new ArgumentNullException(nameof(layout));
+    private readonly IDecorationStrategy _decoration = decoration ?? throw new ArgumentNullException(nameof(decoration));
+    private readonly IPlacementStrategy _placement = placement ?? throw new ArgumentNullException(nameof(placement));
+
+    public void Generate(LevelMap map, RegionDefinition region, IRandomSource random)
+    {
+        var context = new LevelGenerationContext(map, region, random);
+        _layout.GenerateLayout(context);
+        _decoration.Decorate(context);
+        _placement.PopulatePlacements(context);
+    }
+}

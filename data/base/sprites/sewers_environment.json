@@ -1,0 +1,337 @@
+[
+  {
+    "id": "base:sewers_terrain",
+    "texture_path": "res://assets/environment/sewers/terrain_tiles.png",
+    "frame_width": 16,
+    "frame_height": 16,
+    "pixels_per_tile": 16,
+    "pivot": [0, 0],
+    "frames": {
+      "floor": 0,
+      "floor_alt_1": 1,
+      "floor_alt_2": 2,
+      "floor_deco": 3,
+      "floor_deco_alt": 4,
+      "grass": 5,
+      "grass_alt": 6,
+      "embers": 7,
+      "embers_alt": 8,
+      "floor_sp": 9,
+      "floor_sp_alt": 10,
+      "entrance": 11,
+      "entrance_sp": 12,
+      "exit": 13,
+      "unlocked_exit": 14,
+      "locked_exit": 15,
+      "well": 16,
+      "empty_well": 17,
+      "pedestal": 18,
+      "chasm": 19,
+      "chasm_floor": 20,
+      "chasm_floor_sp": 21,
+      "chasm_wall": 22,
+      "chasm_water": 23,
+      "door_sideways_floor": 24,
+      "exit_underhang": 25,
+      "water_mask_0": 32,
+      "water_mask_1": 33,
+      "water_mask_2": 34,
+      "water_mask_3": 35,
+      "water_mask_4": 36,
+      "water_mask_5": 37,
+      "water_mask_6": 38,
+      "water_mask_7": 39,
+      "water_mask_8": 40,
+      "water_mask_9": 41,
+      "water_mask_10": 42,
+      "water_mask_11": 43,
+      "water_mask_12": 44,
+      "water_mask_13": 45,
+      "water_mask_14": 46,
+      "water_mask_15": 47,
+      "raised_wall_0": 48,
+      "raised_wall_1": 49,
+      "raised_wall_2": 50,
+      "raised_wall_3": 51,
+      "raised_wall_deco_0": 52,
+      "raised_wall_deco_1": 53,
+      "raised_wall_deco_2": 54,
+      "raised_wall_deco_3": 55,
+      "raised_wall_door_0": 56,
+      "raised_wall_door_1": 57,
+      "raised_wall_door_2": 58,
+      "raised_wall_door_3": 59,
+      "raised_wall_bookshelf_0": 60,
+      "raised_wall_bookshelf_1": 61,
+      "raised_wall_bookshelf_2": 62,
+      "raised_wall_bookshelf_3": 63,
+      "raised_wall_alt_0": 64,
+      "raised_wall_alt_1": 65,
+      "raised_wall_alt_2": 66,
+      "raised_wall_alt_3": 67,
+      "raised_wall_deco_alt_0": 68,
+      "raised_wall_deco_alt_1": 69,
+      "raised_wall_deco_alt_2": 70,
+      "raised_wall_deco_alt_3": 71,
+      "raised_wall_door_alt_0": 72,
+      "raised_wall_door_alt_1": 73,
+      "raised_wall_door_alt_2": 74,
+      "raised_wall_door_alt_3": 75,
+      "raised_wall_bookshelf_alt_0": 76,
+      "raised_wall_bookshelf_alt_1": 77,
+      "raised_wall_bookshelf_alt_2": 78,
+      "raised_wall_bookshelf_alt_3": 79,
+      "wall_internal_0": 80,
+      "wall_internal_1": 81,
+      "wall_internal_2": 82,
+      "wall_internal_3": 83,
+      "wall_internal_4": 84,
+      "wall_internal_5": 85,
+      "wall_internal_6": 86,
+      "wall_internal_7": 87,
+      "wall_internal_8": 88,
+      "wall_internal_9": 89,
+      "wall_internal_10": 90,
+      "wall_internal_11": 91,
+      "wall_internal_12": 92,
+      "wall_internal_13": 93,
+      "wall_internal_14": 94,
+      "wall_internal_15": 95,
+      "wall_internal_deco_0": 96,
+      "wall_internal_deco_1": 97,
+      "wall_internal_deco_2": 98,
+      "wall_internal_deco_3": 99,
+      "wall_internal_deco_4": 100,
+      "wall_internal_deco_5": 101,
+      "wall_internal_deco_6": 102,
+      "wall_internal_deco_7": 103,
+      "wall_internal_deco_8": 104,
+      "wall_internal_deco_9": 105,
+      "wall_internal_deco_10": 106,
+      "wall_internal_deco_11": 107,
+      "wall_internal_deco_12": 108,
+      "wall_internal_deco_13": 109,
+      "wall_internal_deco_14": 110,
+      "wall_internal_deco_15": 111,
+      "wall_internal_wooden_0": 112,
+      "wall_internal_wooden_1": 113,
+      "wall_internal_wooden_2": 114,
+      "wall_internal_wooden_3": 115,
+      "wall_internal_wooden_4": 116,
+      "wall_internal_wooden_5": 117,
+      "wall_internal_wooden_6": 118,
+      "wall_internal_wooden_7": 119,
+      "wall_internal_wooden_8": 120,
+      "wall_internal_wooden_9": 121,
+      "wall_internal_wooden_10": 122,
+      "wall_internal_wooden_11": 123,
+      "wall_internal_wooden_12": 124,
+      "wall_internal_wooden_13": 125,
+      "wall_internal_wooden_14": 126,
+      "wall_internal_wooden_15": 127,
+      "wall_overhang_0": 128,
+      "wall_overhang_1": 129,
+      "wall_overhang_2": 130,
+      "wall_overhang_3": 131,
+      "wall_overhang_deco_0": 132,
+      "wall_overhang_deco_1": 133,
+      "wall_overhang_deco_2": 134,
+      "wall_overhang_deco_3": 135,
+      "wall_overhang_wooden_0": 136,
+      "wall_overhang_wooden_1": 137,
+      "wall_overhang_wooden_2": 138,
+      "wall_overhang_wooden_3": 139,
+      "door_sideways_frame_0": 140,
+      "door_sideways_frame_1": 141,
+      "door_sideways_frame_2": 142,
+      "door_sideways_frame_3": 143
+    }
+  },
+  {
+    "id": "base:sewers_door_sideways_closed",
+    "texture_path": "res://assets/environment/sewers/facilities/door_sideways_closed.png",
+    "frame_width": 16,
+    "frame_height": 32,
+    "pixels_per_tile": 16,
+    "pivot": [0.5, 1],
+    "frames": {
+      "closed": 0
+    }
+  },
+  {
+    "id": "base:sewers_door_sideways_locked",
+    "texture_path": "res://assets/environment/sewers/facilities/door_sideways_locked.png",
+    "frame_width": 16,
+    "frame_height": 32,
+    "pixels_per_tile": 16,
+    "pivot": [0.5, 1],
+    "frames": {
+      "locked": 0
+    }
+  },
+  {
+    "id": "base:sewers_door_sideways_crystal",
+    "texture_path": "res://assets/environment/sewers/facilities/door_sideways_crystal.png",
+    "frame_width": 16,
+    "frame_height": 32,
+    "pixels_per_tile": 16,
+    "pivot": [0.5, 1],
+    "frames": {
+      "crystal": 0
+    }
+  },
+  {
+    "id": "base:sewers_door_closed",
+    "texture_path": "res://assets/environment/sewers/facilities/door_closed.png",
+    "frame_width": 16,
+    "frame_height": 32,
+    "pixels_per_tile": 16,
+    "pivot": [0.5, 1],
+    "frames": {
+      "closed": 0
+    }
+  },
+  {
+    "id": "base:sewers_door_open",
+    "texture_path": "res://assets/environment/sewers/facilities/door_open.png",
+    "frame_width": 16,
+    "frame_height": 32,
+    "pixels_per_tile": 16,
+    "pivot": [0.5, 1],
+    "frames": {
+      "open": 0
+    }
+  },
+  {
+    "id": "base:sewers_door_locked",
+    "texture_path": "res://assets/environment/sewers/facilities/door_locked.png",
+    "frame_width": 16,
+    "frame_height": 32,
+    "pixels_per_tile": 16,
+    "pivot": [0.5, 1],
+    "frames": {
+      "locked": 0
+    }
+  },
+  {
+    "id": "base:sewers_door_crystal",
+    "texture_path": "res://assets/environment/sewers/facilities/door_crystal.png",
+    "frame_width": 16,
+    "frame_height": 32,
+    "pixels_per_tile": 16,
+    "pivot": [0.5, 1],
+    "frames": {
+      "crystal": 0
+    }
+  },
+  {
+    "id": "base:sewers_high_grass",
+    "texture_path": "res://assets/environment/sewers/facilities/high_grass.png",
+    "frame_width": 16,
+    "frame_height": 32,
+    "pixels_per_tile": 16,
+    "pivot": [0.5, 1],
+    "frames": {
+      "intact": 0
+    }
+  },
+  {
+    "id": "base:sewers_high_grass_alt",
+    "texture_path": "res://assets/environment/sewers/facilities/high_grass_alt.png",
+    "frame_width": 16,
+    "frame_height": 32,
+    "pixels_per_tile": 16,
+    "pivot": [0.5, 1],
+    "frames": {
+      "intact_alt": 0
+    }
+  },
+  {
+    "id": "base:sewers_furrowed_grass",
+    "texture_path": "res://assets/environment/sewers/facilities/furrowed_grass.png",
+    "frame_width": 16,
+    "frame_height": 32,
+    "pixels_per_tile": 16,
+    "pivot": [0.5, 1],
+    "frames": {
+      "trampled": 0
+    }
+  },
+  {
+    "id": "base:sewers_furrowed_grass_alt",
+    "texture_path": "res://assets/environment/sewers/facilities/furrowed_grass_alt.png",
+    "frame_width": 16,
+    "frame_height": 32,
+    "pixels_per_tile": 16,
+    "pivot": [0.5, 1],
+    "frames": {
+      "trampled_alt": 0
+    }
+  },
+  {
+    "id": "base:sewers_statue",
+    "texture_path": "res://assets/environment/sewers/facilities/statue.png",
+    "frame_width": 16,
+    "frame_height": 32,
+    "pixels_per_tile": 16,
+    "pivot": [0.5, 1],
+    "frames": {
+      "intact": 0
+    }
+  },
+  {
+    "id": "base:sewers_statue_sp",
+    "texture_path": "res://assets/environment/sewers/facilities/statue_sp.png",
+    "frame_width": 16,
+    "frame_height": 32,
+    "pixels_per_tile": 16,
+    "pivot": [0.5, 1],
+    "frames": {
+      "ornate": 0
+    }
+  },
+  {
+    "id": "base:sewers_barricade",
+    "texture_path": "res://assets/environment/sewers/facilities/barricade.png",
+    "frame_width": 16,
+    "frame_height": 32,
+    "pixels_per_tile": 16,
+    "pivot": [0.5, 1],
+    "frames": {
+      "intact": 0
+    }
+  },
+  {
+    "id": "base:sewers_alchemy_pot",
+    "texture_path": "res://assets/environment/sewers/facilities/alchemy_pot.png",
+    "frame_width": 16,
+    "frame_height": 32,
+    "pixels_per_tile": 16,
+    "pivot": [0.5, 1],
+    "frames": {
+      "intact": 0
+    }
+  },
+  {
+    "id": "base:sewers_region_deco",
+    "texture_path": "res://assets/environment/sewers/facilities/region_deco.png",
+    "frame_width": 16,
+    "frame_height": 32,
+    "pixels_per_tile": 16,
+    "pivot": [0.5, 1],
+    "frames": {
+      "intact": 0
+    }
+  },
+  {
+    "id": "base:sewers_region_deco_alt",
+    "texture_path": "res://assets/environment/sewers/facilities/region_deco_alt.png",
+    "frame_width": 16,
+    "frame_height": 32,
+    "pixels_per_tile": 16,
+    "pivot": [0.5, 1],
+    "frames": {
+      "alternate": 0
+    }
+  }
+]

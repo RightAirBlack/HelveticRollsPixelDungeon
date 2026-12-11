@@ -1,0 +1,95 @@
+[
+  {
+    "id": "base:rat_sprite",
+    "texture_path": "res://assets/sprites/rat.png",
+    "frame_width": 16,
+    "frame_height": 15,
+    "pixels_per_tile": 16,
+    "pivot": [0.5, 1.0],
+    "frames": { "idle": 0, "attack": 2, "run": 6, "die": 11 },
+    "animations": {
+      "idle": { "frames": [0, 0, 0, 1], "fps": 2 },
+      "run": { "frames": [6, 7, 8, 9, 10], "fps": 10 },
+      "attack": { "frames": [2, 3, 4, 5, 0], "fps": 15 },
+      "die": { "frames": [11, 12, 13, 14], "fps": 10 }
+    }
+  },
+  {
+    "id": "base:albino_rat_sprite",
+    "texture_path": "res://assets/sprites/rat.png",
+    "frame_width": 16,
+    "frame_height": 15,
+    "pixels_per_tile": 16,
+    "pivot": [0.5, 1.0],
+    "frames": { "idle": 16, "attack": 18, "run": 22, "die": 27 },
+    "animations": {
+      "idle": { "frames": [16, 16, 16, 17], "fps": 2 },
+      "run": { "frames": [22, 23, 24, 25, 26], "fps": 10 },
+      "attack": { "frames": [18, 19, 20, 21], "fps": 15 },
+      "die": { "frames": [27, 28, 29, 30], "fps": 10 }
+    }
+  },
+  {
+    "id": "base:gnoll_sprite",
+    "texture_path": "res://assets/sprites/gnoll.png",
+    "frame_width": 12,
+    "frame_height": 15,
+    "pixels_per_tile": 16,
+    "pivot": [0.5, 1.0],
+    "frames": { "idle": 0, "attack": 2, "run": 4, "die": 8 },
+    "animations": {
+      "idle": { "frames": [0, 0, 0, 1, 0, 0, 1, 1], "fps": 2 },
+      "run": { "frames": [4, 5, 6, 7], "fps": 12 },
+      "attack": { "frames": [2, 3, 0], "fps": 12 },
+      "die": { "frames": [8, 9, 10], "fps": 12 }
+    }
+  },
+  {
+    "id": "base:crab_sprite",
+    "texture_path": "res://assets/sprites/crab.png",
+    "frame_width": 16,
+    "frame_height": 16,
+    "pixels_per_tile": 16,
+    "pivot": [0.5, 1.0],
+    "frames": { "idle": 0, "run": 3, "attack": 7, "die": 10 },
+    "animations": {
+      "idle": { "frames": [0, 1, 0, 2], "fps": 5 },
+      "run": { "frames": [3, 4, 5, 6], "fps": 15 },
+      "attack": { "frames": [7, 8, 9], "fps": 12 },
+      "die": { "frames": [10, 11, 12, 13], "fps": 12 }
+    }
+  },
+  {
+    "id": "base:swarm_sprite",
+    "texture_path": "res://assets/sprites/swarm.png",
+    "frame_width": 16,
+    "frame_height": 16,
+    "pixels_per_tile": 16,
+    "pivot": [0.5, 1.0],
+    "frames": { "idle": 0, "attack": 6, "die": 10 },
+    "animations": {
+      "idle": { "frames": [0, 1, 2, 3, 4, 5], "fps": 15 },
+      "run": { "frames": [0, 1, 2, 3, 4, 5], "fps": 15 },
+      "attack": { "frames": [6, 7, 8, 9], "fps": 20 },
+      "die": { "frames": [10, 11, 12, 13, 14], "fps": 15 }
+    }
+  },
+  {
+    "id": "base:goo_sprite",
+    "texture_path": "res://assets/sprites/goo.png",
+    "frame_width": 20,
+    "frame_height": 14,
+    "pixels_per_tile": 16,
+    "scale": [1.1, 1.1],
+    "pivot": [0.5, 1.0],
+    "frames": { "idle": 0, "run": 3, "pump": 4, "die": 5, "attack": 8 },
+    "animations": {
+      "idle": { "frames": [2, 1, 0, 0, 1], "fps": 10 },
+      "run": { "frames": [3, 2, 1, 2], "fps": 15 },
+      "pump": { "frames": [4, 3, 2, 1, 0], "fps": 20 },
+      "pumpAttack": { "frames": [4, 3, 2, 1, 0, 7], "fps": 20 },
+      "attack": { "frames": [8, 9, 10], "fps": 10 },
+      "die": { "frames": [5, 6, 7], "fps": 10 }
+    }
+  }
+]

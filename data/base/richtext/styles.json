@@ -1,0 +1,32 @@
+[
+  {
+    "id": "dmg",
+    "open": "[color=#FF5555][b]",
+    "close": "[/b][/color]"
+  },
+  {
+    "id": "heal",
+    "open": "[color=#55DD55]",
+    "close": "[/color]"
+  },
+  {
+    "id": "item",
+    "open": "[color=#FFD966]",
+    "close": "[/color]"
+  },
+  {
+    "id": "warn",
+    "open": "[color=#FF8800][b]",
+    "close": "[/b][/color]"
+  },
+  {
+    "id": "mob",
+    "open": "[color=#FF9999]",
+    "close": "[/color]"
+  },
+  {
+    "id": "info",
+    "open": "[color=#88CCFF]",
+    "close": "[/color]"
+  }
+]

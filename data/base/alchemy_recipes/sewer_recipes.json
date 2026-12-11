@@ -1,0 +1,309 @@
+[
+  {
+    "id": "base:craft_potion_shielding",
+    "category": "exotic_potion",
+    "ingredients": [
+      "base:potion_healing"
+    ],
+    "energy_cost": 4,
+    "output_item_id": "base:potion_shielding",
+    "output_count": 1
+  },
+  {
+    "id": "base:craft_potion_dragons_breath",
+    "category": "exotic_potion",
+    "ingredients": [
+      "base:potion_liquid_flame"
+    ],
+    "energy_cost": 4,
+    "output_item_id": "base:potion_dragons_breath",
+    "output_count": 1
+  },
+  {
+    "id": "base:craft_potion_cleansing",
+    "category": "exotic_potion",
+    "ingredients": [
+      "base:potion_purity"
+    ],
+    "energy_cost": 4,
+    "output_item_id": "base:potion_cleansing",
+    "output_count": 1
+  },
+  {
+    "id": "base:craft_potion_stamina",
+    "category": "exotic_potion",
+    "ingredients": [
+      "base:potion_haste"
+    ],
+    "energy_cost": 4,
+    "output_item_id": "base:potion_stamina",
+    "output_count": 1
+  },
+  {
+    "id": "base:craft_scroll_enchantment",
+    "category": "exotic_scroll",
+    "ingredients": [
+      "base:scroll_upgrade"
+    ],
+    "energy_cost": 6,
+    "output_item_id": "base:scroll_enchantment",
+    "output_count": 1
+  },
+  {
+    "id": "base:craft_scroll_divination",
+    "category": "exotic_scroll",
+    "ingredients": [
+      "base:scroll_identify"
+    ],
+    "energy_cost": 6,
+    "output_item_id": "base:scroll_divination",
+    "output_count": 1
+  },
+  {
+    "id": "base:craft_scroll_psionic_blast",
+    "category": "exotic_scroll",
+    "ingredients": [
+      "base:scroll_terror"
+    ],
+    "energy_cost": 6,
+    "output_item_id": "base:scroll_psionic_blast",
+    "output_count": 1
+  },
+  {
+    "id": "base:craft_scroll_anti_magic",
+    "category": "exotic_scroll",
+    "ingredients": [
+      "base:scroll_remove_curse"
+    ],
+    "energy_cost": 6,
+    "output_item_id": "base:scroll_anti_magic",
+    "output_count": 1
+  },
+  {
+    "id": "base:craft_infernal_brew",
+    "category": "brew_elixir",
+    "ingredients": [
+      "base:potion_liquid_flame"
+    ],
+    "energy_cost": 12,
+    "output_item_id": "base:infernal_brew",
+    "output_count": 1
+  },
+  {
+    "id": "base:craft_blizzard_brew",
+    "category": "brew_elixir",
+    "ingredients": [
+      "base:potion_frost"
+    ],
+    "energy_cost": 8,
+    "output_item_id": "base:blizzard_brew",
+    "output_count": 1
+  },
+  {
+    "id": "base:craft_aqua_brew",
+    "category": "brew_elixir",
+    "ingredients": [
+      "base:potion_levitation"
+    ],
+    "energy_cost": 8,
+    "output_item_id": "base:aqua_brew",
+    "output_count": 1
+  },
+  {
+    "id": "base:craft_elixir_honeyed_healing",
+    "category": "brew_elixir",
+    "ingredients": [
+      "base:potion_healing",
+      "base:swiss_roll"
+    ],
+    "energy_cost": 4,
+    "output_item_id": "base:elixir_honeyed_healing",
+    "output_count": 1
+  },
+  {
+    "id": "base:craft_elixir_arcane_armor",
+    "category": "brew_elixir",
+    "ingredients": [
+      "base:potion_shielding",
+      "base:arcane_resin"
+    ],
+    "energy_cost": 8,
+    "output_item_id": "base:elixir_arcane_armor",
+    "output_count": 1
+  },
+  {
+    "id": "base:craft_elixir_might",
+    "category": "brew_elixir",
+    "ingredients": [
+      "base:potion_strength"
+    ],
+    "energy_cost": 16,
+    "output_item_id": "base:elixir_might",
+    "output_count": 1
+  },
+  {
+    "id": "base:craft_alchemize",
+    "category": "spell",
+    "ingredients": [
+      "base:arcane_resin"
+    ],
+    "energy_cost": 3,
+    "output_item_id": "base:alchemize",
+    "output_count": 4
+  },
+  {
+    "id": "base:craft_phase_shift",
+    "category": "spell",
+    "ingredients": [
+      "base:scroll_teleportation"
+    ],
+    "energy_cost": 10,
+    "output_item_id": "base:phase_shift",
+    "output_count": 4
+  },
+  {
+    "id": "base:craft_magical_infusion",
+    "category": "spell",
+    "ingredients": [
+      "base:scroll_upgrade"
+    ],
+    "energy_cost": 12,
+    "output_item_id": "base:magical_infusion",
+    "output_count": 1
+  },
+  {
+    "id": "base:craft_curse_infusion",
+    "category": "spell",
+    "ingredients": [
+      "base:scroll_remove_curse",
+      "base:liquid_metal"
+    ],
+    "energy_cost": 6,
+    "output_item_id": "base:curse_infusion",
+    "output_count": 4
+  },
+  {
+    "id": "base:craft_meat_pie",
+    "category": "food",
+    "ingredients": [
+      "tag:meat",
+      "base:ration",
+      "base:pasty"
+    ],
+    "energy_cost": 6,
+    "output_item_id": "base:meat_pie",
+    "output_count": 1
+  },
+  {
+    "id": "base:craft_firebomb",
+    "category": "bomb",
+    "ingredients": [
+      "base:bomb",
+      "base:potion_liquid_flame"
+    ],
+    "energy_cost": 2,
+    "output_item_id": "base:firebomb",
+    "output_count": 1
+  },
+  {
+    "id": "base:craft_frost_bomb",
+    "category": "bomb",
+    "ingredients": [
+      "base:bomb",
+      "base:potion_frost"
+    ],
+    "energy_cost": 2,
+    "output_item_id": "base:frost_bomb",
+    "output_count": 1
+  },
+  {
+    "id": "base:craft_stone_intuition",
+    "category": "stone",
+    "ingredients": [
+      "base:scroll_identify"
+    ],
+    "energy_cost": 0,
+    "output_item_id": "base:stone_intuition",
+    "output_count": 2
+  },
+  {
+    "id": "base:craft_stone_deep_sleep",
+    "category": "stone",
+    "ingredients": [
+      "base:scroll_lullaby"
+    ],
+    "energy_cost": 0,
+    "output_item_id": "base:stone_deep_sleep",
+    "output_count": 2
+  },
+  {
+    "id": "base:craft_stone_flock",
+    "category": "stone",
+    "ingredients": [
+      "base:scroll_mirror_image"
+    ],
+    "energy_cost": 0,
+    "output_item_id": "base:stone_flock",
+    "output_count": 2
+  },
+  {
+    "id": "base:craft_stone_detect_magic",
+    "category": "stone",
+    "ingredients": [
+      "base:scroll_remove_curse"
+    ],
+    "energy_cost": 0,
+    "output_item_id": "base:stone_detect_magic",
+    "output_count": 2
+  },
+  {
+    "id": "base:craft_stone_blink",
+    "category": "stone",
+    "ingredients": [
+      "base:scroll_teleportation"
+    ],
+    "energy_cost": 0,
+    "output_item_id": "base:stone_blink",
+    "output_count": 2
+  },
+  {
+    "id": "base:craft_stone_augmentation",
+    "category": "stone",
+    "ingredients": [
+      "base:scroll_transmutation"
+    ],
+    "energy_cost": 0,
+    "output_item_id": "base:stone_augmentation",
+    "output_count": 2
+  },
+  {
+    "id": "base:craft_stone_enchantment",
+    "category": "stone",
+    "ingredients": [
+      "base:scroll_upgrade"
+    ],
+    "energy_cost": 0,
+    "output_item_id": "base:stone_enchantment",
+    "output_count": 2
+  },
+  {
+    "id": "base:craft_liquid_metal",
+    "category": "weapons",
+    "ingredients": [
+      "category:missile"
+    ],
+    "energy_cost": 1,
+    "output_item_id": "base:liquid_metal",
+    "output_count": 5
+  },
+  {
+    "id": "base:craft_arcane_resin",
+    "category": "weapons",
+    "ingredients": [
+      "category:wand"
+    ],
+    "energy_cost": 0,
+    "output_item_id": "base:arcane_resin",
+    "output_count": 2
+  }
+]

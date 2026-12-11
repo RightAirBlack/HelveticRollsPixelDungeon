@@ -1,0 +1,26 @@
+{
+  "id": "base:bolas",
+  "name_key": "items.bolas.name",
+  "description_key": "items.bolas.description",
+  "category": "missile",
+  "subcategory": "thrown",
+  "default_action": "throw",
+  "aspects": {
+    "steel": 2
+  },
+  "sprite_sheet_id": "base:items_sheet",
+  "icon_key": "bolas",
+  "tier": 3,
+  "base_durability": 9,
+  "stackable": true,
+  "behaviors": [
+    {
+      "behavior_id": "throw_damage",
+      "trigger": "throw_hit",
+      "params": {
+        "min": 6,
+        "max": 12
+      }
+    }
+  ]
+}

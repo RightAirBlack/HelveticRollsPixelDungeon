@@ -1,0 +1,19 @@
+{
+  "id": "base:haste",
+  "name_key": "buffs.haste.name",
+  "description_key": "buffs.haste.description",
+  "default_duration": 20,
+  "is_negative": false,
+  "tags": [
+    "haste"
+  ],
+  "icon_key": "haste",
+  "modifiers": [
+    {
+      "source_id": "base:haste",
+      "stat_id": "base:move_speed",
+      "operation": "Flat",
+      "value": 0.5
+    }
+  ]
+}

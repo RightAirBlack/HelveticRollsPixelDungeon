@@ -1,0 +1,670 @@
+using HelveticRolls.Core.Behaviors;
+using HelveticRolls.Core.Combat;
+using HelveticRolls.Core.Commands;
+using HelveticRolls.Core.Common;
+using HelveticRolls.Core.Data;
+using HelveticRolls.Core.Events;
+using HelveticRolls.Core.Items;
+using HelveticRolls.Core.Localization;
+using HelveticRolls.Core.Mods;
+using HelveticRolls.Core.Rankings;
+using HelveticRolls.Core.Scripting;
+using HelveticRolls.Core.World;
+using HelveticRolls.Core.World.Generation;
+using HelveticRolls.Core.World.Pathfinding;
+
+namespace HelveticRolls.Core.Actors;
+
+public enum SessionState { Playing, Victory, GameOver }
+
+public sealed partial class GameSession : IDisposable
+{
+    private sealed class Floor(LevelMap map)
+    {
+        public LevelMap Map { get; } = map;
+        public List<Mob> Mobs { get; } = [];
+        public Dictionary<string, Blob> Blobs { get; } = new(StringComparer.Ordinal);
+        public double PausedAt { get; set; }
+        public List<(ItemInstance Item, GridPoint From, int TurnsLeft)> PendingBoomerangs { get; } = [];
+    }
+
+    private readonly Dictionary<int, Floor> _floors = [];
+    private readonly Dictionary<string, ItemInstance> _ground = [];
+    private readonly LevelGeneratorRegistry _generators;
+    private readonly long _seed;
+    private Floor _floor = null!;
+    private long _serial;
+    private bool _heroTurnCancelled;
+    private bool _heroJustMoved;
+    public RunIdentificationState IdentificationState { get; }
+    public GameDatabase Database { get; }
+    public ILocalizationService Localization { get; }
+    public IBehaviorRegistry Behaviors { get; }
+    public IRandomSource Random { get; }
+    public IEventBus Events { get; }
+    public TurnScheduler Scheduler { get; }
+    public CombatResolver Combat { get; }
+    public Hero Hero { get; private set; } = null!;
+    public RegionDefinition Region { get; }
+    public LevelMap Map => _floor.Map;
+    public IReadOnlyList<Mob> Mobs => _floor.Mobs.AsReadOnly();
+    public IReadOnlyDictionary<string, Blob> Blobs => _floor.Blobs;
+    public IReadOnlyCollection<Blob> ActiveBlobs => _floor.Blobs.Values;
+    internal long NextSerial() => ++_serial;
+    public ItemInstance GroundItem(string id) => _ground[id];
+    public long Seed => _seed;
+    public RunStatistics RunStats { get; } = new();
+    public SessionState State { get; private set; }
+    public long Actions { get; private set; }
+    public IScriptHookDispatcher ScriptHooks { get; }
+    internal ScriptEntityRegistry ScriptEntities { get; } = new();
+
+    public GameSession(LoadedGameData data, long seed, string heroId = "base:warrior", string regionId = "base:sewers",
+        IBehaviorRegistry? behaviors = null, IEventBus? events = null, LevelGeneratorRegistry? generators = null,
+        ScriptSandboxOptions? sandbox = null)
+        : this(data.Database, data.Localization, seed, heroId, regionId, behaviors, events, generators,
+            data.ScriptFiles.Count == 0 ? null : new ModScriptHost(data, sandbox)) { }
+
+    public GameSession(GameDatabase database, ILocalizationService localization, long seed,
+        string heroId = "base:warrior", string regionId = "base:sewers", IBehaviorRegistry? behaviors = null,
+        IEventBus? events = null, LevelGeneratorRegistry? generators = null, IScriptHookDispatcher? scriptHooks = null)
+        : this(restoreMode: false, database, localization, seed, regionId, behaviors, events, generators, scriptHooks)
+    {
+        try
+        {
+            if (ScriptHooks is ModScriptHost host) host.Attach(this);
+            Hero = new(this, database.Heroes[heroId]);
+            EnterFloor(Region.MinDepth, descending: true);
+            Scheduler.Add(Hero);
+            Scheduler.StepUntilPlayerTurn();
+        }
+        catch
+        {
+            Dispose();
+            throw;
+        }
+    }
+
+    private GameSession(bool restoreMode, GameDatabase database, ILocalizationService localization, long seed, string regionId,
+        IBehaviorRegistry? behaviors, IEventBus? events, LevelGeneratorRegistry? generators, IScriptHookDispatcher? scriptHooks)
+    {
+        _ = restoreMode;
+        Database = database;
+        IdentificationState = new(database, seed);
+        Localization = localization;
+        _seed = seed;
+        _generators = generators ?? new();
+        // 调用方可复用原生行为表；每个脚本会话的覆盖只写入自己的表，避免闭包串到另一局。
+        Behaviors = behaviors != null && scriptHooks is ModScriptHost ? new BehaviorRegistry(behaviors)
+            : behaviors ?? BehaviorRegistry.CreateDefault();
+        Events = events ?? new EventBus();
+        Scheduler = new(Events);
+        ScriptHooks = scriptHooks ?? NullScriptHookDispatcher.Instance;
+        Combat = new(this);
+        Random = new SeededRandom(seed);
+        Region = database.Regions[regionId];
+    }
+
+    public void Dispose()
+    {
+        if (ScriptHooks is ModScriptHost host) host.Detach(this);
+    }
+
+    internal bool TurnCancelled(Character actor)
+    {
+        if (ScriptHooks is NullScriptHookDispatcher) return false;
+        var ctx = new TurnInterceptDto(ScriptEntities.ActorId(actor.Id));
+        ScriptHooks.DispatchBeforeTurn(ctx);
+        if (actor == Hero) _heroTurnCancelled = ctx.Cancelled;
+        return ctx.Cancelled || !actor.IsAlive || State != SessionState.Playing;
+    }
+
+    public bool Execute(IGameCommand command)
+    {
+        if (State != SessionState.Playing) return false;
+        if (command is MoveToCommand route) return WalkTo(route.Target);
+        long before = Actions;
+        var result = Scheduler.SubmitPlayerCommand(command);
+        while (result == TurnState.StepLimitReached) result = Scheduler.StepUntilPlayerTurn();
+        return Actions != before;
+    }
+
+    private bool WalkTo(GridPoint goal)
+    {
+        if (!Map.Contains(goal)) return false;
+        long start = Actions;
+        var route = AStarPathfinder.FindPath(Map, Hero.Position, goal, new(AvoidKnownTraps: true));
+        // 自动行走逐步提交移动（原版逻辑步入门格即同步开门），遇到新敌人或回合取消时中断。
+        foreach (var cell in route)
+        {
+            if (!Execute(new MoveCommand(cell - Hero.Position)) || _heroTurnCancelled || State != SessionState.Playing
+                || Mobs.Any(m => Hero.FieldOfView.Contains(m.Position))) return Actions > start;
+        }
+        return Actions > start;
+    }
+
+    internal double Act(IGameCommand command)
+    {
+        switch (command)
+        {
+            case WaitCommand: return 1;
+            case SearchCommand:
+                var checkedCells = new List<GridPoint>();
+                var discoveredCells = new List<GridPoint>();
+                foreach (var q in Hero.Position.Neighbors8())
+                {
+                    if (!Map.Contains(q) || !Hero.FieldOfView.Contains(q)) continue;
+                    checkedCells.Add(q);
+                    if (Map[q] != TerrainType.TrapHidden) continue;
+                    Map[q] = TerrainType.TrapVisible;
+                    discoveredCells.Add(q);
+                }
+                Events.Publish(new SearchPerformedEvent(Hero.Position, checkedCells, discoveredCells));
+                return 2;
+            case MoveCommand move when move.Direction.ChebyshevDistance(default) == 1:
+                return MoveOrAttack(Hero.Position + move.Direction);
+            case MeleeAttackCommand attack when Map.BlockingActorAt(attack.Target) is Mob mob && CanMelee(Hero, mob):
+                return Combat.Melee(Hero, mob);
+            case InteractCommand interact:
+                if (Map.TryGetFacilityAt(interact.Target, out var facility) && facility.Definition.IsInteractable
+                    && Hero.Position.ChebyshevDistance(interact.Target) <= 1)
+                {
+                    var handlers = Behaviors.Bind<IFacilityBehavior>(facility.Definition.Behaviors, "interact").ToArray();
+                    foreach (var (handler, p) in handlers) handler.OnInteract(Hero, facility, p);
+                    bool implicitPot = (facility.Definition.Tags.Contains("alchemy") || facility.Definition.Id == "base:alchemy_pot")
+                        && !facility.Definition.Behaviors.Any(b => b.BehaviorId == "open_alchemy_pot" && b.Trigger is null or "interact");
+                    if (implicitPot) Events.Publish(new AlchemyPotOpenedEvent(facility.Position, Hero.AlchemyEnergy));
+                    if (handlers.Length > 0 || implicitPot) return 1;
+                }
+                return interact.Target == Hero.Position ? PickUp(null) : MoveOrAttack(interact.Target);
+            case PickUpCommand pickup: return PickUp(pickup.ItemInstanceId);
+            case UseItemCommand use: return Use(use.ItemInstanceId, null, null);
+            case UseItemOnCommand use: return Use(use.ItemInstanceId, use.TargetItemInstanceId, use.ChoiceParam);
+            case CraftAlchemyCommand craft: return Craft(craft);
+            case EnergizeItemCommand energize: return Energize(energize.ItemInstanceId);
+            case ReloadGunCommand reload: return Reload(reload.ItemInstanceId);
+            case ShootGunCommand shoot: return Fire(shoot.ItemInstanceId, shoot.Target, gun: true);
+            case ZapWandCommand zap: return Fire(zap.ItemInstanceId, zap.Target, gun: false);
+            case ActivateArtifactCommand activate: return Activate(activate);
+            case SwitchWeaponCommand: return Hero.Inventory.SwitchWeapon() ? 1 : 0;
+            case EquipItemToSlotCommand equip when Hero.Inventory.Find(equip.ItemInstanceId) is {} gear:
+                return Equip(gear, equip.Slot);
+            case EquipItemCommand equip when Hero.Inventory.Find(equip.ItemInstanceId) is {} gear:
+                return Equip(gear, null);
+            case UnequipItemCommand unequip when Hero.Inventory.Find(unequip.ItemInstanceId) is {} gear:
+                return Hero.Inventory.Unequip(gear) ? 1 : 0;
+            case DropItemCommand drop when Hero.Inventory.Find(drop.ItemInstanceId) is {} item:
+                if (Locked(item)) return 0;
+                Hero.Inventory.Remove(item);
+                Drop(item, Hero.Position);
+                return 1;
+            case ThrowItemCommand toss: return Throw(toss);
+            case AscendCommand when Hero.Position == Map.EntrancePos && Map.Depth > Region.MinDepth:
+                EnterFloor(Map.Depth - 1, descending: false);
+                return 1;
+            case DescendCommand when Hero.Position == Map.ExitPos && !Map.IsExitLocked:
+                if (Map.Depth == Region.MaxDepth) Finish(SessionState.Victory);
+                else EnterFloor(Map.Depth + 1, descending: true);
+                return 1;
+            default: return 0;
+        }
+    }
+
+    private double MoveOrAttack(GridPoint target)
+    {
+        if (Map.BlockingActorAt(target) is Mob enemy && CanMelee(Hero, enemy))
+        {
+            _heroJustMoved = false;
+            return Combat.Melee(Hero, enemy);
+        }
+        bool moved = TryStep(Hero, target);
+        if (moved) _heroJustMoved = true;
+        return moved ? 1 / Math.Max(0.1, Hero.Stat("move_speed")) : 0;
+    }
+
+    internal bool CanMelee(Character attacker, Character target) =>
+        attacker.Position.ChebyshevDistance(target.Position) == 1;
+
+    internal bool CanStep(Character actor, GridPoint q) => Map.Contains(q) && actor.Position.ChebyshevDistance(q) == 1
+        && (Map.IsPassable(q) || Map.CanOpenDoor(q)) && Map.BlockingActorAt(q) == null;
+
+    internal bool TryStep(Character actor, GridPoint q)
+    {
+        if (actor.HasTag("rooted") || actor.HasTag("roots"))
+            return false;
+
+        if (actor.HasTag("vertigo") || actor.HasTag("confused"))
+        {
+            var randomNeighbors = actor.Position.Neighbors8()
+                .Where(p => CanStep(actor, p))
+                .ToArray();
+            if (randomNeighbors.Length == 0)
+                return false;
+            q = randomNeighbors[Random.NextInt(randomNeighbors.Length)];
+        }
+
+        if (!CanStep(actor, q)) return false;
+        var from = actor.Position;
+        // 对照原版 Char.move + Door.leave：离开门格且无物品/角色占格时自动关门。
+        if (IsOpenDoorAt(from) && !Map.GroundItems.Any(g => g.Position == from))
+        {
+            if (!Map.SetFacilityState(from, "closed")) Map[from] = TerrainType.ClosedDoor;
+        }
+        // 对照原版 Char.move + Level.occupyCell + Door.enter：步入关着的门格时直接开门并站入该格，绝不原地卡一回合。
+        if (Map.CanOpenDoor(q))
+        {
+            if (!Map.SetFacilityState(q, "open")) Map[q] = TerrainType.OpenDoor;
+        }
+        if (!Map.TryMoveActor(actor, q)) return false;
+        if (actor is Mob mob && IsDoorAt(q)) mob.DoorAmbush = true;
+        if (Map[q] == TerrainType.HighGrass &&
+            (!Map.TryGetFacilityAt(q, out var grass) || grass.Definition.IsInteractable))
+        {
+            if (grass != null) Map.SetFacilityState(q, grass.State == "intact_alt" ? "trampled_alt" : "trampled");
+            else Map[q] = TerrainType.Grass;
+            if (Random.Chance(Region.Extra["grass_drop_chance"].GetDouble()))
+                RollLoot(Region.Extra["grass_table_id"].GetString()!, q);
+        }
+        if (actor == Hero && Map[q].IsTrap())
+        {
+            Map[q] = TerrainType.Floor;
+            actor.Damage(Region.Extra["trap_damage"].GetInt32(), "trap");
+        }
+        actor.OnTerrain(Map[q]);
+        Events.Publish(new EntityMovedEvent(actor.Id, from, q));
+        return true;
+    }
+
+    private bool IsDoorAt(GridPoint p) =>
+        Map[p] is TerrainType.ClosedDoor or TerrainType.OpenDoor
+        || (Map.TryGetFacilityAt(p, out var f) && f.Definition.Tags.Contains("door"));
+
+    private bool IsOpenDoorAt(GridPoint p) =>
+        Map[p] == TerrainType.OpenDoor
+        || (Map.TryGetFacilityAt(p, out var f)
+            && f.Definition.Tags.Contains("door")
+            && string.Equals(f.State, "open", StringComparison.OrdinalIgnoreCase));
+
+    internal void AfterHeroAction()
+    {
+        Hero.RefreshVision();
+        TickArmedBombs();
+        TickPendingBoomerangs();
+        Events.Publish(new TurnAdvancedEvent(++Actions));
+    }
+
+    private void EnterFloor(int depth, bool descending)
+    {
+        RunStats.DeepestFloor = Math.Max(RunStats.DeepestFloor, depth);
+        if (_floor != null)
+        {
+            _floor.PausedAt = Scheduler.Time;
+            foreach (var mob in Mobs) Scheduler.Remove(mob);
+            foreach (var blob in _floor.Blobs.Values) Scheduler.Remove(blob);
+            Map.RemoveActor(Hero);
+        }
+        if (!_floors.TryGetValue(depth, out var floor))
+        {
+            _floor = new(_generators.Generate(Region, depth, _seed, Database.Facilities));
+            _floors.Add(depth, _floor);
+            Populate();
+        }
+        else
+        {
+            _floor = floor;
+            // 冻结非活动楼层的剩余时间片；返回时将怪物、其 Buff 与环境 Blob 的下一动作整体平移到当前时钟。
+            double delta = Scheduler.Time - floor.PausedAt;
+            foreach (var mob in Mobs)
+            {
+                mob.Time += delta;
+                foreach (var buff in mob.Buffs)
+                    buff.Time += delta;
+                Scheduler.Add(mob);
+            }
+            foreach (var blob in _floor.Blobs.Values)
+            {
+                blob.Time += delta;
+                Scheduler.Add(blob);
+            }
+        }
+        if (!Map.TryPlaceActor(Hero, descending ? Map.EntrancePos : Map.ExitPos))
+            throw new InvalidOperationException("楼梯落点不可用。");
+        Hero.RefreshVision();
+        Events.Publish(new FloorChangedEvent(depth));
+    }
+
+    private void Populate()
+    {
+        int depth = Map.Depth;
+        var positions = Map.MonsterSpawnCandidates.ToList();
+        Random.Shuffle(positions);
+        if (depth == Region.BossDepth && Region.BossMobId is {} boss)
+            SpawnMob(boss, positions.First());
+        else
+        {
+            var pool = Region.SpawnTable.Where(e => depth >= e.MinDepth && depth <= e.MaxDepth)
+                .Select(e => (e.MobId, e.Weight)).ToArray();
+            int count = Region.Extra["mob_counts"][depth - Region.MinDepth].GetInt32();
+            foreach (var q in positions.Take(count)) SpawnMob(Random.PickWeighted(pool), q);
+        }
+        if (Region.LootTableId is {} loot)
+        {
+            var cells = Map.ItemPlacementCandidates.ToList();
+            Random.Shuffle(cells);
+            foreach (var q in cells.Take(Region.Extra["item_counts"][depth - Region.MinDepth].GetInt32())) RollLoot(loot, q);
+        }
+        PlaceGuaranteedAlchemyPot(depth);
+    }
+
+    private void PlaceGuaranteedAlchemyPot(int depth)
+    {
+        if (Region.BossDepth is not int bossDepth || depth >= bossDepth || bossDepth <= Region.MinDepth + 1) return;
+        int span = Math.Max(1, bossDepth - (Region.MinDepth + 1));
+        int alchemyDepth = Region.MinDepth + 1 + (int)(unchecked((ulong)_seed) % (ulong)span);
+        if (depth != alchemyDepth) return;
+        if (Map.GetFacilitiesByDefinition("base:alchemy_pot").Count > 0) return;
+        if (!Database.Facilities.TryGet("base:alchemy_pot", out var potDef)) return;
+
+        // Pick a room interior tile that does not block stairs/doors and leaves at least two passable neighbors.
+        var candidates = Map.Rooms
+            .Where(r => !r.Contains(Map.EntrancePos) && !r.Contains(Map.ExitPos))
+            .SelectMany(r => r.Points())
+            .Concat(Map.ItemPlacementCandidates)
+            .Distinct()
+            .Where(p => Map.IsPassable(p) && !Map.HasFacilityAt(p) && Map.BlockingActorAt(p) == null
+                && !Map[p].IsTrap() && p != Map.EntrancePos && p != Map.ExitPos
+                && !p.Neighbors8().Any(IsDoorAt)
+                && p.Neighbors4().Count(n => Map.IsPassable(n) && !IsDoorAt(n)) >= 2)
+            .ToList();
+        if (candidates.Count == 0) return;
+
+        Random.Shuffle(candidates);
+        var potPos = candidates[0];
+        if (!Map.AddFacility(new FacilityInstance($"fac-alchemy-{depth}", potDef, potPos))) return;
+        Map.MonsterSpawnCandidates.Remove(potPos);
+        Map.ItemPlacementCandidates.Remove(potPos);
+
+        if (Database.Items.TryGet("base:energy_crystal", out _))
+        {
+            var crystalCells = potPos.Neighbors8().Where(n => Map.IsPassable(n) && !Map.HasFacilityAt(n)).ToArray();
+            if (crystalCells.Length > 0)
+                Drop(CreateItem("base:energy_crystal"), crystalCells[0]);
+        }
+    }
+
+    public Blob SeedBlob(string blobTypeId, GridPoint position, int amount)
+    {
+        if (!_floor.Blobs.TryGetValue(blobTypeId, out var blob))
+        {
+            blob = new Blob($"blob:{Map.Depth}:{blobTypeId}:{NextSerial()}", blobTypeId, this);
+            _floor.Blobs[blobTypeId] = blob;
+            double delay = Scheduler.CurrentPriority < blob.Priority ? Actor.Tick : 0.0;
+            Scheduler.AddDelayed(blob, delay);
+        }
+        blob.Seed(Map, position, amount);
+        return blob;
+    }
+
+    internal void OnFireCellEvolved(GridPoint p)
+    {
+        if (Map.BlockingActorAt(p) is Character actor)
+        {
+            actor.Damage(1 + Map.Depth / 5, "fire");
+            if (actor.IsAlive && Database.Buffs.TryGet("base:burning", out _))
+                actor.ApplyBuff("base:burning", 6);
+        }
+
+        // Burn flammable scrolls on the floor.
+        var toBurn = Map.GroundItems.Where(g => g.Position == p).ToArray();
+        foreach (var gi in toBurn)
+        {
+            if (!_ground.TryGetValue(gi.ItemInstanceId, out var item)) continue;
+            if (item.Definition.Category == "scroll" && !item.IsIdentified)
+            {
+                _ground.Remove(gi.ItemInstanceId);
+                Map.GroundItems.Remove(gi);
+            }
+            else if (item.Definition.Id == "base:mystery_meat" && Database.Items.TryGet("base:chargrilled_meat", out _))
+            {
+                int qty = item.Quantity;
+                _ground.Remove(gi.ItemInstanceId);
+                Map.GroundItems.Remove(gi);
+                Drop(CreateItem("base:chargrilled_meat", qty), p);
+            }
+        }
+    }
+
+    internal void OnFreezingCellEvolved(GridPoint p)
+    {
+        if (Map.BlockingActorAt(p) is Character actor)
+        {
+            if (actor.Buffs.FirstOrDefault(b => b.Definition.Id == "base:burning") is { } burn)
+                actor.RemoveBuff(burn);
+
+            if (Map[p].IsWater() || actor.HasTag("chilled"))
+            {
+                if (Database.Buffs.TryGet("base:frozen", out _))
+                    actor.ApplyBuff("base:frozen", 5);
+            }
+            else if (Database.Buffs.TryGet("base:chilled", out _))
+            {
+                actor.ApplyBuff("base:chilled", 6);
+            }
+        }
+
+        var itemsAtCell = Map.GroundItems.Where(g => g.Position == p).ToArray();
+        foreach (var gi in itemsAtCell)
+        {
+            if (!_ground.TryGetValue(gi.ItemInstanceId, out var item)) continue;
+            if (item.Definition.Id == "base:mystery_meat" && Database.Items.TryGet("base:frozen_carpaccio", out _))
+            {
+                int qty = item.Quantity;
+                _ground.Remove(gi.ItemInstanceId);
+                Map.GroundItems.Remove(gi);
+                Drop(CreateItem("base:frozen_carpaccio", qty), p);
+            }
+            else if (item.Definition.Category == "potion")
+            {
+                _ground.Remove(gi.ItemInstanceId);
+                Map.GroundItems.Remove(gi);
+                var ctx = new ItemUse(this, item, null, Map.BlockingActorAt(p) as Mob) { TargetPosition = p };
+                RunItemHooks(ctx, "shatter");
+                Events.Publish(new SplashVisualEvent(p, "#88EEFF", 8));
+                Events.Publish(new ItemVisualActionEvent("env", item.Definition.Id, "shatter", p, "shatter"));
+            }
+        }
+    }
+
+    internal void OnGasCellEvolved(string blobTypeId, GridPoint p, int volume)
+    {
+        if (blobTypeId == "base:blizzard")
+        {
+            SeedBlob("base:freezing", p, Math.Max(2, volume / 2));
+            return;
+        }
+        if (blobTypeId == "base:inferno")
+        {
+            SeedBlob("base:fire", p, Math.Max(2, volume / 2));
+            return;
+        }
+
+        if (Map.BlockingActorAt(p) is not Character actor) return;
+
+        switch (blobTypeId)
+        {
+            case "base:toxic_gas":
+                actor.Damage(1 + Map.Depth / 5, "toxic_gas");
+                break;
+            case "base:paralytic_gas":
+                if (Database.Buffs.TryGet("base:paralysis", out _))
+                    actor.ApplyBuff("base:paralysis", 4);
+                break;
+            case "base:confusion_gas":
+                if (Database.Buffs.TryGet("base:vertigo", out _))
+                    actor.ApplyBuff("base:vertigo", 5);
+                break;
+        }
+    }
+
+    private void TickArmedBombs()
+    {
+        var armed = Map.GroundItems
+            .Where(g => _ground.TryGetValue(g.ItemInstanceId, out var item) && item.FuseRemaining > 0)
+            .ToArray();
+        foreach (var gi in armed)
+        {
+            if (!_ground.TryGetValue(gi.ItemInstanceId, out var bomb)) continue;
+            bomb.FuseRemaining--;
+            if (bomb.FuseRemaining <= 0)
+            {
+                _ground.Remove(gi.ItemInstanceId);
+                Map.GroundItems.Remove(gi);
+                DetonateBomb(bomb, gi.Position);
+            }
+        }
+    }
+
+    private void DetonateBomb(ItemInstance bomb, GridPoint center)
+    {
+        string kind = bomb.Definition.Id switch
+        {
+            "base:firebomb" => "firebomb",
+            "base:frost_bomb" => "frost_bomb",
+            _ => "bomb"
+        };
+
+        // Vanilla bomb destroys adjacent doors/barricades and deals 3x3 blast damage.
+        foreach (var cell in center.Neighbors8().Prepend(center))
+        {
+            if (!Map.Contains(cell)) continue;
+            if (Map[cell] is TerrainType.ClosedDoor or TerrainType.Barricade)
+            {
+                if (Map.TryGetFacilityAt(cell, out var fac) && fac.Definition.Tags.Contains("door"))
+                    Map.SetFacilityState(cell, "open");
+                Map[cell] = TerrainType.Floor;
+            }
+            if (Map.BlockingActorAt(cell) is Character actor)
+            {
+                int dmg = Random.NextInt(4 + Map.Depth, 10 + Map.Depth * 2);
+                actor.Damage(dmg, "blast");
+            }
+        }
+
+        if (kind == "firebomb")
+        {
+            foreach (var cell in center.Neighbors8().Prepend(center).Where(Map.Contains))
+                SeedBlob("base:fire", cell, 6);
+        }
+        else if (kind == "frost_bomb")
+        {
+            foreach (var cell in center.Neighbors8().Prepend(center).Where(Map.Contains))
+                SeedBlob("base:freezing", cell, 6);
+        }
+
+        Events.Publish(new ExplosionVisualEvent(center, 1, kind));
+    }
+
+    private void TickPendingBoomerangs()
+    {
+        if (_floor.PendingBoomerangs.Count == 0) return;
+        for (int i = _floor.PendingBoomerangs.Count - 1; i >= 0; i--)
+        {
+            var entry = _floor.PendingBoomerangs[i];
+            int next = entry.TurnsLeft - 1;
+            if (next > 0)
+            {
+                _floor.PendingBoomerangs[i] = entry with { TurnsLeft = next };
+                continue;
+            }
+
+            _floor.PendingBoomerangs.RemoveAt(i);
+            Events.Publish(new ProjectileFiredEvent(Hero.Id, entry.Item.Definition.Id, entry.From, Hero.Position, "throw_return"));
+            if (!Hero.Inventory.Add(entry.Item))
+                Drop(entry.Item, Hero.Position);
+        }
+    }
+
+    internal Mob SpawnMob(string id, GridPoint position)
+    {
+        var mob = new Mob(this, Database.Mobs[id], $"mob-{++_serial:D8}");
+        if (!Map.TryPlaceActor(mob, position)) throw new InvalidOperationException("怪物生成格已占用。");
+        _floor.Mobs.Add(mob);
+        Scheduler.Add(mob);
+        return mob;
+    }
+
+    internal void OnDeath(Character character)
+    {
+        foreach (var buff in character.Buffs.ToArray())
+            buff.Detach();
+        if (character is not Mob mob) { Finish(SessionState.GameOver); return; }
+        RunStats.EnemiesSlain++;
+        if (mob.Template.Tags.Contains("boss") || string.Equals(mob.Definition.Id, Region.BossMobId, StringComparison.Ordinal))
+            RunStats.BossesSlain++;
+        Events.Publish(new MobKilledEvent(mob.Definition.Id, mob.Position));
+        foreach (var (b, p) in Behaviors.Bind<IMobBehavior>(mob.Template.Behaviors, "death")) b.OnDeath(mob, p);
+        if (mob.GivesRewards)
+        {
+            if (Hero.Level <= (mob.Template.MaxExperienceLevel ?? int.MaxValue)) Hero.GainExperience(mob.Template.Experience);
+            if (mob.Template.LootTableId is {} loot) RollLoot(loot, mob.Position);
+        }
+        foreach (var stuck in mob.AttachedMissiles)
+            Drop(stuck, mob.Position);
+        mob.AttachedMissiles.Clear();
+        Scheduler.Remove(mob);
+        Map.RemoveActor(mob);
+        _floor.Mobs.Remove(mob);
+    }
+
+    public IReadOnlyDictionary<int, double> GetFloorExploreRatios()
+    {
+        var ratios = new Dictionary<int, double>(_floors.Count);
+        foreach (var (depth, floor) in _floors)
+        {
+            var map = floor.Map;
+            int passable = 0;
+            int explored = 0;
+            for (int y = 0; y < map.Height; y++)
+                for (int x = 0; x < map.Width; x++)
+                {
+                    var p = new GridPoint(x, y);
+                    if (!map.IsPassable(p) && !map.CanOpenDoor(p)) continue;
+                    passable++;
+                    if (map.Explored[y * map.Width + x]) explored++;
+                }
+            ratios[depth] = passable == 0 ? 0.0 : Math.Clamp((double)explored / passable, 0.0, 1.0);
+        }
+        return ratios;
+    }
+
+    internal void RecordHeroDeathCause(string cause, Character? source)
+    {
+        if (source is Mob killer)
+        {
+            RunStats.DeathCauseId = killer.Definition.Id;
+            RunStats.DeathCauseKind = "mob";
+            return;
+        }
+        if (Database.Buffs.TryGet(cause, out _))
+        {
+            RunStats.DeathCauseId = cause;
+            RunStats.DeathCauseKind = "buff";
+            return;
+        }
+        RunStats.DeathCauseId = string.IsNullOrWhiteSpace(cause) ? null : cause;
+        RunStats.DeathCauseKind = RunStats.DeathCauseId == null ? null : "cause";
+    }
+
+    private void Finish(SessionState state)
+    {
+        if (State != SessionState.Playing) return;
+        State = state;
+        if (state == SessionState.Victory)
+        {
+            RunStats.DeathCauseId = "victory";
+            RunStats.DeathCauseKind = "victory";
+        }
+        Scheduler.EndGame();
+        Events.Publish(new GameStateChangedEvent(nameof(SessionState.Playing), state.ToString()));
+    }
+}

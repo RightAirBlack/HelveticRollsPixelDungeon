@@ -1,0 +1,22 @@
+{
+  "id": "base:curse_infusion",
+  "name_key": "items.curse_infusion.name",
+  "description_key": "items.curse_infusion.description",
+  "category": "spell",
+  "subcategory": "spell",
+  "default_action": "use",
+  "aspects": {
+    "inorganic": 2
+  },
+  "sprite_sheet_id": "base:items_sheet",
+  "icon_key": "curse_infusion",
+  "stackable": true,
+  "identified": true,
+  "behaviors": [
+    {
+      "behavior_id": "curse_infusion",
+      "trigger": "use",
+      "params": {}
+    }
+  ]
+}

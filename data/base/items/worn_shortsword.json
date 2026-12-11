@@ -1,0 +1,21 @@
+{
+  "id": "base:worn_shortsword",
+  "name_key": "items.worn_shortsword.name",
+  "description_key": "items.worn_shortsword.description",
+  "category": "weapon",
+  "equip_slot": "Weapon",
+  "strength_requirement": 9,
+  "base_values": {
+    "attack_min": 1,
+    "attack_max": 4,
+    "understrength_factor": 1.25
+  },
+  "sprite_sheet_id": "base:items_sheet",
+  "icon_key": "worn_shortsword",
+  "subcategory": "melee",
+  "default_action": "equip",
+  "aspects": {
+    "steel": 2
+  },
+  "tier": 1
+}

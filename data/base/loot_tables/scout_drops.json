@@ -1,0 +1,21 @@
+{
+  "id": "base:scout_drops",
+  "entries": [
+    {
+      "table_id": "base:sewer_loot",
+      "weight": 2,
+      "min_count": 0,
+      "max_count": 1,
+      "min_depth": 1,
+      "max_depth": 5
+    },
+    {
+      "item_id": "base:throwing_stone",
+      "weight": 1,
+      "min_count": 1,
+      "max_count": 3,
+      "min_depth": 1,
+      "max_depth": 5
+    }
+  ]
+}

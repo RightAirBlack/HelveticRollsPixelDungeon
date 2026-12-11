@@ -1,0 +1,31 @@
+{
+  "id": "base:stone_blast",
+  "name_key": "items.stone_blast.name",
+  "description_key": "items.stone_blast.description",
+  "category": "stone",
+  "subcategory": "stone",
+  "default_action": "throw",
+  "aspects": {
+    "inorganic": 2
+  },
+  "sprite_sheet_id": "base:items_sheet",
+  "icon_key": "stone_blast",
+  "stackable": true,
+  "identified": true,
+  "behaviors": [
+    {
+      "behavior_id": "explosion",
+      "trigger": "shatter",
+      "params": {
+        "amount": 8
+      }
+    },
+    {
+      "behavior_id": "explosion",
+      "trigger": "throw_hit",
+      "params": {
+        "amount": 8
+      }
+    }
+  ]
+}

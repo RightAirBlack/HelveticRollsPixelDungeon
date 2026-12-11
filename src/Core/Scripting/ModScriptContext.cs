@@ -1,0 +1,153 @@
+using System.Text.Json;
+using HelveticRolls.Core.Actors;
+using HelveticRolls.Core.Mods;
+using Jint;
+using Jint.Native;
+using Jint.Runtime.Interop;
+
+namespace HelveticRolls.Core.Scripting;
+
+internal sealed class ModScriptContext : IDisposable
+{
+    private readonly ModScriptHost _host;
+    private readonly string _modId;
+    private readonly Engine _engine;
+    private string? _loading;
+    private readonly List<Action> _pending = [];
+    private bool _disposed;
+
+    internal ModScriptContext(ModScriptHost host, string modId)
+    {
+        _host = host;
+        _modId = modId;
+        _engine = host.Options.CreateEngine();
+    }
+
+    internal void Install(GameSession session)
+    {
+        var api = new ScriptGameApi(session, _engine.Constraints.Check);
+        // 原生函数只接收 JsValue；闭包持有的会话和 API 从未成为脚本属性。
+        // 安装器保存 JSON.parse / Object.freeze 等原始函数，不依赖 Mod 改写后的全局变量。
+        var install = _engine.Evaluate(Bootstrap);
+        var game = new ClrFunction(_engine, "gameCall", (_, a) => api.Call(a[0].AsString(), a));
+        var register = new ClrFunction(_engine, "register", (_, a) =>
+        {
+            if (_loading == null || _host.CallbackDepth != 0)
+                throw new InvalidOperationException("仅可在加载脚本时注册回调。");
+            string id = a[1].AsString();
+            _pending.Add(_host.PrepareRegistration(a[0].AsString(), id, new(this, _loading, id, a[2])));
+            return JsValue.Undefined;
+        });
+        _engine.Call(install, [game, register]);
+    }
+
+    internal void Load(ModScriptFile file)
+    {
+        _loading = file.Path;
+        try
+        {
+            if (file.Error != null) throw new InvalidDataException(file.Error);
+            _engine.Execute(file.Source!, file.Path);
+            // 整个文件执行成功才提交注册，失败的半个文件不会覆盖前一个 Mod。
+            foreach (var commit in _pending) commit();
+        }
+        catch (Exception ex)
+        {
+            _host.Report(_modId, file.Path, "load", ex);
+            if (_host.Options.StrictThrowOnError) throw;
+        }
+        finally { _loading = null; _pending.Clear(); }
+    }
+
+    internal JsValue Invoke(string path, string id, JsValue fn, string method, object dto)
+    {
+        if (_disposed) return JsValue.Undefined;
+        _host.CallbackDepth++;
+        try
+        {
+            // 发布事件和 game 调用可同步进入另一个 Mod；跨引擎调用同样限制深度。
+            if (_host.CallbackDepth > _host.Options.RecursionDepth)
+                throw new InvalidOperationException("超过脚本宿主的嵌套回调深度。");
+            // 参数、拦截字段读回和脚本 getter 都在同一个受限调用内执行。
+            // 仅在调用成功后采纳返回的布尔值或整数；异常时保留上一处理器的结果。
+            return _engine.Call(fn, [method, JsonSerializer.Serialize(dto, ScriptGameApi.Json)]);
+        }
+        catch (Exception ex)
+        {
+            bool hook = method is "event" or "onBeforeDamage" or "onBeforeTurn" or "onBeforeItemUse";
+            _host.Report(_modId, path, hook ? id : method, ex, behaviorId: hook ? null : id, hookName: hook ? id : null);
+            if (_host.Options.StrictThrowOnError) throw;
+            return JsValue.Undefined;
+        }
+        finally { _host.CallbackDepth--; }
+    }
+
+    public void Dispose()
+    {
+        _disposed = true;
+        _engine.Dispose();
+    }
+
+    private const string Bootstrap = """
+        (call, register) => {
+            const {freeze, keys, create, defineProperty} = Object;
+            const {parse, stringify} = JSON;
+            const {isFinite} = Number, {min, max, trunc} = Math;
+            function readonly(value) {
+                if (value !== null && typeof value === 'object') {
+                    const names = keys(value);
+                    for (let i = 0; i < names.length; i++) readonly(value[names[i]]);
+                    freeze(value);
+                }
+                return value;
+            }
+            const game = create(null), mod = create(null);
+            for (const name of ['getHero','getActor','getTile','getFacilityAt','findNearestFacility'])
+                game[name] = (...args) => readonly(parse(call(name, ...args)));
+            for (const name of ['dealDamage','heal','applyBuff','spawnMob','giveItem','log','randomInt'])
+                game[name] = (...args) => call(name, ...args);
+            game.logKey = (key, args = {}) => call('logKey', key, stringify(args));
+
+            function bind(kind, id, methods) {
+                if (methods == null || typeof methods !== 'object') throw new TypeError('需要行为对象');
+                if (kind === 'item' && typeof methods.use !== 'function') throw new TypeError('需要 use 方法');
+                if (kind === 'facility' && typeof methods.onInteract !== 'function') throw new TypeError('需要 onInteract 方法');
+                register(kind, id, (method, json) => {
+                    const fn = methods[method];
+                    if (fn === undefined) return method === 'canUse';
+                    const result = fn.call(methods, parse(json));
+                    if (method === 'canUse') return result === true;
+                    if (method === 'takeTurn') return result !== false;
+                });
+            }
+            mod.registerItemBehavior = (id, b) => bind('item', id, b);
+            mod.registerMobBehavior = (id, b) => bind('mob', id, b);
+            mod.registerBuffBehavior = (id, b) => bind('buff', id, b);
+            mod.registerFacilityBehavior = (id, b) => bind('facility', id, b);
+            mod.onEvent = (name, fn) => {
+                if (typeof fn !== 'function') throw new TypeError('需要事件处理函数');
+                register('event', name, (_, json) => { fn(readonly(parse(json))); });
+            };
+            for (const name of ['onBeforeDamage','onBeforeTurn','onBeforeItemUse']) {
+                mod[name] = fn => {
+                    if (typeof fn !== 'function') throw new TypeError('需要拦截函数');
+                    register('hook', name, (_, json) => {
+                        const ctx = parse(json);
+                        fn(ctx);
+                        if (ctx.cancelled === true) return true;
+                        if (name === 'onBeforeDamage' && isFinite(ctx.damage))
+                            return max(0, min(2147483647, trunc(ctx.damage)));
+                        return false;
+                    });
+                };
+            }
+            defineProperty(globalThis, 'mod', {value: freeze(mod)});
+            defineProperty(globalThis, 'game', {value: freeze(game)});
+        }
+        """;
+}
+
+internal sealed class ScriptCallback(ModScriptContext context, string path, string id, JsValue fn)
+{
+    internal JsValue Invoke(string method, object dto) => context.Invoke(path, id, fn, method, dto);
+}

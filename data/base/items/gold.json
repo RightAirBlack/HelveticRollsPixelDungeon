@@ -1,0 +1,24 @@
+{
+  "id": "base:gold",
+  "name_key": "items.gold.name",
+  "description_key": "items.gold.description",
+  "category": "misc_consumable",
+  "subcategory": "misc_consumable",
+  "default_action": "use",
+  "aspects": {
+    "gold": 1
+  },
+  "sprite_sheet_id": "base:items_sheet",
+  "icon_key": "gold",
+  "stackable": true,
+  "identified": true,
+  "behaviors": [
+    {
+      "behavior_id": "gain_alchemy_energy",
+      "trigger": "use",
+      "params": {
+        "amount": 1
+      }
+    }
+  ]
+}

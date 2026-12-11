@@ -1,0 +1,19 @@
+{
+  "id": "base:blindness",
+  "name_key": "buffs.blindness.name",
+  "description_key": "buffs.blindness.description",
+  "default_duration": 10,
+  "is_negative": true,
+  "tags": [
+    "blind"
+  ],
+  "icon_key": "blindness",
+  "modifiers": [
+    {
+      "source_id": "base:blindness",
+      "stat_id": "base:view_distance",
+      "operation": "Flat",
+      "value": -8
+    }
+  ]
+}

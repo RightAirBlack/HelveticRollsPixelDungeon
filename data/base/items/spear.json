@@ -1,0 +1,21 @@
+{
+  "id": "base:spear",
+  "name_key": "items.spear.name",
+  "description_key": "items.spear.description",
+  "category": "weapon",
+  "subcategory": "melee",
+  "default_action": "equip",
+  "aspects": {
+    "steel": 2
+  },
+  "sprite_sheet_id": "base:items_sheet",
+  "icon_key": "spear",
+  "equip_slot": "Weapon",
+  "tier": 2,
+  "strength_requirement": 12,
+  "base_values": {
+    "attack_min": 2,
+    "attack_max": 10,
+    "understrength_factor": 1.25
+  }
+}

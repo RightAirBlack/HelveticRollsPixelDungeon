@@ -1,0 +1,5603 @@
+{
+  "schema_version": 2,
+  "tile_size_px": 16,
+  "default_sprite_scaling": {
+    "pixels_per_tile": 16.0,
+    "scale": [
+      1.0,
+      1.0
+    ],
+    "pivot": [
+      0.5,
+      1.0
+    ],
+    "offset_tiles": [
+      0.0,
+      0.0
+    ]
+  },
+  "terrain_tiles_layout": {
+    "width": 256,
+    "height": 144,
+    "tile_size": 16,
+    "columns": 16,
+    "rows": 9,
+    "groups": {
+      "ground": {
+        "row_range": [
+          0,
+          0
+        ],
+        "description": "常规地板、草地、余烬、特殊地板与出入口楼梯"
+      },
+      "special_ground_and_chasm": {
+        "row_range": [
+          1,
+          1
+        ],
+        "description": "泉水、基座、深渊拼接与横向门底垫"
+      },
+      "water_edge": {
+        "row_range": [
+          2,
+          2
+        ],
+        "base_index": 32,
+        "bitmask": "+1 top, +2 right, +4 bottom, +8 left (相邻为非水陆地时置位)"
+      },
+      "wall_face": {
+        "row_range": [
+          3,
+          4
+        ],
+        "bitmask": "+1 open_right, +2 open_left (南方非墙时显示墙体南立面)",
+        "bases": {
+          "raised_wall": 48,
+          "raised_wall_deco": 52,
+          "raised_wall_door": 56,
+          "raised_wall_bookshelf": 60,
+          "raised_wall_alt": 64,
+          "raised_wall_deco_alt": 68,
+          "raised_wall_door_alt": 72,
+          "raised_wall_bookshelf_alt": 76
+        }
+      },
+      "wall_internal": {
+        "row_range": [
+          5,
+          7
+        ],
+        "bitmask": "+1 open_right, +2 open_down_right, +4 open_down_left, +8 open_left",
+        "bases": {
+          "wall_internal": 80,
+          "wall_internal_deco": 96,
+          "wall_internal_wooden": 112
+        }
+      },
+      "wall_overhang_and_side_door": {
+        "row_range": [
+          8,
+          8
+        ],
+        "bitmask": "+1 open_down_right, +2 open_down_left (墙体上方地板的顶部透视边缘)",
+        "bases": {
+          "wall_overhang": 128,
+          "wall_overhang_deco": 132,
+          "wall_overhang_wooden": 136,
+          "door_sideways_frame": 140
+        }
+      }
+    },
+    "tiles": [
+      {
+        "name": "floor",
+        "index": 0,
+        "col": 0,
+        "row": 0,
+        "pixel_rect": [
+          0,
+          0,
+          16,
+          16
+        ],
+        "group": "ground",
+        "source_index": 0
+      },
+      {
+        "name": "floor_alt_1",
+        "index": 1,
+        "col": 1,
+        "row": 0,
+        "pixel_rect": [
+          16,
+          0,
+          16,
+          16
+        ],
+        "group": "ground",
+        "source_index": 6
+      },
+      {
+        "name": "floor_alt_2",
+        "index": 2,
+        "col": 2,
+        "row": 0,
+        "pixel_rect": [
+          32,
+          0,
+          16,
+          16
+        ],
+        "group": "ground",
+        "source_index": 12
+      },
+      {
+        "name": "floor_deco",
+        "index": 3,
+        "col": 3,
+        "row": 0,
+        "pixel_rect": [
+          48,
+          0,
+          16,
+          16
+        ],
+        "group": "ground",
+        "source_index": 1
+      },
+      {
+        "name": "floor_deco_alt",
+        "index": 4,
+        "col": 4,
+        "row": 0,
+        "pixel_rect": [
+          64,
+          0,
+          16,
+          16
+        ],
+        "group": "ground",
+        "source_index": 7
+      },
+      {
+        "name": "grass",
+        "index": 5,
+        "col": 5,
+        "row": 0,
+        "pixel_rect": [
+          80,
+          0,
+          16,
+          16
+        ],
+        "group": "ground",
+        "source_index": 2
+      },
+      {
+        "name": "grass_alt",
+        "index": 6,
+        "col": 6,
+        "row": 0,
+        "pixel_rect": [
+          96,
+          0,
+          16,
+          16
+        ],
+        "group": "ground",
+        "source_index": 8
+      },
+      {
+        "name": "embers",
+        "index": 7,
+        "col": 7,
+        "row": 0,
+        "pixel_rect": [
+          112,
+          0,
+          16,
+          16
+        ],
+        "group": "ground",
+        "source_index": 3
+      },
+      {
+        "name": "embers_alt",
+        "index": 8,
+        "col": 8,
+        "row": 0,
+        "pixel_rect": [
+          128,
+          0,
+          16,
+          16
+        ],
+        "group": "ground",
+        "source_index": 9
+      },
+      {
+        "name": "floor_sp",
+        "index": 9,
+        "col": 9,
+        "row": 0,
+        "pixel_rect": [
+          144,
+          0,
+          16,
+          16
+        ],
+        "group": "ground",
+        "source_index": 4
+      },
+      {
+        "name": "floor_sp_alt",
+        "index": 10,
+        "col": 10,
+        "row": 0,
+        "pixel_rect": [
+          160,
+          0,
+          16,
+          16
+        ],
+        "group": "ground",
+        "source_index": 10
+      },
+      {
+        "name": "entrance",
+        "index": 11,
+        "col": 11,
+        "row": 0,
+        "pixel_rect": [
+          176,
+          0,
+          16,
+          16
+        ],
+        "group": "ground",
+        "source_index": 16
+      },
+      {
+        "name": "entrance_sp",
+        "index": 12,
+        "col": 12,
+        "row": 0,
+        "pixel_rect": [
+          192,
+          0,
+          16,
+          16
+        ],
+        "group": "ground",
+        "source_index": 22
+      },
+      {
+        "name": "exit",
+        "index": 13,
+        "col": 13,
+        "row": 0,
+        "pixel_rect": [
+          208,
+          0,
+          16,
+          16
+        ],
+        "group": "ground",
+        "source_index": 17
+      },
+      {
+        "name": "unlocked_exit",
+        "index": 14,
+        "col": 14,
+        "row": 0,
+        "pixel_rect": [
+          224,
+          0,
+          16,
+          16
+        ],
+        "group": "ground",
+        "source_index": 60
+      },
+      {
+        "name": "locked_exit",
+        "index": 15,
+        "col": 15,
+        "row": 0,
+        "pixel_rect": [
+          240,
+          0,
+          16,
+          16
+        ],
+        "group": "ground",
+        "source_index": 61
+      },
+      {
+        "name": "well",
+        "index": 16,
+        "col": 0,
+        "row": 1,
+        "pixel_rect": [
+          0,
+          16,
+          16,
+          16
+        ],
+        "group": "special_ground_and_chasm",
+        "source_index": 18
+      },
+      {
+        "name": "empty_well",
+        "index": 17,
+        "col": 1,
+        "row": 1,
+        "pixel_rect": [
+          16,
+          16,
+          16,
+          16
+        ],
+        "group": "special_ground_and_chasm",
+        "source_index": 19
+      },
+      {
+        "name": "pedestal",
+        "index": 18,
+        "col": 2,
+        "row": 1,
+        "pixel_rect": [
+          32,
+          16,
+          16,
+          16
+        ],
+        "group": "special_ground_and_chasm",
+        "source_index": 20
+      },
+      {
+        "name": "chasm",
+        "index": 19,
+        "col": 3,
+        "row": 1,
+        "pixel_rect": [
+          48,
+          16,
+          16,
+          16
+        ],
+        "group": "special_ground_and_chasm",
+        "source_index": 24
+      },
+      {
+        "name": "chasm_floor",
+        "index": 20,
+        "col": 4,
+        "row": 1,
+        "pixel_rect": [
+          64,
+          16,
+          16,
+          16
+        ],
+        "group": "special_ground_and_chasm",
+        "source_index": 25
+      },
+      {
+        "name": "chasm_floor_sp",
+        "index": 21,
+        "col": 5,
+        "row": 1,
+        "pixel_rect": [
+          80,
+          16,
+          16,
+          16
+        ],
+        "group": "special_ground_and_chasm",
+        "source_index": 26
+      },
+      {
+        "name": "chasm_wall",
+        "index": 22,
+        "col": 6,
+        "row": 1,
+        "pixel_rect": [
+          96,
+          16,
+          16,
+          16
+        ],
+        "group": "special_ground_and_chasm",
+        "source_index": 27
+      },
+      {
+        "name": "chasm_water",
+        "index": 23,
+        "col": 7,
+        "row": 1,
+        "pixel_rect": [
+          112,
+          16,
+          16,
+          16
+        ],
+        "group": "special_ground_and_chasm",
+        "source_index": 28
+      },
+      {
+        "name": "door_sideways_floor",
+        "index": 24,
+        "col": 8,
+        "row": 1,
+        "pixel_rect": [
+          128,
+          16,
+          16,
+          16
+        ],
+        "group": "special_ground_and_chasm",
+        "source_index": 116
+      },
+      {
+        "name": "exit_underhang",
+        "index": 25,
+        "col": 9,
+        "row": 1,
+        "pixel_rect": [
+          144,
+          16,
+          16,
+          16
+        ],
+        "group": "special_ground_and_chasm",
+        "source_index": 230
+      },
+      {
+        "name": "water_mask_0",
+        "index": 32,
+        "col": 0,
+        "row": 2,
+        "pixel_rect": [
+          0,
+          32,
+          16,
+          16
+        ],
+        "group": "water_edge",
+        "source_index": 32
+      },
+      {
+        "name": "water_mask_1",
+        "index": 33,
+        "col": 1,
+        "row": 2,
+        "pixel_rect": [
+          16,
+          32,
+          16,
+          16
+        ],
+        "group": "water_edge",
+        "source_index": 33
+      },
+      {
+        "name": "water_mask_2",
+        "index": 34,
+        "col": 2,
+        "row": 2,
+        "pixel_rect": [
+          32,
+          32,
+          16,
+          16
+        ],
+        "group": "water_edge",
+        "source_index": 34
+      },
+      {
+        "name": "water_mask_3",
+        "index": 35,
+        "col": 3,
+        "row": 2,
+        "pixel_rect": [
+          48,
+          32,
+          16,
+          16
+        ],
+        "group": "water_edge",
+        "source_index": 35
+      },
+      {
+        "name": "water_mask_4",
+        "index": 36,
+        "col": 4,
+        "row": 2,
+        "pixel_rect": [
+          64,
+          32,
+          16,
+          16
+        ],
+        "group": "water_edge",
+        "source_index": 36
+      },
+      {
+        "name": "water_mask_5",
+        "index": 37,
+        "col": 5,
+        "row": 2,
+        "pixel_rect": [
+          80,
+          32,
+          16,
+          16
+        ],
+        "group": "water_edge",
+        "source_index": 37
+      },
+      {
+        "name": "water_mask_6",
+        "index": 38,
+        "col": 6,
+        "row": 2,
+        "pixel_rect": [
+          96,
+          32,
+          16,
+          16
+        ],
+        "group": "water_edge",
+        "source_index": 38
+      },
+      {
+        "name": "water_mask_7",
+        "index": 39,
+        "col": 7,
+        "row": 2,
+        "pixel_rect": [
+          112,
+          32,
+          16,
+          16
+        ],
+        "group": "water_edge",
+        "source_index": 39
+      },
+      {
+        "name": "water_mask_8",
+        "index": 40,
+        "col": 8,
+        "row": 2,
+        "pixel_rect": [
+          128,
+          32,
+          16,
+          16
+        ],
+        "group": "water_edge",
+        "source_index": 40
+      },
+      {
+        "name": "water_mask_9",
+        "index": 41,
+        "col": 9,
+        "row": 2,
+        "pixel_rect": [
+          144,
+          32,
+          16,
+          16
+        ],
+        "group": "water_edge",
+        "source_index": 41
+      },
+      {
+        "name": "water_mask_10",
+        "index": 42,
+        "col": 10,
+        "row": 2,
+        "pixel_rect": [
+          160,
+          32,
+          16,
+          16
+        ],
+        "group": "water_edge",
+        "source_index": 42
+      },
+      {
+        "name": "water_mask_11",
+        "index": 43,
+        "col": 11,
+        "row": 2,
+        "pixel_rect": [
+          176,
+          32,
+          16,
+          16
+        ],
+        "group": "water_edge",
+        "source_index": 43
+      },
+      {
+        "name": "water_mask_12",
+        "index": 44,
+        "col": 12,
+        "row": 2,
+        "pixel_rect": [
+          192,
+          32,
+          16,
+          16
+        ],
+        "group": "water_edge",
+        "source_index": 44
+      },
+      {
+        "name": "water_mask_13",
+        "index": 45,
+        "col": 13,
+        "row": 2,
+        "pixel_rect": [
+          208,
+          32,
+          16,
+          16
+        ],
+        "group": "water_edge",
+        "source_index": 45
+      },
+      {
+        "name": "water_mask_14",
+        "index": 46,
+        "col": 14,
+        "row": 2,
+        "pixel_rect": [
+          224,
+          32,
+          16,
+          16
+        ],
+        "group": "water_edge",
+        "source_index": 46
+      },
+      {
+        "name": "water_mask_15",
+        "index": 47,
+        "col": 15,
+        "row": 2,
+        "pixel_rect": [
+          240,
+          32,
+          16,
+          16
+        ],
+        "group": "water_edge",
+        "source_index": 47
+      },
+      {
+        "name": "raised_wall_0",
+        "index": 48,
+        "col": 0,
+        "row": 3,
+        "pixel_rect": [
+          0,
+          48,
+          16,
+          16
+        ],
+        "group": "wall_face",
+        "source_index": 80
+      },
+      {
+        "name": "raised_wall_1",
+        "index": 49,
+        "col": 1,
+        "row": 3,
+        "pixel_rect": [
+          16,
+          48,
+          16,
+          16
+        ],
+        "group": "wall_face",
+        "source_index": 81
+      },
+      {
+        "name": "raised_wall_2",
+        "index": 50,
+        "col": 2,
+        "row": 3,
+        "pixel_rect": [
+          32,
+          48,
+          16,
+          16
+        ],
+        "group": "wall_face",
+        "source_index": 82
+      },
+      {
+        "name": "raised_wall_3",
+        "index": 51,
+        "col": 3,
+        "row": 3,
+        "pixel_rect": [
+          48,
+          48,
+          16,
+          16
+        ],
+        "group": "wall_face",
+        "source_index": 83
+      },
+      {
+        "name": "raised_wall_deco_0",
+        "index": 52,
+        "col": 4,
+        "row": 3,
+        "pixel_rect": [
+          64,
+          48,
+          16,
+          16
+        ],
+        "group": "wall_face",
+        "source_index": 84
+      },
+      {
+        "name": "raised_wall_deco_1",
+        "index": 53,
+        "col": 5,
+        "row": 3,
+        "pixel_rect": [
+          80,
+          48,
+          16,
+          16
+        ],
+        "group": "wall_face",
+        "source_index": 85
+      },
+      {
+        "name": "raised_wall_deco_2",
+        "index": 54,
+        "col": 6,
+        "row": 3,
+        "pixel_rect": [
+          96,
+          48,
+          16,
+          16
+        ],
+        "group": "wall_face",
+        "source_index": 86
+      },
+      {
+        "name": "raised_wall_deco_3",
+        "index": 55,
+        "col": 7,
+        "row": 3,
+        "pixel_rect": [
+          112,
+          48,
+          16,
+          16
+        ],
+        "group": "wall_face",
+        "source_index": 87
+      },
+      {
+        "name": "raised_wall_door_0",
+        "index": 56,
+        "col": 8,
+        "row": 3,
+        "pixel_rect": [
+          128,
+          48,
+          16,
+          16
+        ],
+        "group": "wall_face",
+        "source_index": 88
+      },
+      {
+        "name": "raised_wall_door_1",
+        "index": 57,
+        "col": 9,
+        "row": 3,
+        "pixel_rect": [
+          144,
+          48,
+          16,
+          16
+        ],
+        "group": "wall_face",
+        "source_index": 89
+      },
+      {
+        "name": "raised_wall_door_2",
+        "index": 58,
+        "col": 10,
+        "row": 3,
+        "pixel_rect": [
+          160,
+          48,
+          16,
+          16
+        ],
+        "group": "wall_face",
+        "source_index": 90
+      },
+      {
+        "name": "raised_wall_door_3",
+        "index": 59,
+        "col": 11,
+        "row": 3,
+        "pixel_rect": [
+          176,
+          48,
+          16,
+          16
+        ],
+        "group": "wall_face",
+        "source_index": 91
+      },
+      {
+        "name": "raised_wall_bookshelf_0",
+        "index": 60,
+        "col": 12,
+        "row": 3,
+        "pixel_rect": [
+          192,
+          48,
+          16,
+          16
+        ],
+        "group": "wall_face",
+        "source_index": 92
+      },
+      {
+        "name": "raised_wall_bookshelf_1",
+        "index": 61,
+        "col": 13,
+        "row": 3,
+        "pixel_rect": [
+          208,
+          48,
+          16,
+          16
+        ],
+        "group": "wall_face",
+        "source_index": 93
+      },
+      {
+        "name": "raised_wall_bookshelf_2",
+        "index": 62,
+        "col": 14,
+        "row": 3,
+        "pixel_rect": [
+          224,
+          48,
+          16,
+          16
+        ],
+        "group": "wall_face",
+        "source_index": 94
+      },
+      {
+        "name": "raised_wall_bookshelf_3",
+        "index": 63,
+        "col": 15,
+        "row": 3,
+        "pixel_rect": [
+          240,
+          48,
+          16,
+          16
+        ],
+        "group": "wall_face",
+        "source_index": 95
+      },
+      {
+        "name": "raised_wall_alt_0",
+        "index": 64,
+        "col": 0,
+        "row": 4,
+        "pixel_rect": [
+          0,
+          64,
+          16,
+          16
+        ],
+        "group": "wall_face",
+        "source_index": 96
+      },
+      {
+        "name": "raised_wall_alt_1",
+        "index": 65,
+        "col": 1,
+        "row": 4,
+        "pixel_rect": [
+          16,
+          64,
+          16,
+          16
+        ],
+        "group": "wall_face",
+        "source_index": 97
+      },
+      {
+        "name": "raised_wall_alt_2",
+        "index": 66,
+        "col": 2,
+        "row": 4,
+        "pixel_rect": [
+          32,
+          64,
+          16,
+          16
+        ],
+        "group": "wall_face",
+        "source_index": 98
+      },
+      {
+        "name": "raised_wall_alt_3",
+        "index": 67,
+        "col": 3,
+        "row": 4,
+        "pixel_rect": [
+          48,
+          64,
+          16,
+          16
+        ],
+        "group": "wall_face",
+        "source_index": 99
+      },
+      {
+        "name": "raised_wall_deco_alt_0",
+        "index": 68,
+        "col": 4,
+        "row": 4,
+        "pixel_rect": [
+          64,
+          64,
+          16,
+          16
+        ],
+        "group": "wall_face",
+        "source_index": 100
+      },
+      {
+        "name": "raised_wall_deco_alt_1",
+        "index": 69,
+        "col": 5,
+        "row": 4,
+        "pixel_rect": [
+          80,
+          64,
+          16,
+          16
+        ],
+        "group": "wall_face",
+        "source_index": 101
+      },
+      {
+        "name": "raised_wall_deco_alt_2",
+        "index": 70,
+        "col": 6,
+        "row": 4,
+        "pixel_rect": [
+          96,
+          64,
+          16,
+          16
+        ],
+        "group": "wall_face",
+        "source_index": 102
+      },
+      {
+        "name": "raised_wall_deco_alt_3",
+        "index": 71,
+        "col": 7,
+        "row": 4,
+        "pixel_rect": [
+          112,
+          64,
+          16,
+          16
+        ],
+        "group": "wall_face",
+        "source_index": 103
+      },
+      {
+        "name": "raised_wall_door_alt_0",
+        "index": 72,
+        "col": 8,
+        "row": 4,
+        "pixel_rect": [
+          128,
+          64,
+          16,
+          16
+        ],
+        "group": "wall_face",
+        "source_index": 104
+      },
+      {
+        "name": "raised_wall_door_alt_1",
+        "index": 73,
+        "col": 9,
+        "row": 4,
+        "pixel_rect": [
+          144,
+          64,
+          16,
+          16
+        ],
+        "group": "wall_face",
+        "source_index": 105
+      },
+      {
+        "name": "raised_wall_door_alt_2",
+        "index": 74,
+        "col": 10,
+        "row": 4,
+        "pixel_rect": [
+          160,
+          64,
+          16,
+          16
+        ],
+        "group": "wall_face",
+        "source_index": 106
+      },
+      {
+        "name": "raised_wall_door_alt_3",
+        "index": 75,
+        "col": 11,
+        "row": 4,
+        "pixel_rect": [
+          176,
+          64,
+          16,
+          16
+        ],
+        "group": "wall_face",
+        "source_index": 107
+      },
+      {
+        "name": "raised_wall_bookshelf_alt_0",
+        "index": 76,
+        "col": 12,
+        "row": 4,
+        "pixel_rect": [
+          192,
+          64,
+          16,
+          16
+        ],
+        "group": "wall_face",
+        "source_index": 108
+      },
+      {
+        "name": "raised_wall_bookshelf_alt_1",
+        "index": 77,
+        "col": 13,
+        "row": 4,
+        "pixel_rect": [
+          208,
+          64,
+          16,
+          16
+        ],
+        "group": "wall_face",
+        "source_index": 109
+      },
+      {
+        "name": "raised_wall_bookshelf_alt_2",
+        "index": 78,
+        "col": 14,
+        "row": 4,
+        "pixel_rect": [
+          224,
+          64,
+          16,
+          16
+        ],
+        "group": "wall_face",
+        "source_index": 110
+      },
+      {
+        "name": "raised_wall_bookshelf_alt_3",
+        "index": 79,
+        "col": 15,
+        "row": 4,
+        "pixel_rect": [
+          240,
+          64,
+          16,
+          16
+        ],
+        "group": "wall_face",
+        "source_index": 111
+      },
+      {
+        "name": "wall_internal_0",
+        "index": 80,
+        "col": 0,
+        "row": 5,
+        "pixel_rect": [
+          0,
+          80,
+          16,
+          16
+        ],
+        "group": "wall_internal",
+        "source_index": 144
+      },
+      {
+        "name": "wall_internal_1",
+        "index": 81,
+        "col": 1,
+        "row": 5,
+        "pixel_rect": [
+          16,
+          80,
+          16,
+          16
+        ],
+        "group": "wall_internal",
+        "source_index": 145
+      },
+      {
+        "name": "wall_internal_2",
+        "index": 82,
+        "col": 2,
+        "row": 5,
+        "pixel_rect": [
+          32,
+          80,
+          16,
+          16
+        ],
+        "group": "wall_internal",
+        "source_index": 146
+      },
+      {
+        "name": "wall_internal_3",
+        "index": 83,
+        "col": 3,
+        "row": 5,
+        "pixel_rect": [
+          48,
+          80,
+          16,
+          16
+        ],
+        "group": "wall_internal",
+        "source_index": 147
+      },
+      {
+        "name": "wall_internal_4",
+        "index": 84,
+        "col": 4,
+        "row": 5,
+        "pixel_rect": [
+          64,
+          80,
+          16,
+          16
+        ],
+        "group": "wall_internal",
+        "source_index": 148
+      },
+      {
+        "name": "wall_internal_5",
+        "index": 85,
+        "col": 5,
+        "row": 5,
+        "pixel_rect": [
+          80,
+          80,
+          16,
+          16
+        ],
+        "group": "wall_internal",
+        "source_index": 149
+      },
+      {
+        "name": "wall_internal_6",
+        "index": 86,
+        "col": 6,
+        "row": 5,
+        "pixel_rect": [
+          96,
+          80,
+          16,
+          16
+        ],
+        "group": "wall_internal",
+        "source_index": 150
+      },
+      {
+        "name": "wall_internal_7",
+        "index": 87,
+        "col": 7,
+        "row": 5,
+        "pixel_rect": [
+          112,
+          80,
+          16,
+          16
+        ],
+        "group": "wall_internal",
+        "source_index": 151
+      },
+      {
+        "name": "wall_internal_8",
+        "index": 88,
+        "col": 8,
+        "row": 5,
+        "pixel_rect": [
+          128,
+          80,
+          16,
+          16
+        ],
+        "group": "wall_internal",
+        "source_index": 152
+      },
+      {
+        "name": "wall_internal_9",
+        "index": 89,
+        "col": 9,
+        "row": 5,
+        "pixel_rect": [
+          144,
+          80,
+          16,
+          16
+        ],
+        "group": "wall_internal",
+        "source_index": 153
+      },
+      {
+        "name": "wall_internal_10",
+        "index": 90,
+        "col": 10,
+        "row": 5,
+        "pixel_rect": [
+          160,
+          80,
+          16,
+          16
+        ],
+        "group": "wall_internal",
+        "source_index": 154
+      },
+      {
+        "name": "wall_internal_11",
+        "index": 91,
+        "col": 11,
+        "row": 5,
+        "pixel_rect": [
+          176,
+          80,
+          16,
+          16
+        ],
+        "group": "wall_internal",
+        "source_index": 155
+      },
+      {
+        "name": "wall_internal_12",
+        "index": 92,
+        "col": 12,
+        "row": 5,
+        "pixel_rect": [
+          192,
+          80,
+          16,
+          16
+        ],
+        "group": "wall_internal",
+        "source_index": 156
+      },
+      {
+        "name": "wall_internal_13",
+        "index": 93,
+        "col": 13,
+        "row": 5,
+        "pixel_rect": [
+          208,
+          80,
+          16,
+          16
+        ],
+        "group": "wall_internal",
+        "source_index": 157
+      },
+      {
+        "name": "wall_internal_14",
+        "index": 94,
+        "col": 14,
+        "row": 5,
+        "pixel_rect": [
+          224,
+          80,
+          16,
+          16
+        ],
+        "group": "wall_internal",
+        "source_index": 158
+      },
+      {
+        "name": "wall_internal_15",
+        "index": 95,
+        "col": 15,
+        "row": 5,
+        "pixel_rect": [
+          240,
+          80,
+          16,
+          16
+        ],
+        "group": "wall_internal",
+        "source_index": 159
+      },
+      {
+        "name": "wall_internal_deco_0",
+        "index": 96,
+        "col": 0,
+        "row": 6,
+        "pixel_rect": [
+          0,
+          96,
+          16,
+          16
+        ],
+        "group": "wall_internal",
+        "source_index": 160
+      },
+      {
+        "name": "wall_internal_deco_1",
+        "index": 97,
+        "col": 1,
+        "row": 6,
+        "pixel_rect": [
+          16,
+          96,
+          16,
+          16
+        ],
+        "group": "wall_internal",
+        "source_index": 161
+      },
+      {
+        "name": "wall_internal_deco_2",
+        "index": 98,
+        "col": 2,
+        "row": 6,
+        "pixel_rect": [
+          32,
+          96,
+          16,
+          16
+        ],
+        "group": "wall_internal",
+        "source_index": 162
+      },
+      {
+        "name": "wall_internal_deco_3",
+        "index": 99,
+        "col": 3,
+        "row": 6,
+        "pixel_rect": [
+          48,
+          96,
+          16,
+          16
+        ],
+        "group": "wall_internal",
+        "source_index": 163
+      },
+      {
+        "name": "wall_internal_deco_4",
+        "index": 100,
+        "col": 4,
+        "row": 6,
+        "pixel_rect": [
+          64,
+          96,
+          16,
+          16
+        ],
+        "group": "wall_internal",
+        "source_index": 164
+      },
+      {
+        "name": "wall_internal_deco_5",
+        "index": 101,
+        "col": 5,
+        "row": 6,
+        "pixel_rect": [
+          80,
+          96,
+          16,
+          16
+        ],
+        "group": "wall_internal",
+        "source_index": 165
+      },
+      {
+        "name": "wall_internal_deco_6",
+        "index": 102,
+        "col": 6,
+        "row": 6,
+        "pixel_rect": [
+          96,
+          96,
+          16,
+          16
+        ],
+        "group": "wall_internal",
+        "source_index": 166
+      },
+      {
+        "name": "wall_internal_deco_7",
+        "index": 103,
+        "col": 7,
+        "row": 6,
+        "pixel_rect": [
+          112,
+          96,
+          16,
+          16
+        ],
+        "group": "wall_internal",
+        "source_index": 167
+      },
+      {
+        "name": "wall_internal_deco_8",
+        "index": 104,
+        "col": 8,
+        "row": 6,
+        "pixel_rect": [
+          128,
+          96,
+          16,
+          16
+        ],
+        "group": "wall_internal",
+        "source_index": 168
+      },
+      {
+        "name": "wall_internal_deco_9",
+        "index": 105,
+        "col": 9,
+        "row": 6,
+        "pixel_rect": [
+          144,
+          96,
+          16,
+          16
+        ],
+        "group": "wall_internal",
+        "source_index": 169
+      },
+      {
+        "name": "wall_internal_deco_10",
+        "index": 106,
+        "col": 10,
+        "row": 6,
+        "pixel_rect": [
+          160,
+          96,
+          16,
+          16
+        ],
+        "group": "wall_internal",
+        "source_index": 170
+      },
+      {
+        "name": "wall_internal_deco_11",
+        "index": 107,
+        "col": 11,
+        "row": 6,
+        "pixel_rect": [
+          176,
+          96,
+          16,
+          16
+        ],
+        "group": "wall_internal",
+        "source_index": 171
+      },
+      {
+        "name": "wall_internal_deco_12",
+        "index": 108,
+        "col": 12,
+        "row": 6,
+        "pixel_rect": [
+          192,
+          96,
+          16,
+          16
+        ],
+        "group": "wall_internal",
+        "source_index": 172
+      },
+      {
+        "name": "wall_internal_deco_13",
+        "index": 109,
+        "col": 13,
+        "row": 6,
+        "pixel_rect": [
+          208,
+          96,
+          16,
+          16
+        ],
+        "group": "wall_internal",
+        "source_index": 173
+      },
+      {
+        "name": "wall_internal_deco_14",
+        "index": 110,
+        "col": 14,
+        "row": 6,
+        "pixel_rect": [
+          224,
+          96,
+          16,
+          16
+        ],
+        "group": "wall_internal",
+        "source_index": 174
+      },
+      {
+        "name": "wall_internal_deco_15",
+        "index": 111,
+        "col": 15,
+        "row": 6,
+        "pixel_rect": [
+          240,
+          96,
+          16,
+          16
+        ],
+        "group": "wall_internal",
+        "source_index": 175
+      },
+      {
+        "name": "wall_internal_wooden_0",
+        "index": 112,
+        "col": 0,
+        "row": 7,
+        "pixel_rect": [
+          0,
+          112,
+          16,
+          16
+        ],
+        "group": "wall_internal",
+        "source_index": 176
+      },
+      {
+        "name": "wall_internal_wooden_1",
+        "index": 113,
+        "col": 1,
+        "row": 7,
+        "pixel_rect": [
+          16,
+          112,
+          16,
+          16
+        ],
+        "group": "wall_internal",
+        "source_index": 177
+      },
+      {
+        "name": "wall_internal_wooden_2",
+        "index": 114,
+        "col": 2,
+        "row": 7,
+        "pixel_rect": [
+          32,
+          112,
+          16,
+          16
+        ],
+        "group": "wall_internal",
+        "source_index": 178
+      },
+      {
+        "name": "wall_internal_wooden_3",
+        "index": 115,
+        "col": 3,
+        "row": 7,
+        "pixel_rect": [
+          48,
+          112,
+          16,
+          16
+        ],
+        "group": "wall_internal",
+        "source_index": 179
+      },
+      {
+        "name": "wall_internal_wooden_4",
+        "index": 116,
+        "col": 4,
+        "row": 7,
+        "pixel_rect": [
+          64,
+          112,
+          16,
+          16
+        ],
+        "group": "wall_internal",
+        "source_index": 180
+      },
+      {
+        "name": "wall_internal_wooden_5",
+        "index": 117,
+        "col": 5,
+        "row": 7,
+        "pixel_rect": [
+          80,
+          112,
+          16,
+          16
+        ],
+        "group": "wall_internal",
+        "source_index": 181
+      },
+      {
+        "name": "wall_internal_wooden_6",
+        "index": 118,
+        "col": 6,
+        "row": 7,
+        "pixel_rect": [
+          96,
+          112,
+          16,
+          16
+        ],
+        "group": "wall_internal",
+        "source_index": 182
+      },
+      {
+        "name": "wall_internal_wooden_7",
+        "index": 119,
+        "col": 7,
+        "row": 7,
+        "pixel_rect": [
+          112,
+          112,
+          16,
+          16
+        ],
+        "group": "wall_internal",
+        "source_index": 183
+      },
+      {
+        "name": "wall_internal_wooden_8",
+        "index": 120,
+        "col": 8,
+        "row": 7,
+        "pixel_rect": [
+          128,
+          112,
+          16,
+          16
+        ],
+        "group": "wall_internal",
+        "source_index": 184
+      },
+      {
+        "name": "wall_internal_wooden_9",
+        "index": 121,
+        "col": 9,
+        "row": 7,
+        "pixel_rect": [
+          144,
+          112,
+          16,
+          16
+        ],
+        "group": "wall_internal",
+        "source_index": 185
+      },
+      {
+        "name": "wall_internal_wooden_10",
+        "index": 122,
+        "col": 10,
+        "row": 7,
+        "pixel_rect": [
+          160,
+          112,
+          16,
+          16
+        ],
+        "group": "wall_internal",
+        "source_index": 186
+      },
+      {
+        "name": "wall_internal_wooden_11",
+        "index": 123,
+        "col": 11,
+        "row": 7,
+        "pixel_rect": [
+          176,
+          112,
+          16,
+          16
+        ],
+        "group": "wall_internal",
+        "source_index": 187
+      },
+      {
+        "name": "wall_internal_wooden_12",
+        "index": 124,
+        "col": 12,
+        "row": 7,
+        "pixel_rect": [
+          192,
+          112,
+          16,
+          16
+        ],
+        "group": "wall_internal",
+        "source_index": 188
+      },
+      {
+        "name": "wall_internal_wooden_13",
+        "index": 125,
+        "col": 13,
+        "row": 7,
+        "pixel_rect": [
+          208,
+          112,
+          16,
+          16
+        ],
+        "group": "wall_internal",
+        "source_index": 189
+      },
+      {
+        "name": "wall_internal_wooden_14",
+        "index": 126,
+        "col": 14,
+        "row": 7,
+        "pixel_rect": [
+          224,
+          112,
+          16,
+          16
+        ],
+        "group": "wall_internal",
+        "source_index": 190
+      },
+      {
+        "name": "wall_internal_wooden_15",
+        "index": 127,
+        "col": 15,
+        "row": 7,
+        "pixel_rect": [
+          240,
+          112,
+          16,
+          16
+        ],
+        "group": "wall_internal",
+        "source_index": 191
+      },
+      {
+        "name": "wall_overhang_0",
+        "index": 128,
+        "col": 0,
+        "row": 8,
+        "pixel_rect": [
+          0,
+          128,
+          16,
+          16
+        ],
+        "group": "wall_overhang_and_side_door",
+        "source_index": 192
+      },
+      {
+        "name": "wall_overhang_1",
+        "index": 129,
+        "col": 1,
+        "row": 8,
+        "pixel_rect": [
+          16,
+          128,
+          16,
+          16
+        ],
+        "group": "wall_overhang_and_side_door",
+        "source_index": 193
+      },
+      {
+        "name": "wall_overhang_2",
+        "index": 130,
+        "col": 2,
+        "row": 8,
+        "pixel_rect": [
+          32,
+          128,
+          16,
+          16
+        ],
+        "group": "wall_overhang_and_side_door",
+        "source_index": 194
+      },
+      {
+        "name": "wall_overhang_3",
+        "index": 131,
+        "col": 3,
+        "row": 8,
+        "pixel_rect": [
+          48,
+          128,
+          16,
+          16
+        ],
+        "group": "wall_overhang_and_side_door",
+        "source_index": 195
+      },
+      {
+        "name": "wall_overhang_deco_0",
+        "index": 132,
+        "col": 4,
+        "row": 8,
+        "pixel_rect": [
+          64,
+          128,
+          16,
+          16
+        ],
+        "group": "wall_overhang_and_side_door",
+        "source_index": 196
+      },
+      {
+        "name": "wall_overhang_deco_1",
+        "index": 133,
+        "col": 5,
+        "row": 8,
+        "pixel_rect": [
+          80,
+          128,
+          16,
+          16
+        ],
+        "group": "wall_overhang_and_side_door",
+        "source_index": 197
+      },
+      {
+        "name": "wall_overhang_deco_2",
+        "index": 134,
+        "col": 6,
+        "row": 8,
+        "pixel_rect": [
+          96,
+          128,
+          16,
+          16
+        ],
+        "group": "wall_overhang_and_side_door",
+        "source_index": 198
+      },
+      {
+        "name": "wall_overhang_deco_3",
+        "index": 135,
+        "col": 7,
+        "row": 8,
+        "pixel_rect": [
+          112,
+          128,
+          16,
+          16
+        ],
+        "group": "wall_overhang_and_side_door",
+        "source_index": 199
+      },
+      {
+        "name": "wall_overhang_wooden_0",
+        "index": 136,
+        "col": 8,
+        "row": 8,
+        "pixel_rect": [
+          128,
+          128,
+          16,
+          16
+        ],
+        "group": "wall_overhang_and_side_door",
+        "source_index": 200
+      },
+      {
+        "name": "wall_overhang_wooden_1",
+        "index": 137,
+        "col": 9,
+        "row": 8,
+        "pixel_rect": [
+          144,
+          128,
+          16,
+          16
+        ],
+        "group": "wall_overhang_and_side_door",
+        "source_index": 201
+      },
+      {
+        "name": "wall_overhang_wooden_2",
+        "index": 138,
+        "col": 10,
+        "row": 8,
+        "pixel_rect": [
+          160,
+          128,
+          16,
+          16
+        ],
+        "group": "wall_overhang_and_side_door",
+        "source_index": 202
+      },
+      {
+        "name": "wall_overhang_wooden_3",
+        "index": 139,
+        "col": 11,
+        "row": 8,
+        "pixel_rect": [
+          176,
+          128,
+          16,
+          16
+        ],
+        "group": "wall_overhang_and_side_door",
+        "source_index": 203
+      },
+      {
+        "name": "door_sideways_frame_0",
+        "index": 140,
+        "col": 12,
+        "row": 8,
+        "pixel_rect": [
+          192,
+          128,
+          16,
+          16
+        ],
+        "group": "wall_overhang_and_side_door",
+        "source_index": 208
+      },
+      {
+        "name": "door_sideways_frame_1",
+        "index": 141,
+        "col": 13,
+        "row": 8,
+        "pixel_rect": [
+          208,
+          128,
+          16,
+          16
+        ],
+        "group": "wall_overhang_and_side_door",
+        "source_index": 209
+      },
+      {
+        "name": "door_sideways_frame_2",
+        "index": 142,
+        "col": 14,
+        "row": 8,
+        "pixel_rect": [
+          224,
+          128,
+          16,
+          16
+        ],
+        "group": "wall_overhang_and_side_door",
+        "source_index": 210
+      },
+      {
+        "name": "door_sideways_frame_3",
+        "index": 143,
+        "col": 15,
+        "row": 8,
+        "pixel_rect": [
+          240,
+          128,
+          16,
+          16
+        ],
+        "group": "wall_overhang_and_side_door",
+        "source_index": 211
+      }
+    ]
+  },
+  "environment": {
+    "regions": {
+      "sewers": {
+        "region": "sewers",
+        "source_tiles": "tiles_sewers.png",
+        "terrain_tiles": {
+          "path": "res://assets/environment/sewers/terrain_tiles.png",
+          "width": 256,
+          "height": 144,
+          "tile_size": 16,
+          "columns": 16,
+          "rows": 9
+        },
+        "water": {
+          "path": "res://assets/environment/sewers/water.png",
+          "width": 32,
+          "height": 32,
+          "source_file": "water0.png"
+        },
+        "facilities": [
+          {
+            "name": "door_closed",
+            "category": "door",
+            "path": "res://assets/environment/sewers/facilities/door_closed.png",
+            "width": 16,
+            "height": 32,
+            "source_lower_index": 112,
+            "source_upper_index": 224,
+            "blocks_movement": true,
+            "blocks_vision": true,
+            "recommended_sprite_config": {
+              "frame_width": 16,
+              "frame_height": 32,
+              "pixels_per_tile": 16.0,
+              "pivot": [
+                0.5,
+                1.0
+              ],
+              "logical_size_tiles": [
+                1.0,
+                2.0
+              ]
+            }
+          },
+          {
+            "name": "door_open",
+            "category": "door",
+            "path": "res://assets/environment/sewers/facilities/door_open.png",
+            "width": 16,
+            "height": 32,
+            "source_lower_index": 113,
+            "source_upper_index": 225,
+            "blocks_movement": false,
+            "blocks_vision": false,
+            "recommended_sprite_config": {
+              "frame_width": 16,
+              "frame_height": 32,
+              "pixels_per_tile": 16.0,
+              "pivot": [
+                0.5,
+                1.0
+              ],
+              "logical_size_tiles": [
+                1.0,
+                2.0
+              ]
+            }
+          },
+          {
+            "name": "door_locked",
+            "category": "door",
+            "path": "res://assets/environment/sewers/facilities/door_locked.png",
+            "width": 16,
+            "height": 32,
+            "source_lower_index": 114,
+            "source_upper_index": 224,
+            "blocks_movement": true,
+            "blocks_vision": true,
+            "recommended_sprite_config": {
+              "frame_width": 16,
+              "frame_height": 32,
+              "pixels_per_tile": 16.0,
+              "pivot": [
+                0.5,
+                1.0
+              ],
+              "logical_size_tiles": [
+                1.0,
+                2.0
+              ]
+            }
+          },
+          {
+            "name": "door_crystal",
+            "category": "door",
+            "path": "res://assets/environment/sewers/facilities/door_crystal.png",
+            "width": 16,
+            "height": 32,
+            "source_lower_index": 115,
+            "source_upper_index": 226,
+            "blocks_movement": true,
+            "blocks_vision": false,
+            "recommended_sprite_config": {
+              "frame_width": 16,
+              "frame_height": 32,
+              "pixels_per_tile": 16.0,
+              "pivot": [
+                0.5,
+                1.0
+              ],
+              "logical_size_tiles": [
+                1.0,
+                2.0
+              ]
+            }
+          },
+          {
+            "name": "alchemy_pot",
+            "category": "station",
+            "path": "res://assets/environment/sewers/facilities/alchemy_pot.png",
+            "width": 16,
+            "height": 32,
+            "source_lower_index": 120,
+            "source_upper_index": 232,
+            "blocks_movement": true,
+            "blocks_vision": false,
+            "recommended_sprite_config": {
+              "frame_width": 16,
+              "frame_height": 32,
+              "pixels_per_tile": 16.0,
+              "pivot": [
+                0.5,
+                1.0
+              ],
+              "logical_size_tiles": [
+                1.0,
+                2.0
+              ]
+            }
+          },
+          {
+            "name": "barricade",
+            "category": "obstacle",
+            "path": "res://assets/environment/sewers/facilities/barricade.png",
+            "width": 16,
+            "height": 32,
+            "source_lower_index": 121,
+            "source_upper_index": 233,
+            "blocks_movement": true,
+            "blocks_vision": true,
+            "recommended_sprite_config": {
+              "frame_width": 16,
+              "frame_height": 32,
+              "pixels_per_tile": 16.0,
+              "pivot": [
+                0.5,
+                1.0
+              ],
+              "logical_size_tiles": [
+                1.0,
+                2.0
+              ]
+            }
+          },
+          {
+            "name": "high_grass",
+            "category": "foliage",
+            "path": "res://assets/environment/sewers/facilities/high_grass.png",
+            "width": 16,
+            "height": 32,
+            "source_lower_index": 122,
+            "source_upper_index": 234,
+            "blocks_movement": false,
+            "blocks_vision": true,
+            "recommended_sprite_config": {
+              "frame_width": 16,
+              "frame_height": 32,
+              "pixels_per_tile": 16.0,
+              "pivot": [
+                0.5,
+                1.0
+              ],
+              "logical_size_tiles": [
+                1.0,
+                2.0
+              ]
+            }
+          },
+          {
+            "name": "high_grass_alt",
+            "category": "foliage",
+            "path": "res://assets/environment/sewers/facilities/high_grass_alt.png",
+            "width": 16,
+            "height": 32,
+            "source_lower_index": 125,
+            "source_upper_index": 237,
+            "blocks_movement": false,
+            "blocks_vision": true,
+            "recommended_sprite_config": {
+              "frame_width": 16,
+              "frame_height": 32,
+              "pixels_per_tile": 16.0,
+              "pivot": [
+                0.5,
+                1.0
+              ],
+              "logical_size_tiles": [
+                1.0,
+                2.0
+              ]
+            }
+          },
+          {
+            "name": "furrowed_grass",
+            "category": "foliage",
+            "path": "res://assets/environment/sewers/facilities/furrowed_grass.png",
+            "width": 16,
+            "height": 32,
+            "source_lower_index": 123,
+            "source_upper_index": 235,
+            "blocks_movement": false,
+            "blocks_vision": false,
+            "recommended_sprite_config": {
+              "frame_width": 16,
+              "frame_height": 32,
+              "pixels_per_tile": 16.0,
+              "pivot": [
+                0.5,
+                1.0
+              ],
+              "logical_size_tiles": [
+                1.0,
+                2.0
+              ]
+            }
+          },
+          {
+            "name": "furrowed_grass_alt",
+            "category": "foliage",
+            "path": "res://assets/environment/sewers/facilities/furrowed_grass_alt.png",
+            "width": 16,
+            "height": 32,
+            "source_lower_index": 126,
+            "source_upper_index": 238,
+            "blocks_movement": false,
+            "blocks_vision": false,
+            "recommended_sprite_config": {
+              "frame_width": 16,
+              "frame_height": 32,
+              "pixels_per_tile": 16.0,
+              "pivot": [
+                0.5,
+                1.0
+              ],
+              "logical_size_tiles": [
+                1.0,
+                2.0
+              ]
+            }
+          },
+          {
+            "name": "statue",
+            "category": "statue",
+            "path": "res://assets/environment/sewers/facilities/statue.png",
+            "width": 16,
+            "height": 32,
+            "source_lower_index": 128,
+            "source_upper_index": 240,
+            "blocks_movement": true,
+            "blocks_vision": false,
+            "recommended_sprite_config": {
+              "frame_width": 16,
+              "frame_height": 32,
+              "pixels_per_tile": 16.0,
+              "pivot": [
+                0.5,
+                1.0
+              ],
+              "logical_size_tiles": [
+                1.0,
+                2.0
+              ]
+            }
+          },
+          {
+            "name": "statue_sp",
+            "category": "statue",
+            "path": "res://assets/environment/sewers/facilities/statue_sp.png",
+            "width": 16,
+            "height": 32,
+            "source_lower_index": 129,
+            "source_upper_index": 241,
+            "blocks_movement": true,
+            "blocks_vision": false,
+            "recommended_sprite_config": {
+              "frame_width": 16,
+              "frame_height": 32,
+              "pixels_per_tile": 16.0,
+              "pivot": [
+                0.5,
+                1.0
+              ],
+              "logical_size_tiles": [
+                1.0,
+                2.0
+              ]
+            }
+          },
+          {
+            "name": "region_deco",
+            "category": "deco",
+            "path": "res://assets/environment/sewers/facilities/region_deco.png",
+            "width": 16,
+            "height": 32,
+            "source_lower_index": 130,
+            "source_upper_index": 242,
+            "blocks_movement": true,
+            "blocks_vision": false,
+            "recommended_sprite_config": {
+              "frame_width": 16,
+              "frame_height": 32,
+              "pixels_per_tile": 16.0,
+              "pivot": [
+                0.5,
+                1.0
+              ],
+              "logical_size_tiles": [
+                1.0,
+                2.0
+              ]
+            }
+          },
+          {
+            "name": "region_deco_alt",
+            "category": "deco",
+            "path": "res://assets/environment/sewers/facilities/region_deco_alt.png",
+            "width": 16,
+            "height": 32,
+            "source_lower_index": 131,
+            "source_upper_index": 243,
+            "blocks_movement": true,
+            "blocks_vision": false,
+            "recommended_sprite_config": {
+              "frame_width": 16,
+              "frame_height": 32,
+              "pixels_per_tile": 16.0,
+              "pivot": [
+                0.5,
+                1.0
+              ],
+              "logical_size_tiles": [
+                1.0,
+                2.0
+              ]
+            }
+          },
+          {
+            "name": "door_sideways_closed",
+            "category": "door_sideways",
+            "path": "res://assets/environment/sewers/facilities/door_sideways_closed.png",
+            "width": 16,
+            "height": 32,
+            "source_lower_index": 212,
+            "source_upper_index": 227,
+            "blocks_movement": true,
+            "blocks_vision": true,
+            "recommended_sprite_config": {
+              "frame_width": 16,
+              "frame_height": 32,
+              "pixels_per_tile": 16.0,
+              "pivot": [
+                0.5,
+                1.0
+              ],
+              "logical_size_tiles": [
+                1.0,
+                2.0
+              ]
+            }
+          },
+          {
+            "name": "door_sideways_locked",
+            "category": "door_sideways",
+            "path": "res://assets/environment/sewers/facilities/door_sideways_locked.png",
+            "width": 16,
+            "height": 32,
+            "source_lower_index": 216,
+            "source_upper_index": 228,
+            "blocks_movement": true,
+            "blocks_vision": true,
+            "recommended_sprite_config": {
+              "frame_width": 16,
+              "frame_height": 32,
+              "pixels_per_tile": 16.0,
+              "pivot": [
+                0.5,
+                1.0
+              ],
+              "logical_size_tiles": [
+                1.0,
+                2.0
+              ]
+            }
+          },
+          {
+            "name": "door_sideways_crystal",
+            "category": "door_sideways",
+            "path": "res://assets/environment/sewers/facilities/door_sideways_crystal.png",
+            "width": 16,
+            "height": 32,
+            "source_lower_index": 220,
+            "source_upper_index": 229,
+            "blocks_movement": true,
+            "blocks_vision": false,
+            "recommended_sprite_config": {
+              "frame_width": 16,
+              "frame_height": 32,
+              "pixels_per_tile": 16.0,
+              "pivot": [
+                0.5,
+                1.0
+              ],
+              "logical_size_tiles": [
+                1.0,
+                2.0
+              ]
+            }
+          }
+        ],
+        "skipped_facilities": []
+      },
+      "prison": {
+        "region": "prison",
+        "source_tiles": "tiles_prison.png",
+        "terrain_tiles": {
+          "path": "res://assets/environment/prison/terrain_tiles.png",
+          "width": 256,
+          "height": 144,
+          "tile_size": 16,
+          "columns": 16,
+          "rows": 9
+        },
+        "water": {
+          "path": "res://assets/environment/prison/water.png",
+          "width": 32,
+          "height": 32,
+          "source_file": "water1.png"
+        },
+        "facilities": [
+          {
+            "name": "door_closed",
+            "category": "door",
+            "path": "res://assets/environment/prison/facilities/door_closed.png",
+            "width": 16,
+            "height": 32,
+            "source_lower_index": 112,
+            "source_upper_index": 224,
+            "blocks_movement": true,
+            "blocks_vision": true,
+            "recommended_sprite_config": {
+              "frame_width": 16,
+              "frame_height": 32,
+              "pixels_per_tile": 16.0,
+              "pivot": [
+                0.5,
+                1.0
+              ],
+              "logical_size_tiles": [
+                1.0,
+                2.0
+              ]
+            }
+          },
+          {
+            "name": "door_open",
+            "category": "door",
+            "path": "res://assets/environment/prison/facilities/door_open.png",
+            "width": 16,
+            "height": 32,
+            "source_lower_index": 113,
+            "source_upper_index": 225,
+            "blocks_movement": false,
+            "blocks_vision": false,
+            "recommended_sprite_config": {
+              "frame_width": 16,
+              "frame_height": 32,
+              "pixels_per_tile": 16.0,
+              "pivot": [
+                0.5,
+                1.0
+              ],
+              "logical_size_tiles": [
+                1.0,
+                2.0
+              ]
+            }
+          },
+          {
+            "name": "door_locked",
+            "category": "door",
+            "path": "res://assets/environment/prison/facilities/door_locked.png",
+            "width": 16,
+            "height": 32,
+            "source_lower_index": 114,
+            "source_upper_index": 224,
+            "blocks_movement": true,
+            "blocks_vision": true,
+            "recommended_sprite_config": {
+              "frame_width": 16,
+              "frame_height": 32,
+              "pixels_per_tile": 16.0,
+              "pivot": [
+                0.5,
+                1.0
+              ],
+              "logical_size_tiles": [
+                1.0,
+                2.0
+              ]
+            }
+          },
+          {
+            "name": "door_crystal",
+            "category": "door",
+            "path": "res://assets/environment/prison/facilities/door_crystal.png",
+            "width": 16,
+            "height": 32,
+            "source_lower_index": 115,
+            "source_upper_index": 226,
+            "blocks_movement": true,
+            "blocks_vision": false,
+            "recommended_sprite_config": {
+              "frame_width": 16,
+              "frame_height": 32,
+              "pixels_per_tile": 16.0,
+              "pivot": [
+                0.5,
+                1.0
+              ],
+              "logical_size_tiles": [
+                1.0,
+                2.0
+              ]
+            }
+          },
+          {
+            "name": "alchemy_pot",
+            "category": "station",
+            "path": "res://assets/environment/prison/facilities/alchemy_pot.png",
+            "width": 16,
+            "height": 32,
+            "source_lower_index": 120,
+            "source_upper_index": 232,
+            "blocks_movement": true,
+            "blocks_vision": false,
+            "recommended_sprite_config": {
+              "frame_width": 16,
+              "frame_height": 32,
+              "pixels_per_tile": 16.0,
+              "pivot": [
+                0.5,
+                1.0
+              ],
+              "logical_size_tiles": [
+                1.0,
+                2.0
+              ]
+            }
+          },
+          {
+            "name": "barricade",
+            "category": "obstacle",
+            "path": "res://assets/environment/prison/facilities/barricade.png",
+            "width": 16,
+            "height": 32,
+            "source_lower_index": 121,
+            "source_upper_index": 233,
+            "blocks_movement": true,
+            "blocks_vision": true,
+            "recommended_sprite_config": {
+              "frame_width": 16,
+              "frame_height": 32,
+              "pixels_per_tile": 16.0,
+              "pivot": [
+                0.5,
+                1.0
+              ],
+              "logical_size_tiles": [
+                1.0,
+                2.0
+              ]
+            }
+          },
+          {
+            "name": "high_grass",
+            "category": "foliage",
+            "path": "res://assets/environment/prison/facilities/high_grass.png",
+            "width": 16,
+            "height": 32,
+            "source_lower_index": 122,
+            "source_upper_index": 234,
+            "blocks_movement": false,
+            "blocks_vision": true,
+            "recommended_sprite_config": {
+              "frame_width": 16,
+              "frame_height": 32,
+              "pixels_per_tile": 16.0,
+              "pivot": [
+                0.5,
+                1.0
+              ],
+              "logical_size_tiles": [
+                1.0,
+                2.0
+              ]
+            }
+          },
+          {
+            "name": "high_grass_alt",
+            "category": "foliage",
+            "path": "res://assets/environment/prison/facilities/high_grass_alt.png",
+            "width": 16,
+            "height": 32,
+            "source_lower_index": 125,
+            "source_upper_index": 237,
+            "blocks_movement": false,
+            "blocks_vision": true,
+            "recommended_sprite_config": {
+              "frame_width": 16,
+              "frame_height": 32,
+              "pixels_per_tile": 16.0,
+              "pivot": [
+                0.5,
+                1.0
+              ],
+              "logical_size_tiles": [
+                1.0,
+                2.0
+              ]
+            }
+          },
+          {
+            "name": "furrowed_grass",
+            "category": "foliage",
+            "path": "res://assets/environment/prison/facilities/furrowed_grass.png",
+            "width": 16,
+            "height": 32,
+            "source_lower_index": 123,
+            "source_upper_index": 235,
+            "blocks_movement": false,
+            "blocks_vision": false,
+            "recommended_sprite_config": {
+              "frame_width": 16,
+              "frame_height": 32,
+              "pixels_per_tile": 16.0,
+              "pivot": [
+                0.5,
+                1.0
+              ],
+              "logical_size_tiles": [
+                1.0,
+                2.0
+              ]
+            }
+          },
+          {
+            "name": "furrowed_grass_alt",
+            "category": "foliage",
+            "path": "res://assets/environment/prison/facilities/furrowed_grass_alt.png",
+            "width": 16,
+            "height": 32,
+            "source_lower_index": 126,
+            "source_upper_index": 238,
+            "blocks_movement": false,
+            "blocks_vision": false,
+            "recommended_sprite_config": {
+              "frame_width": 16,
+              "frame_height": 32,
+              "pixels_per_tile": 16.0,
+              "pivot": [
+                0.5,
+                1.0
+              ],
+              "logical_size_tiles": [
+                1.0,
+                2.0
+              ]
+            }
+          },
+          {
+            "name": "statue",
+            "category": "statue",
+            "path": "res://assets/environment/prison/facilities/statue.png",
+            "width": 16,
+            "height": 32,
+            "source_lower_index": 128,
+            "source_upper_index": 240,
+            "blocks_movement": true,
+            "blocks_vision": false,
+            "recommended_sprite_config": {
+              "frame_width": 16,
+              "frame_height": 32,
+              "pixels_per_tile": 16.0,
+              "pivot": [
+                0.5,
+                1.0
+              ],
+              "logical_size_tiles": [
+                1.0,
+                2.0
+              ]
+            }
+          },
+          {
+            "name": "statue_sp",
+            "category": "statue",
+            "path": "res://assets/environment/prison/facilities/statue_sp.png",
+            "width": 16,
+            "height": 32,
+            "source_lower_index": 129,
+            "source_upper_index": 241,
+            "blocks_movement": true,
+            "blocks_vision": false,
+            "recommended_sprite_config": {
+              "frame_width": 16,
+              "frame_height": 32,
+              "pixels_per_tile": 16.0,
+              "pivot": [
+                0.5,
+                1.0
+              ],
+              "logical_size_tiles": [
+                1.0,
+                2.0
+              ]
+            }
+          },
+          {
+            "name": "region_deco",
+            "category": "deco",
+            "path": "res://assets/environment/prison/facilities/region_deco.png",
+            "width": 16,
+            "height": 32,
+            "source_lower_index": 130,
+            "source_upper_index": 242,
+            "blocks_movement": true,
+            "blocks_vision": false,
+            "recommended_sprite_config": {
+              "frame_width": 16,
+              "frame_height": 32,
+              "pixels_per_tile": 16.0,
+              "pivot": [
+                0.5,
+                1.0
+              ],
+              "logical_size_tiles": [
+                1.0,
+                2.0
+              ]
+            }
+          },
+          {
+            "name": "region_deco_alt",
+            "category": "deco",
+            "path": "res://assets/environment/prison/facilities/region_deco_alt.png",
+            "width": 16,
+            "height": 32,
+            "source_lower_index": 131,
+            "source_upper_index": 243,
+            "blocks_movement": true,
+            "blocks_vision": false,
+            "recommended_sprite_config": {
+              "frame_width": 16,
+              "frame_height": 32,
+              "pixels_per_tile": 16.0,
+              "pivot": [
+                0.5,
+                1.0
+              ],
+              "logical_size_tiles": [
+                1.0,
+                2.0
+              ]
+            }
+          },
+          {
+            "name": "door_sideways_closed",
+            "category": "door_sideways",
+            "path": "res://assets/environment/prison/facilities/door_sideways_closed.png",
+            "width": 16,
+            "height": 32,
+            "source_lower_index": 212,
+            "source_upper_index": 227,
+            "blocks_movement": true,
+            "blocks_vision": true,
+            "recommended_sprite_config": {
+              "frame_width": 16,
+              "frame_height": 32,
+              "pixels_per_tile": 16.0,
+              "pivot": [
+                0.5,
+                1.0
+              ],
+              "logical_size_tiles": [
+                1.0,
+                2.0
+              ]
+            }
+          },
+          {
+            "name": "door_sideways_locked",
+            "category": "door_sideways",
+            "path": "res://assets/environment/prison/facilities/door_sideways_locked.png",
+            "width": 16,
+            "height": 32,
+            "source_lower_index": 216,
+            "source_upper_index": 228,
+            "blocks_movement": true,
+            "blocks_vision": true,
+            "recommended_sprite_config": {
+              "frame_width": 16,
+              "frame_height": 32,
+              "pixels_per_tile": 16.0,
+              "pivot": [
+                0.5,
+                1.0
+              ],
+              "logical_size_tiles": [
+                1.0,
+                2.0
+              ]
+            }
+          },
+          {
+            "name": "door_sideways_crystal",
+            "category": "door_sideways",
+            "path": "res://assets/environment/prison/facilities/door_sideways_crystal.png",
+            "width": 16,
+            "height": 32,
+            "source_lower_index": 220,
+            "source_upper_index": 229,
+            "blocks_movement": true,
+            "blocks_vision": false,
+            "recommended_sprite_config": {
+              "frame_width": 16,
+              "frame_height": 32,
+              "pixels_per_tile": 16.0,
+              "pivot": [
+                0.5,
+                1.0
+              ],
+              "logical_size_tiles": [
+                1.0,
+                2.0
+              ]
+            }
+          }
+        ],
+        "skipped_facilities": []
+      },
+      "caves": {
+        "region": "caves",
+        "source_tiles": "tiles_caves.png",
+        "terrain_tiles": {
+          "path": "res://assets/environment/caves/terrain_tiles.png",
+          "width": 256,
+          "height": 144,
+          "tile_size": 16,
+          "columns": 16,
+          "rows": 9
+        },
+        "water": {
+          "path": "res://assets/environment/caves/water.png",
+          "width": 32,
+          "height": 32,
+          "source_file": "water2.png"
+        },
+        "facilities": [
+          {
+            "name": "door_closed",
+            "category": "door",
+            "path": "res://assets/environment/caves/facilities/door_closed.png",
+            "width": 16,
+            "height": 32,
+            "source_lower_index": 112,
+            "source_upper_index": 224,
+            "blocks_movement": true,
+            "blocks_vision": true,
+            "recommended_sprite_config": {
+              "frame_width": 16,
+              "frame_height": 32,
+              "pixels_per_tile": 16.0,
+              "pivot": [
+                0.5,
+                1.0
+              ],
+              "logical_size_tiles": [
+                1.0,
+                2.0
+              ]
+            }
+          },
+          {
+            "name": "door_open",
+            "category": "door",
+            "path": "res://assets/environment/caves/facilities/door_open.png",
+            "width": 16,
+            "height": 32,
+            "source_lower_index": 113,
+            "source_upper_index": 225,
+            "blocks_movement": false,
+            "blocks_vision": false,
+            "recommended_sprite_config": {
+              "frame_width": 16,
+              "frame_height": 32,
+              "pixels_per_tile": 16.0,
+              "pivot": [
+                0.5,
+                1.0
+              ],
+              "logical_size_tiles": [
+                1.0,
+                2.0
+              ]
+            }
+          },
+          {
+            "name": "door_locked",
+            "category": "door",
+            "path": "res://assets/environment/caves/facilities/door_locked.png",
+            "width": 16,
+            "height": 32,
+            "source_lower_index": 114,
+            "source_upper_index": 224,
+            "blocks_movement": true,
+            "blocks_vision": true,
+            "recommended_sprite_config": {
+              "frame_width": 16,
+              "frame_height": 32,
+              "pixels_per_tile": 16.0,
+              "pivot": [
+                0.5,
+                1.0
+              ],
+              "logical_size_tiles": [
+                1.0,
+                2.0
+              ]
+            }
+          },
+          {
+            "name": "door_crystal",
+            "category": "door",
+            "path": "res://assets/environment/caves/facilities/door_crystal.png",
+            "width": 16,
+            "height": 32,
+            "source_lower_index": 115,
+            "source_upper_index": 226,
+            "blocks_movement": true,
+            "blocks_vision": false,
+            "recommended_sprite_config": {
+              "frame_width": 16,
+              "frame_height": 32,
+              "pixels_per_tile": 16.0,
+              "pivot": [
+                0.5,
+                1.0
+              ],
+              "logical_size_tiles": [
+                1.0,
+                2.0
+              ]
+            }
+          },
+          {
+            "name": "alchemy_pot",
+            "category": "station",
+            "path": "res://assets/environment/caves/facilities/alchemy_pot.png",
+            "width": 16,
+            "height": 32,
+            "source_lower_index": 120,
+            "source_upper_index": 232,
+            "blocks_movement": true,
+            "blocks_vision": false,
+            "recommended_sprite_config": {
+              "frame_width": 16,
+              "frame_height": 32,
+              "pixels_per_tile": 16.0,
+              "pivot": [
+                0.5,
+                1.0
+              ],
+              "logical_size_tiles": [
+                1.0,
+                2.0
+              ]
+            }
+          },
+          {
+            "name": "barricade",
+            "category": "obstacle",
+            "path": "res://assets/environment/caves/facilities/barricade.png",
+            "width": 16,
+            "height": 32,
+            "source_lower_index": 121,
+            "source_upper_index": 233,
+            "blocks_movement": true,
+            "blocks_vision": true,
+            "recommended_sprite_config": {
+              "frame_width": 16,
+              "frame_height": 32,
+              "pixels_per_tile": 16.0,
+              "pivot": [
+                0.5,
+                1.0
+              ],
+              "logical_size_tiles": [
+                1.0,
+                2.0
+              ]
+            }
+          },
+          {
+            "name": "high_grass",
+            "category": "foliage",
+            "path": "res://assets/environment/caves/facilities/high_grass.png",
+            "width": 16,
+            "height": 32,
+            "source_lower_index": 122,
+            "source_upper_index": 234,
+            "blocks_movement": false,
+            "blocks_vision": true,
+            "recommended_sprite_config": {
+              "frame_width": 16,
+              "frame_height": 32,
+              "pixels_per_tile": 16.0,
+              "pivot": [
+                0.5,
+                1.0
+              ],
+              "logical_size_tiles": [
+                1.0,
+                2.0
+              ]
+            }
+          },
+          {
+            "name": "high_grass_alt",
+            "category": "foliage",
+            "path": "res://assets/environment/caves/facilities/high_grass_alt.png",
+            "width": 16,
+            "height": 32,
+            "source_lower_index": 125,
+            "source_upper_index": 237,
+            "blocks_movement": false,
+            "blocks_vision": true,
+            "recommended_sprite_config": {
+              "frame_width": 16,
+              "frame_height": 32,
+              "pixels_per_tile": 16.0,
+              "pivot": [
+                0.5,
+                1.0
+              ],
+              "logical_size_tiles": [
+                1.0,
+                2.0
+              ]
+            }
+          },
+          {
+            "name": "furrowed_grass",
+            "category": "foliage",
+            "path": "res://assets/environment/caves/facilities/furrowed_grass.png",
+            "width": 16,
+            "height": 32,
+            "source_lower_index": 123,
+            "source_upper_index": 235,
+            "blocks_movement": false,
+            "blocks_vision": false,
+            "recommended_sprite_config": {
+              "frame_width": 16,
+              "frame_height": 32,
+              "pixels_per_tile": 16.0,
+              "pivot": [
+                0.5,
+                1.0
+              ],
+              "logical_size_tiles": [
+                1.0,
+                2.0
+              ]
+            }
+          },
+          {
+            "name": "furrowed_grass_alt",
+            "category": "foliage",
+            "path": "res://assets/environment/caves/facilities/furrowed_grass_alt.png",
+            "width": 16,
+            "height": 32,
+            "source_lower_index": 126,
+            "source_upper_index": 238,
+            "blocks_movement": false,
+            "blocks_vision": false,
+            "recommended_sprite_config": {
+              "frame_width": 16,
+              "frame_height": 32,
+              "pixels_per_tile": 16.0,
+              "pivot": [
+                0.5,
+                1.0
+              ],
+              "logical_size_tiles": [
+                1.0,
+                2.0
+              ]
+            }
+          },
+          {
+            "name": "statue",
+            "category": "statue",
+            "path": "res://assets/environment/caves/facilities/statue.png",
+            "width": 16,
+            "height": 32,
+            "source_lower_index": 128,
+            "source_upper_index": 240,
+            "blocks_movement": true,
+            "blocks_vision": false,
+            "recommended_sprite_config": {
+              "frame_width": 16,
+              "frame_height": 32,
+              "pixels_per_tile": 16.0,
+              "pivot": [
+                0.5,
+                1.0
+              ],
+              "logical_size_tiles": [
+                1.0,
+                2.0
+              ]
+            }
+          },
+          {
+            "name": "statue_sp",
+            "category": "statue",
+            "path": "res://assets/environment/caves/facilities/statue_sp.png",
+            "width": 16,
+            "height": 32,
+            "source_lower_index": 129,
+            "source_upper_index": 241,
+            "blocks_movement": true,
+            "blocks_vision": false,
+            "recommended_sprite_config": {
+              "frame_width": 16,
+              "frame_height": 32,
+              "pixels_per_tile": 16.0,
+              "pivot": [
+                0.5,
+                1.0
+              ],
+              "logical_size_tiles": [
+                1.0,
+                2.0
+              ]
+            }
+          },
+          {
+            "name": "region_deco",
+            "category": "deco",
+            "path": "res://assets/environment/caves/facilities/region_deco.png",
+            "width": 16,
+            "height": 32,
+            "source_lower_index": 130,
+            "source_upper_index": 242,
+            "blocks_movement": true,
+            "blocks_vision": false,
+            "recommended_sprite_config": {
+              "frame_width": 16,
+              "frame_height": 32,
+              "pixels_per_tile": 16.0,
+              "pivot": [
+                0.5,
+                1.0
+              ],
+              "logical_size_tiles": [
+                1.0,
+                2.0
+              ]
+            }
+          },
+          {
+            "name": "region_deco_alt",
+            "category": "deco",
+            "path": "res://assets/environment/caves/facilities/region_deco_alt.png",
+            "width": 16,
+            "height": 32,
+            "source_lower_index": 131,
+            "source_upper_index": 243,
+            "blocks_movement": true,
+            "blocks_vision": false,
+            "recommended_sprite_config": {
+              "frame_width": 16,
+              "frame_height": 32,
+              "pixels_per_tile": 16.0,
+              "pivot": [
+                0.5,
+                1.0
+              ],
+              "logical_size_tiles": [
+                1.0,
+                2.0
+              ]
+            }
+          },
+          {
+            "name": "door_sideways_closed",
+            "category": "door_sideways",
+            "path": "res://assets/environment/caves/facilities/door_sideways_closed.png",
+            "width": 16,
+            "height": 32,
+            "source_lower_index": 212,
+            "source_upper_index": 227,
+            "blocks_movement": true,
+            "blocks_vision": true,
+            "recommended_sprite_config": {
+              "frame_width": 16,
+              "frame_height": 32,
+              "pixels_per_tile": 16.0,
+              "pivot": [
+                0.5,
+                1.0
+              ],
+              "logical_size_tiles": [
+                1.0,
+                2.0
+              ]
+            }
+          },
+          {
+            "name": "door_sideways_locked",
+            "category": "door_sideways",
+            "path": "res://assets/environment/caves/facilities/door_sideways_locked.png",
+            "width": 16,
+            "height": 32,
+            "source_lower_index": 216,
+            "source_upper_index": 228,
+            "blocks_movement": true,
+            "blocks_vision": true,
+            "recommended_sprite_config": {
+              "frame_width": 16,
+              "frame_height": 32,
+              "pixels_per_tile": 16.0,
+              "pivot": [
+                0.5,
+                1.0
+              ],
+              "logical_size_tiles": [
+                1.0,
+                2.0
+              ]
+            }
+          },
+          {
+            "name": "door_sideways_crystal",
+            "category": "door_sideways",
+            "path": "res://assets/environment/caves/facilities/door_sideways_crystal.png",
+            "width": 16,
+            "height": 32,
+            "source_lower_index": 220,
+            "source_upper_index": 229,
+            "blocks_movement": true,
+            "blocks_vision": false,
+            "recommended_sprite_config": {
+              "frame_width": 16,
+              "frame_height": 32,
+              "pixels_per_tile": 16.0,
+              "pivot": [
+                0.5,
+                1.0
+              ],
+              "logical_size_tiles": [
+                1.0,
+                2.0
+              ]
+            }
+          }
+        ],
+        "skipped_facilities": []
+      },
+      "city": {
+        "region": "city",
+        "source_tiles": "tiles_city.png",
+        "terrain_tiles": {
+          "path": "res://assets/environment/city/terrain_tiles.png",
+          "width": 256,
+          "height": 144,
+          "tile_size": 16,
+          "columns": 16,
+          "rows": 9
+        },
+        "water": {
+          "path": "res://assets/environment/city/water.png",
+          "width": 32,
+          "height": 32,
+          "source_file": "water3.png"
+        },
+        "facilities": [
+          {
+            "name": "door_closed",
+            "category": "door",
+            "path": "res://assets/environment/city/facilities/door_closed.png",
+            "width": 16,
+            "height": 32,
+            "source_lower_index": 112,
+            "source_upper_index": 224,
+            "blocks_movement": true,
+            "blocks_vision": true,
+            "recommended_sprite_config": {
+              "frame_width": 16,
+              "frame_height": 32,
+              "pixels_per_tile": 16.0,
+              "pivot": [
+                0.5,
+                1.0
+              ],
+              "logical_size_tiles": [
+                1.0,
+                2.0
+              ]
+            }
+          },
+          {
+            "name": "door_open",
+            "category": "door",
+            "path": "res://assets/environment/city/facilities/door_open.png",
+            "width": 16,
+            "height": 32,
+            "source_lower_index": 113,
+            "source_upper_index": 225,
+            "blocks_movement": false,
+            "blocks_vision": false,
+            "recommended_sprite_config": {
+              "frame_width": 16,
+              "frame_height": 32,
+              "pixels_per_tile": 16.0,
+              "pivot": [
+                0.5,
+                1.0
+              ],
+              "logical_size_tiles": [
+                1.0,
+                2.0
+              ]
+            }
+          },
+          {
+            "name": "door_locked",
+            "category": "door",
+            "path": "res://assets/environment/city/facilities/door_locked.png",
+            "width": 16,
+            "height": 32,
+            "source_lower_index": 114,
+            "source_upper_index": 224,
+            "blocks_movement": true,
+            "blocks_vision": true,
+            "recommended_sprite_config": {
+              "frame_width": 16,
+              "frame_height": 32,
+              "pixels_per_tile": 16.0,
+              "pivot": [
+                0.5,
+                1.0
+              ],
+              "logical_size_tiles": [
+                1.0,
+                2.0
+              ]
+            }
+          },
+          {
+            "name": "door_crystal",
+            "category": "door",
+            "path": "res://assets/environment/city/facilities/door_crystal.png",
+            "width": 16,
+            "height": 32,
+            "source_lower_index": 115,
+            "source_upper_index": 226,
+            "blocks_movement": true,
+            "blocks_vision": false,
+            "recommended_sprite_config": {
+              "frame_width": 16,
+              "frame_height": 32,
+              "pixels_per_tile": 16.0,
+              "pivot": [
+                0.5,
+                1.0
+              ],
+              "logical_size_tiles": [
+                1.0,
+                2.0
+              ]
+            }
+          },
+          {
+            "name": "alchemy_pot",
+            "category": "station",
+            "path": "res://assets/environment/city/facilities/alchemy_pot.png",
+            "width": 16,
+            "height": 32,
+            "source_lower_index": 120,
+            "source_upper_index": 232,
+            "blocks_movement": true,
+            "blocks_vision": false,
+            "recommended_sprite_config": {
+              "frame_width": 16,
+              "frame_height": 32,
+              "pixels_per_tile": 16.0,
+              "pivot": [
+                0.5,
+                1.0
+              ],
+              "logical_size_tiles": [
+                1.0,
+                2.0
+              ]
+            }
+          },
+          {
+            "name": "barricade",
+            "category": "obstacle",
+            "path": "res://assets/environment/city/facilities/barricade.png",
+            "width": 16,
+            "height": 32,
+            "source_lower_index": 121,
+            "source_upper_index": 233,
+            "blocks_movement": true,
+            "blocks_vision": true,
+            "recommended_sprite_config": {
+              "frame_width": 16,
+              "frame_height": 32,
+              "pixels_per_tile": 16.0,
+              "pivot": [
+                0.5,
+                1.0
+              ],
+              "logical_size_tiles": [
+                1.0,
+                2.0
+              ]
+            }
+          },
+          {
+            "name": "high_grass",
+            "category": "foliage",
+            "path": "res://assets/environment/city/facilities/high_grass.png",
+            "width": 16,
+            "height": 32,
+            "source_lower_index": 122,
+            "source_upper_index": 234,
+            "blocks_movement": false,
+            "blocks_vision": true,
+            "recommended_sprite_config": {
+              "frame_width": 16,
+              "frame_height": 32,
+              "pixels_per_tile": 16.0,
+              "pivot": [
+                0.5,
+                1.0
+              ],
+              "logical_size_tiles": [
+                1.0,
+                2.0
+              ]
+            }
+          },
+          {
+            "name": "high_grass_alt",
+            "category": "foliage",
+            "path": "res://assets/environment/city/facilities/high_grass_alt.png",
+            "width": 16,
+            "height": 32,
+            "source_lower_index": 125,
+            "source_upper_index": 237,
+            "blocks_movement": false,
+            "blocks_vision": true,
+            "recommended_sprite_config": {
+              "frame_width": 16,
+              "frame_height": 32,
+              "pixels_per_tile": 16.0,
+              "pivot": [
+                0.5,
+                1.0
+              ],
+              "logical_size_tiles": [
+                1.0,
+                2.0
+              ]
+            }
+          },
+          {
+            "name": "furrowed_grass",
+            "category": "foliage",
+            "path": "res://assets/environment/city/facilities/furrowed_grass.png",
+            "width": 16,
+            "height": 32,
+            "source_lower_index": 123,
+            "source_upper_index": 235,
+            "blocks_movement": false,
+            "blocks_vision": false,
+            "recommended_sprite_config": {
+              "frame_width": 16,
+              "frame_height": 32,
+              "pixels_per_tile": 16.0,
+              "pivot": [
+                0.5,
+                1.0
+              ],
+              "logical_size_tiles": [
+                1.0,
+                2.0
+              ]
+            }
+          },
+          {
+            "name": "furrowed_grass_alt",
+            "category": "foliage",
+            "path": "res://assets/environment/city/facilities/furrowed_grass_alt.png",
+            "width": 16,
+            "height": 32,
+            "source_lower_index": 126,
+            "source_upper_index": 238,
+            "blocks_movement": false,
+            "blocks_vision": false,
+            "recommended_sprite_config": {
+              "frame_width": 16,
+              "frame_height": 32,
+              "pixels_per_tile": 16.0,
+              "pivot": [
+                0.5,
+                1.0
+              ],
+              "logical_size_tiles": [
+                1.0,
+                2.0
+              ]
+            }
+          },
+          {
+            "name": "statue",
+            "category": "statue",
+            "path": "res://assets/environment/city/facilities/statue.png",
+            "width": 16,
+            "height": 32,
+            "source_lower_index": 128,
+            "source_upper_index": 240,
+            "blocks_movement": true,
+            "blocks_vision": false,
+            "recommended_sprite_config": {
+              "frame_width": 16,
+              "frame_height": 32,
+              "pixels_per_tile": 16.0,
+              "pivot": [
+                0.5,
+                1.0
+              ],
+              "logical_size_tiles": [
+                1.0,
+                2.0
+              ]
+            }
+          },
+          {
+            "name": "statue_sp",
+            "category": "statue",
+            "path": "res://assets/environment/city/facilities/statue_sp.png",
+            "width": 16,
+            "height": 32,
+            "source_lower_index": 129,
+            "source_upper_index": 241,
+            "blocks_movement": true,
+            "blocks_vision": false,
+            "recommended_sprite_config": {
+              "frame_width": 16,
+              "frame_height": 32,
+              "pixels_per_tile": 16.0,
+              "pivot": [
+                0.5,
+                1.0
+              ],
+              "logical_size_tiles": [
+                1.0,
+                2.0
+              ]
+            }
+          },
+          {
+            "name": "region_deco",
+            "category": "deco",
+            "path": "res://assets/environment/city/facilities/region_deco.png",
+            "width": 16,
+            "height": 32,
+            "source_lower_index": 130,
+            "source_upper_index": 242,
+            "blocks_movement": true,
+            "blocks_vision": false,
+            "recommended_sprite_config": {
+              "frame_width": 16,
+              "frame_height": 32,
+              "pixels_per_tile": 16.0,
+              "pivot": [
+                0.5,
+                1.0
+              ],
+              "logical_size_tiles": [
+                1.0,
+                2.0
+              ]
+            }
+          },
+          {
+            "name": "region_deco_alt",
+            "category": "deco",
+            "path": "res://assets/environment/city/facilities/region_deco_alt.png",
+            "width": 16,
+            "height": 32,
+            "source_lower_index": 131,
+            "source_upper_index": 243,
+            "blocks_movement": true,
+            "blocks_vision": false,
+            "recommended_sprite_config": {
+              "frame_width": 16,
+              "frame_height": 32,
+              "pixels_per_tile": 16.0,
+              "pivot": [
+                0.5,
+                1.0
+              ],
+              "logical_size_tiles": [
+                1.0,
+                2.0
+              ]
+            }
+          },
+          {
+            "name": "door_sideways_closed",
+            "category": "door_sideways",
+            "path": "res://assets/environment/city/facilities/door_sideways_closed.png",
+            "width": 16,
+            "height": 32,
+            "source_lower_index": 212,
+            "source_upper_index": 227,
+            "blocks_movement": true,
+            "blocks_vision": true,
+            "recommended_sprite_config": {
+              "frame_width": 16,
+              "frame_height": 32,
+              "pixels_per_tile": 16.0,
+              "pivot": [
+                0.5,
+                1.0
+              ],
+              "logical_size_tiles": [
+                1.0,
+                2.0
+              ]
+            }
+          },
+          {
+            "name": "door_sideways_locked",
+            "category": "door_sideways",
+            "path": "res://assets/environment/city/facilities/door_sideways_locked.png",
+            "width": 16,
+            "height": 32,
+            "source_lower_index": 216,
+            "source_upper_index": 228,
+            "blocks_movement": true,
+            "blocks_vision": true,
+            "recommended_sprite_config": {
+              "frame_width": 16,
+              "frame_height": 32,
+              "pixels_per_tile": 16.0,
+              "pivot": [
+                0.5,
+                1.0
+              ],
+              "logical_size_tiles": [
+                1.0,
+                2.0
+              ]
+            }
+          },
+          {
+            "name": "door_sideways_crystal",
+            "category": "door_sideways",
+            "path": "res://assets/environment/city/facilities/door_sideways_crystal.png",
+            "width": 16,
+            "height": 32,
+            "source_lower_index": 220,
+            "source_upper_index": 229,
+            "blocks_movement": true,
+            "blocks_vision": false,
+            "recommended_sprite_config": {
+              "frame_width": 16,
+              "frame_height": 32,
+              "pixels_per_tile": 16.0,
+              "pivot": [
+                0.5,
+                1.0
+              ],
+              "logical_size_tiles": [
+                1.0,
+                2.0
+              ]
+            }
+          }
+        ],
+        "skipped_facilities": []
+      },
+      "halls": {
+        "region": "halls",
+        "source_tiles": "tiles_halls.png",
+        "terrain_tiles": {
+          "path": "res://assets/environment/halls/terrain_tiles.png",
+          "width": 256,
+          "height": 144,
+          "tile_size": 16,
+          "columns": 16,
+          "rows": 9
+        },
+        "water": {
+          "path": "res://assets/environment/halls/water.png",
+          "width": 32,
+          "height": 32,
+          "source_file": "water4.png"
+        },
+        "facilities": [
+          {
+            "name": "door_closed",
+            "category": "door",
+            "path": "res://assets/environment/halls/facilities/door_closed.png",
+            "width": 16,
+            "height": 32,
+            "source_lower_index": 112,
+            "source_upper_index": 224,
+            "blocks_movement": true,
+            "blocks_vision": true,
+            "recommended_sprite_config": {
+              "frame_width": 16,
+              "frame_height": 32,
+              "pixels_per_tile": 16.0,
+              "pivot": [
+                0.5,
+                1.0
+              ],
+              "logical_size_tiles": [
+                1.0,
+                2.0
+              ]
+            }
+          },
+          {
+            "name": "door_open",
+            "category": "door",
+            "path": "res://assets/environment/halls/facilities/door_open.png",
+            "width": 16,
+            "height": 32,
+            "source_lower_index": 113,
+            "source_upper_index": 225,
+            "blocks_movement": false,
+            "blocks_vision": false,
+            "recommended_sprite_config": {
+              "frame_width": 16,
+              "frame_height": 32,
+              "pixels_per_tile": 16.0,
+              "pivot": [
+                0.5,
+                1.0
+              ],
+              "logical_size_tiles": [
+                1.0,
+                2.0
+              ]
+            }
+          },
+          {
+            "name": "door_locked",
+            "category": "door",
+            "path": "res://assets/environment/halls/facilities/door_locked.png",
+            "width": 16,
+            "height": 32,
+            "source_lower_index": 114,
+            "source_upper_index": 224,
+            "blocks_movement": true,
+            "blocks_vision": true,
+            "recommended_sprite_config": {
+              "frame_width": 16,
+              "frame_height": 32,
+              "pixels_per_tile": 16.0,
+              "pivot": [
+                0.5,
+                1.0
+              ],
+              "logical_size_tiles": [
+                1.0,
+                2.0
+              ]
+            }
+          },
+          {
+            "name": "door_crystal",
+            "category": "door",
+            "path": "res://assets/environment/halls/facilities/door_crystal.png",
+            "width": 16,
+            "height": 32,
+            "source_lower_index": 115,
+            "source_upper_index": 226,
+            "blocks_movement": true,
+            "blocks_vision": false,
+            "recommended_sprite_config": {
+              "frame_width": 16,
+              "frame_height": 32,
+              "pixels_per_tile": 16.0,
+              "pivot": [
+                0.5,
+                1.0
+              ],
+              "logical_size_tiles": [
+                1.0,
+                2.0
+              ]
+            }
+          },
+          {
+            "name": "alchemy_pot",
+            "category": "station",
+            "path": "res://assets/environment/halls/facilities/alchemy_pot.png",
+            "width": 16,
+            "height": 32,
+            "source_lower_index": 120,
+            "source_upper_index": 232,
+            "blocks_movement": true,
+            "blocks_vision": false,
+            "recommended_sprite_config": {
+              "frame_width": 16,
+              "frame_height": 32,
+              "pixels_per_tile": 16.0,
+              "pivot": [
+                0.5,
+                1.0
+              ],
+              "logical_size_tiles": [
+                1.0,
+                2.0
+              ]
+            }
+          },
+          {
+            "name": "barricade",
+            "category": "obstacle",
+            "path": "res://assets/environment/halls/facilities/barricade.png",
+            "width": 16,
+            "height": 32,
+            "source_lower_index": 121,
+            "source_upper_index": 233,
+            "blocks_movement": true,
+            "blocks_vision": true,
+            "recommended_sprite_config": {
+              "frame_width": 16,
+              "frame_height": 32,
+              "pixels_per_tile": 16.0,
+              "pivot": [
+                0.5,
+                1.0
+              ],
+              "logical_size_tiles": [
+                1.0,
+                2.0
+              ]
+            }
+          },
+          {
+            "name": "high_grass",
+            "category": "foliage",
+            "path": "res://assets/environment/halls/facilities/high_grass.png",
+            "width": 16,
+            "height": 32,
+            "source_lower_index": 122,
+            "source_upper_index": 234,
+            "blocks_movement": false,
+            "blocks_vision": true,
+            "recommended_sprite_config": {
+              "frame_width": 16,
+              "frame_height": 32,
+              "pixels_per_tile": 16.0,
+              "pivot": [
+                0.5,
+                1.0
+              ],
+              "logical_size_tiles": [
+                1.0,
+                2.0
+              ]
+            }
+          },
+          {
+            "name": "high_grass_alt",
+            "category": "foliage",
+            "path": "res://assets/environment/halls/facilities/high_grass_alt.png",
+            "width": 16,
+            "height": 32,
+            "source_lower_index": 125,
+            "source_upper_index": 237,
+            "blocks_movement": false,
+            "blocks_vision": true,
+            "recommended_sprite_config": {
+              "frame_width": 16,
+              "frame_height": 32,
+              "pixels_per_tile": 16.0,
+              "pivot": [
+                0.5,
+                1.0
+              ],
+              "logical_size_tiles": [
+                1.0,
+                2.0
+              ]
+            }
+          },
+          {
+            "name": "furrowed_grass",
+            "category": "foliage",
+            "path": "res://assets/environment/halls/facilities/furrowed_grass.png",
+            "width": 16,
+            "height": 32,
+            "source_lower_index": 123,
+            "source_upper_index": 235,
+            "blocks_movement": false,
+            "blocks_vision": false,
+            "recommended_sprite_config": {
+              "frame_width": 16,
+              "frame_height": 32,
+              "pixels_per_tile": 16.0,
+              "pivot": [
+                0.5,
+                1.0
+              ],
+              "logical_size_tiles": [
+                1.0,
+                2.0
+              ]
+            }
+          },
+          {
+            "name": "furrowed_grass_alt",
+            "category": "foliage",
+            "path": "res://assets/environment/halls/facilities/furrowed_grass_alt.png",
+            "width": 16,
+            "height": 32,
+            "source_lower_index": 126,
+            "source_upper_index": 238,
+            "blocks_movement": false,
+            "blocks_vision": false,
+            "recommended_sprite_config": {
+              "frame_width": 16,
+              "frame_height": 32,
+              "pixels_per_tile": 16.0,
+              "pivot": [
+                0.5,
+                1.0
+              ],
+              "logical_size_tiles": [
+                1.0,
+                2.0
+              ]
+            }
+          },
+          {
+            "name": "statue",
+            "category": "statue",
+            "path": "res://assets/environment/halls/facilities/statue.png",
+            "width": 16,
+            "height": 32,
+            "source_lower_index": 128,
+            "source_upper_index": 240,
+            "blocks_movement": true,
+            "blocks_vision": false,
+            "recommended_sprite_config": {
+              "frame_width": 16,
+              "frame_height": 32,
+              "pixels_per_tile": 16.0,
+              "pivot": [
+                0.5,
+                1.0
+              ],
+              "logical_size_tiles": [
+                1.0,
+                2.0
+              ]
+            }
+          },
+          {
+            "name": "statue_sp",
+            "category": "statue",
+            "path": "res://assets/environment/halls/facilities/statue_sp.png",
+            "width": 16,
+            "height": 32,
+            "source_lower_index": 129,
+            "source_upper_index": 241,
+            "blocks_movement": true,
+            "blocks_vision": false,
+            "recommended_sprite_config": {
+              "frame_width": 16,
+              "frame_height": 32,
+              "pixels_per_tile": 16.0,
+              "pivot": [
+                0.5,
+                1.0
+              ],
+              "logical_size_tiles": [
+                1.0,
+                2.0
+              ]
+            }
+          },
+          {
+            "name": "region_deco",
+            "category": "deco",
+            "path": "res://assets/environment/halls/facilities/region_deco.png",
+            "width": 16,
+            "height": 32,
+            "source_lower_index": 130,
+            "source_upper_index": 242,
+            "blocks_movement": true,
+            "blocks_vision": false,
+            "recommended_sprite_config": {
+              "frame_width": 16,
+              "frame_height": 32,
+              "pixels_per_tile": 16.0,
+              "pivot": [
+                0.5,
+                1.0
+              ],
+              "logical_size_tiles": [
+                1.0,
+                2.0
+              ]
+            }
+          },
+          {
+            "name": "region_deco_alt",
+            "category": "deco",
+            "path": "res://assets/environment/halls/facilities/region_deco_alt.png",
+            "width": 16,
+            "height": 32,
+            "source_lower_index": 131,
+            "source_upper_index": 243,
+            "blocks_movement": true,
+            "blocks_vision": false,
+            "recommended_sprite_config": {
+              "frame_width": 16,
+              "frame_height": 32,
+              "pixels_per_tile": 16.0,
+              "pivot": [
+                0.5,
+                1.0
+              ],
+              "logical_size_tiles": [
+                1.0,
+                2.0
+              ]
+            }
+          },
+          {
+            "name": "door_sideways_closed",
+            "category": "door_sideways",
+            "path": "res://assets/environment/halls/facilities/door_sideways_closed.png",
+            "width": 16,
+            "height": 32,
+            "source_lower_index": 212,
+            "source_upper_index": 227,
+            "blocks_movement": true,
+            "blocks_vision": true,
+            "recommended_sprite_config": {
+              "frame_width": 16,
+              "frame_height": 32,
+              "pixels_per_tile": 16.0,
+              "pivot": [
+                0.5,
+                1.0
+              ],
+              "logical_size_tiles": [
+                1.0,
+                2.0
+              ]
+            }
+          },
+          {
+            "name": "door_sideways_locked",
+            "category": "door_sideways",
+            "path": "res://assets/environment/halls/facilities/door_sideways_locked.png",
+            "width": 16,
+            "height": 32,
+            "source_lower_index": 216,
+            "source_upper_index": 228,
+            "blocks_movement": true,
+            "blocks_vision": true,
+            "recommended_sprite_config": {
+              "frame_width": 16,
+              "frame_height": 32,
+              "pixels_per_tile": 16.0,
+              "pivot": [
+                0.5,
+                1.0
+              ],
+              "logical_size_tiles": [
+                1.0,
+                2.0
+              ]
+            }
+          },
+          {
+            "name": "door_sideways_crystal",
+            "category": "door_sideways",
+            "path": "res://assets/environment/halls/facilities/door_sideways_crystal.png",
+            "width": 16,
+            "height": 32,
+            "source_lower_index": 220,
+            "source_upper_index": 229,
+            "blocks_movement": true,
+            "blocks_vision": false,
+            "recommended_sprite_config": {
+              "frame_width": 16,
+              "frame_height": 32,
+              "pixels_per_tile": 16.0,
+              "pivot": [
+                0.5,
+                1.0
+              ],
+              "logical_size_tiles": [
+                1.0,
+                2.0
+              ]
+            }
+          }
+        ],
+        "skipped_facilities": []
+      }
+    },
+    "common": [
+      {
+        "name": "terrain_features",
+        "file": "terrain_features.png",
+        "path": "res://assets/environment/common/terrain_features.png",
+        "width": 256,
+        "height": 128
+      },
+      {
+        "name": "visual_grid",
+        "file": "visual_grid.png",
+        "path": "res://assets/environment/common/visual_grid.png",
+        "width": 64,
+        "height": 64
+      },
+      {
+        "name": "wall_blocking",
+        "file": "wall_blocking.png",
+        "path": "res://assets/environment/common/wall_blocking.png",
+        "width": 64,
+        "height": 16
+      }
+    ],
+    "custom_tiles": [
+      {
+        "name": "caves_boss",
+        "file": "caves_boss.png",
+        "path": "res://assets/environment/custom_tiles/caves_boss.png",
+        "width": 128,
+        "height": 128
+      },
+      {
+        "name": "caves_quest",
+        "file": "caves_quest.png",
+        "path": "res://assets/environment/custom_tiles/caves_quest.png",
+        "width": 128,
+        "height": 64
+      },
+      {
+        "name": "city_boss",
+        "file": "city_boss.png",
+        "path": "res://assets/environment/custom_tiles/city_boss.png",
+        "width": 128,
+        "height": 256
+      },
+      {
+        "name": "halls_special",
+        "file": "halls_special.png",
+        "path": "res://assets/environment/custom_tiles/halls_special.png",
+        "width": 128,
+        "height": 128
+      },
+      {
+        "name": "prison_exit",
+        "file": "prison_exit.png",
+        "path": "res://assets/environment/custom_tiles/prison_exit.png",
+        "width": 256,
+        "height": 512
+      },
+      {
+        "name": "prison_quest",
+        "file": "prison_quest.png",
+        "path": "res://assets/environment/custom_tiles/prison_quest.png",
+        "width": 64,
+        "height": 64
+      },
+      {
+        "name": "sewer_boss",
+        "file": "sewer_boss.png",
+        "path": "res://assets/environment/custom_tiles/sewer_boss.png",
+        "width": 256,
+        "height": 32
+      },
+      {
+        "name": "weak_floor",
+        "file": "weak_floor.png",
+        "path": "res://assets/environment/custom_tiles/weak_floor.png",
+        "width": 128,
+        "height": 16
+      }
+    ]
+  },
+  "sprites": [
+    {
+      "name": "amulet",
+      "file": "amulet.png",
+      "path": "res://assets/sprites/amulet.png",
+      "width": 32,
+      "height": 32
+    },
+    {
+      "name": "avatars",
+      "file": "avatars.png",
+      "path": "res://assets/sprites/avatars.png",
+      "width": 256,
+      "height": 32
+    },
+    {
+      "name": "bat",
+      "file": "bat.png",
+      "path": "res://assets/sprites/bat.png",
+      "width": 128,
+      "height": 16
+    },
+    {
+      "name": "bee",
+      "file": "bee.png",
+      "path": "res://assets/sprites/bee.png",
+      "width": 256,
+      "height": 16
+    },
+    {
+      "name": "blacksmith",
+      "file": "blacksmith.png",
+      "path": "res://assets/sprites/blacksmith.png",
+      "width": 64,
+      "height": 16
+    },
+    {
+      "name": "brute",
+      "file": "brute.png",
+      "path": "res://assets/sprites/brute.png",
+      "width": 256,
+      "height": 32
+    },
+    {
+      "name": "cleric",
+      "file": "cleric.png",
+      "path": "res://assets/sprites/cleric.png",
+      "width": 256,
+      "height": 128
+    },
+    {
+      "name": "crab",
+      "file": "crab.png",
+      "path": "res://assets/sprites/crab.png",
+      "width": 256,
+      "height": 64
+    },
+    {
+      "name": "crystal_guardian",
+      "file": "crystal_guardian.png",
+      "path": "res://assets/sprites/crystal_guardian.png",
+      "width": 256,
+      "height": 64
+    },
+    {
+      "name": "crystal_spire",
+      "file": "crystal_spire.png",
+      "path": "res://assets/sprites/crystal_spire.png",
+      "width": 128,
+      "height": 128
+    },
+    {
+      "name": "crystal_wisp",
+      "file": "crystal_wisp.png",
+      "path": "res://assets/sprites/crystal_wisp.png",
+      "width": 512,
+      "height": 16
+    },
+    {
+      "name": "demon",
+      "file": "demon.png",
+      "path": "res://assets/sprites/demon.png",
+      "width": 64,
+      "height": 16
+    },
+    {
+      "name": "dm100",
+      "file": "dm100.png",
+      "path": "res://assets/sprites/dm100.png",
+      "width": 256,
+      "height": 16
+    },
+    {
+      "name": "dm200",
+      "file": "dm200.png",
+      "path": "res://assets/sprites/dm200.png",
+      "width": 256,
+      "height": 64
+    },
+    {
+      "name": "dm300",
+      "file": "dm300.png",
+      "path": "res://assets/sprites/dm300.png",
+      "width": 256,
+      "height": 64
+    },
+    {
+      "name": "duelist",
+      "file": "duelist.png",
+      "path": "res://assets/sprites/duelist.png",
+      "width": 256,
+      "height": 128
+    },
+    {
+      "name": "elemental",
+      "file": "elemental.png",
+      "path": "res://assets/sprites/elemental.png",
+      "width": 512,
+      "height": 32
+    },
+    {
+      "name": "eye",
+      "file": "eye.png",
+      "path": "res://assets/sprites/eye.png",
+      "width": 256,
+      "height": 32
+    },
+    {
+      "name": "facilities",
+      "file": "facilities.png",
+      "path": "res://assets/sprites/facilities.png",
+      "width": 128,
+      "height": 128
+    },
+    {
+      "name": "fungal_core",
+      "file": "fungal_core.png",
+      "path": "res://assets/sprites/fungal_core.png",
+      "width": 128,
+      "height": 32
+    },
+    {
+      "name": "fungal_sentry",
+      "file": "fungal_sentry.png",
+      "path": "res://assets/sprites/fungal_sentry.png",
+      "width": 128,
+      "height": 32
+    },
+    {
+      "name": "fungal_spinner",
+      "file": "fungal_spinner.png",
+      "path": "res://assets/sprites/fungal_spinner.png",
+      "width": 256,
+      "height": 16
+    },
+    {
+      "name": "ghost",
+      "file": "ghost.png",
+      "path": "res://assets/sprites/ghost.png",
+      "width": 128,
+      "height": 16
+    },
+    {
+      "name": "ghoul",
+      "file": "ghoul.png",
+      "path": "res://assets/sprites/ghoul.png",
+      "width": 256,
+      "height": 16
+    },
+    {
+      "name": "gnoll",
+      "file": "gnoll.png",
+      "path": "res://assets/sprites/gnoll.png",
+      "width": 256,
+      "height": 64
+    },
+    {
+      "name": "gnoll_geomancer",
+      "file": "gnoll_geomancer.png",
+      "path": "res://assets/sprites/gnoll_geomancer.png",
+      "width": 256,
+      "height": 32
+    },
+    {
+      "name": "gnoll_guard",
+      "file": "gnoll_guard.png",
+      "path": "res://assets/sprites/gnoll_guard.png",
+      "width": 256,
+      "height": 16
+    },
+    {
+      "name": "gnoll_sapper",
+      "file": "gnoll_sapper.png",
+      "path": "res://assets/sprites/gnoll_sapper.png",
+      "width": 256,
+      "height": 16
+    },
+    {
+      "name": "golem",
+      "file": "golem.png",
+      "path": "res://assets/sprites/golem.png",
+      "width": 256,
+      "height": 32
+    },
+    {
+      "name": "goo",
+      "file": "goo.png",
+      "path": "res://assets/sprites/goo.png",
+      "width": 256,
+      "height": 16
+    },
+    {
+      "name": "guard",
+      "file": "guard.png",
+      "path": "res://assets/sprites/guard.png",
+      "width": 256,
+      "height": 16
+    },
+    {
+      "name": "guardian",
+      "file": "guardian.png",
+      "path": "res://assets/sprites/guardian.png",
+      "width": 256,
+      "height": 16
+    },
+    {
+      "name": "huntress",
+      "file": "huntress.png",
+      "path": "res://assets/sprites/huntress.png",
+      "width": 256,
+      "height": 128
+    },
+    {
+      "name": "item_icons",
+      "file": "item_icons.png",
+      "path": "res://assets/sprites/item_icons.png",
+      "width": 128,
+      "height": 64
+    },
+    {
+      "name": "items",
+      "file": "items.png",
+      "path": "res://assets/sprites/items.png",
+      "width": 512,
+      "height": 512
+    },
+    {
+      "name": "king",
+      "file": "king.png",
+      "path": "res://assets/sprites/king.png",
+      "width": 256,
+      "height": 16
+    },
+    {
+      "name": "larva",
+      "file": "larva.png",
+      "path": "res://assets/sprites/larva.png",
+      "width": 128,
+      "height": 8
+    },
+    {
+      "name": "lotus",
+      "file": "lotus.png",
+      "path": "res://assets/sprites/lotus.png",
+      "width": 32,
+      "height": 16
+    },
+    {
+      "name": "mage",
+      "file": "mage.png",
+      "path": "res://assets/sprites/mage.png",
+      "width": 256,
+      "height": 128
+    },
+    {
+      "name": "mimic",
+      "file": "mimic.png",
+      "path": "res://assets/sprites/mimic.png",
+      "width": 256,
+      "height": 64
+    },
+    {
+      "name": "monk",
+      "file": "monk.png",
+      "path": "res://assets/sprites/monk.png",
+      "width": 256,
+      "height": 32
+    },
+    {
+      "name": "necromancer",
+      "file": "necromancer.png",
+      "path": "res://assets/sprites/necromancer.png",
+      "width": 256,
+      "height": 64
+    },
+    {
+      "name": "ninja_log",
+      "file": "ninja_log.png",
+      "path": "res://assets/sprites/ninja_log.png",
+      "width": 64,
+      "height": 16
+    },
+    {
+      "name": "pet",
+      "file": "pet.png",
+      "path": "res://assets/sprites/pet.png",
+      "width": 128,
+      "height": 16
+    },
+    {
+      "name": "piranha",
+      "file": "piranha.png",
+      "path": "res://assets/sprites/piranha.png",
+      "width": 256,
+      "height": 32
+    },
+    {
+      "name": "pylon",
+      "file": "pylon.png",
+      "path": "res://assets/sprites/pylon.png",
+      "width": 32,
+      "height": 32
+    },
+    {
+      "name": "rat",
+      "file": "rat.png",
+      "path": "res://assets/sprites/rat.png",
+      "width": 256,
+      "height": 64
+    },
+    {
+      "name": "ratking",
+      "file": "ratking.png",
+      "path": "res://assets/sprites/ratking.png",
+      "width": 128,
+      "height": 128
+    },
+    {
+      "name": "red_sentry",
+      "file": "red_sentry.png",
+      "path": "res://assets/sprites/red_sentry.png",
+      "width": 16,
+      "height": 16
+    },
+    {
+      "name": "ripper",
+      "file": "ripper.png",
+      "path": "res://assets/sprites/ripper.png",
+      "width": 256,
+      "height": 16
+    },
+    {
+      "name": "rogue",
+      "file": "rogue.png",
+      "path": "res://assets/sprites/rogue.png",
+      "width": 256,
+      "height": 128
+    },
+    {
+      "name": "rot_heart",
+      "file": "rot_heart.png",
+      "path": "res://assets/sprites/rot_heart.png",
+      "width": 128,
+      "height": 16
+    },
+    {
+      "name": "rot_lasher",
+      "file": "rot_lasher.png",
+      "path": "res://assets/sprites/rot_lasher.png",
+      "width": 128,
+      "height": 16
+    },
+    {
+      "name": "scorpio",
+      "file": "scorpio.png",
+      "path": "res://assets/sprites/scorpio.png",
+      "width": 256,
+      "height": 64
+    },
+    {
+      "name": "shaman",
+      "file": "shaman.png",
+      "path": "res://assets/sprites/shaman.png",
+      "width": 256,
+      "height": 64
+    },
+    {
+      "name": "sheep",
+      "file": "sheep.png",
+      "path": "res://assets/sprites/sheep.png",
+      "width": 64,
+      "height": 16
+    },
+    {
+      "name": "shopkeeper",
+      "file": "shopkeeper.png",
+      "path": "res://assets/sprites/shopkeeper.png",
+      "width": 32,
+      "height": 16
+    },
+    {
+      "name": "skeleton",
+      "file": "skeleton.png",
+      "path": "res://assets/sprites/skeleton.png",
+      "width": 256,
+      "height": 16
+    },
+    {
+      "name": "slime",
+      "file": "slime.png",
+      "path": "res://assets/sprites/slime.png",
+      "width": 128,
+      "height": 32
+    },
+    {
+      "name": "snake",
+      "file": "snake.png",
+      "path": "res://assets/sprites/snake.png",
+      "width": 256,
+      "height": 16
+    },
+    {
+      "name": "spawner",
+      "file": "spawner.png",
+      "path": "res://assets/sprites/spawner.png",
+      "width": 256,
+      "height": 16
+    },
+    {
+      "name": "spinner",
+      "file": "spinner.png",
+      "path": "res://assets/sprites/spinner.png",
+      "width": 256,
+      "height": 16
+    },
+    {
+      "name": "spirit_hawk",
+      "file": "spirit_hawk.png",
+      "path": "res://assets/sprites/spirit_hawk.png",
+      "width": 128,
+      "height": 16
+    },
+    {
+      "name": "statue",
+      "file": "statue.png",
+      "path": "res://assets/sprites/statue.png",
+      "width": 256,
+      "height": 64
+    },
+    {
+      "name": "succubus",
+      "file": "succubus.png",
+      "path": "res://assets/sprites/succubus.png",
+      "width": 256,
+      "height": 16
+    },
+    {
+      "name": "swarm",
+      "file": "swarm.png",
+      "path": "res://assets/sprites/swarm.png",
+      "width": 256,
+      "height": 16
+    },
+    {
+      "name": "tengu",
+      "file": "tengu.png",
+      "path": "res://assets/sprites/tengu.png",
+      "width": 256,
+      "height": 16
+    },
+    {
+      "name": "thief",
+      "file": "thief.png",
+      "path": "res://assets/sprites/thief.png",
+      "width": 256,
+      "height": 32
+    },
+    {
+      "name": "undead",
+      "file": "undead.png",
+      "path": "res://assets/sprites/undead.png",
+      "width": 256,
+      "height": 16
+    },
+    {
+      "name": "wandmaker",
+      "file": "wandmaker.png",
+      "path": "res://assets/sprites/wandmaker.png",
+      "width": 64,
+      "height": 16
+    },
+    {
+      "name": "wards",
+      "file": "wards.png",
+      "path": "res://assets/sprites/wards.png",
+      "width": 64,
+      "height": 16
+    },
+    {
+      "name": "warlock",
+      "file": "warlock.png",
+      "path": "res://assets/sprites/warlock.png",
+      "width": 256,
+      "height": 16
+    },
+    {
+      "name": "warrior",
+      "file": "warrior.png",
+      "path": "res://assets/sprites/warrior.png",
+      "width": 256,
+      "height": 128
+    },
+    {
+      "name": "wraith",
+      "file": "wraith.png",
+      "path": "res://assets/sprites/wraith.png",
+      "width": 128,
+      "height": 32
+    },
+    {
+      "name": "yog",
+      "file": "yog.png",
+      "path": "res://assets/sprites/yog.png",
+      "width": 256,
+      "height": 32
+    },
+    {
+      "name": "yog_fists",
+      "file": "yog_fists.png",
+      "path": "res://assets/sprites/yog_fists.png",
+      "width": 256,
+      "height": 128
+    }
+  ],
+  "interfaces": [
+    {
+      "name": "arcs1",
+      "file": "arcs1.png",
+      "path": "res://assets/interfaces/arcs1.png",
+      "width": 32,
+      "height": 32,
+      "source_variant": "original",
+      "source_file": "arcs1.png"
+    },
+    {
+      "name": "arcs2",
+      "file": "arcs2.png",
+      "path": "res://assets/interfaces/arcs2.png",
+      "width": 64,
+      "height": 64,
+      "source_variant": "original",
+      "source_file": "arcs2.png"
+    },
+    {
+      "name": "badges",
+      "file": "badges.png",
+      "path": "res://assets/interfaces/badges.png",
+      "width": 128,
+      "height": 256,
+      "source_variant": "original",
+      "source_file": "badges.png"
+    },
+    {
+      "name": "banners",
+      "file": "banners.png",
+      "path": "res://assets/interfaces/banners.png",
+      "width": 512,
+      "height": 256,
+      "source_variant": "original",
+      "source_file": "banners.png"
+    },
+    {
+      "name": "boss_hp",
+      "file": "boss_hp.png",
+      "path": "res://assets/interfaces/boss_hp.png",
+      "width": 64,
+      "height": 32,
+      "source_variant": "rt",
+      "source_file": "boss_hp_rt.png"
+    },
+    {
+      "name": "buffs",
+      "file": "buffs.png",
+      "path": "res://assets/interfaces/buffs.png",
+      "width": 128,
+      "height": 64,
+      "source_variant": "original",
+      "source_file": "buffs.png"
+    },
+    {
+      "name": "chrome",
+      "file": "chrome.png",
+      "path": "res://assets/interfaces/chrome.png",
+      "width": 128,
+      "height": 64,
+      "source_variant": "rt",
+      "source_file": "chrome_rt.png"
+    },
+    {
+      "name": "hero_icons",
+      "file": "hero_icons.png",
+      "path": "res://assets/interfaces/hero_icons.png",
+      "width": 128,
+      "height": 256,
+      "source_variant": "original",
+      "source_file": "hero_icons.png"
+    },
+    {
+      "name": "icons",
+      "file": "icons.png",
+      "path": "res://assets/interfaces/icons.png",
+      "width": 256,
+      "height": 128,
+      "source_variant": "rt",
+      "source_file": "icons_rt.png"
+    },
+    {
+      "name": "large_buffs",
+      "file": "large_buffs.png",
+      "path": "res://assets/interfaces/large_buffs.png",
+      "width": 256,
+      "height": 128,
+      "source_variant": "original",
+      "source_file": "large_buffs.png"
+    },
+    {
+      "name": "locked_badge",
+      "file": "locked_badge.png",
+      "path": "res://assets/interfaces/locked_badge.png",
+      "width": 16,
+      "height": 16,
+      "source_variant": "original",
+      "source_file": "locked_badge.png"
+    },
+    {
+      "name": "menu_button",
+      "file": "menu_button.png",
+      "path": "res://assets/interfaces/menu_button.png",
+      "width": 64,
+      "height": 16,
+      "source_variant": "rt",
+      "source_file": "menu_button_rt.png"
+    },
+    {
+      "name": "menu_pane",
+      "file": "menu_pane.png",
+      "path": "res://assets/interfaces/menu_pane.png",
+      "width": 32,
+      "height": 16,
+      "source_variant": "rt",
+      "source_file": "menu_pane_rt.png"
+    },
+    {
+      "name": "radial_menu",
+      "file": "radial_menu.png",
+      "path": "res://assets/interfaces/radial_menu.png",
+      "width": 512,
+      "height": 256,
+      "source_variant": "original",
+      "source_file": "radial_menu.png"
+    },
+    {
+      "name": "shadow",
+      "file": "shadow.png",
+      "path": "res://assets/interfaces/shadow.png",
+      "width": 4,
+      "height": 4,
+      "source_variant": "original",
+      "source_file": "shadow.png"
+    },
+    {
+      "name": "status_pane",
+      "file": "status_pane.png",
+      "path": "res://assets/interfaces/status_pane.png",
+      "width": 128,
+      "height": 128,
+      "source_variant": "rt",
+      "source_file": "status_pane_rt.png"
+    },
+    {
+      "name": "surface",
+      "file": "surface.png",
+      "path": "res://assets/interfaces/surface.png",
+      "width": 256,
+      "height": 128,
+      "source_variant": "original",
+      "source_file": "surface.png"
+    },
+    {
+      "name": "talent_button",
+      "file": "talent_button.png",
+      "path": "res://assets/interfaces/talent_button.png",
+      "width": 128,
+      "height": 32,
+      "source_variant": "rt",
+      "source_file": "talent_button_rt.png"
+    },
+    {
+      "name": "talent_icons",
+      "file": "talent_icons.png",
+      "path": "res://assets/interfaces/talent_icons.png",
+      "width": 512,
+      "height": 128,
+      "source_variant": "original",
+      "source_file": "talent_icons.png"
+    },
+    {
+      "name": "toolbar",
+      "file": "toolbar.png",
+      "path": "res://assets/interfaces/toolbar.png",
+      "width": 256,
+      "height": 32,
+      "source_variant": "rt",
+      "source_file": "toolbar_rt.png"
+    }
+  ],
+  "effects": [
+    {
+      "name": "effects",
+      "file": "effects.png",
+      "path": "res://assets/effects/effects.png",
+      "width": 32,
+      "height": 64
+    },
+    {
+      "name": "fireball-short",
+      "file": "fireball-short.png",
+      "path": "res://assets/effects/fireball-short.png",
+      "width": 256,
+      "height": 256
+    },
+    {
+      "name": "fireball-tall",
+      "file": "fireball-tall.png",
+      "path": "res://assets/effects/fireball-tall.png",
+      "width": 256,
+      "height": 512
+    },
+    {
+      "name": "specks",
+      "file": "specks.png",
+      "path": "res://assets/effects/specks.png",
+      "width": 128,
+      "height": 8
+    },
+    {
+      "name": "spell_icons",
+      "file": "spell_icons.png",
+      "path": "res://assets/effects/spell_icons.png",
+      "width": 128,
+      "height": 16
+    },
+    {
+      "name": "text_icons",
+      "file": "text_icons.png",
+      "path": "res://assets/effects/text_icons.png",
+      "width": 128,
+      "height": 16
+    }
+  ],
+  "splashes": [
+    {
+      "name": "caves",
+      "file": "caves.jpg",
+      "path": "res://assets/splashes/caves.jpg",
+      "width": 800,
+      "height": 450
+    },
+    {
+      "name": "city",
+      "file": "city.jpg",
+      "path": "res://assets/splashes/city.jpg",
+      "width": 800,
+      "height": 450
+    },
+    {
+      "name": "cleric",
+      "file": "cleric.jpg",
+      "path": "res://assets/splashes/cleric.jpg",
+      "width": 800,
+      "height": 450
+    },
+    {
+      "name": "duelist",
+      "file": "duelist.jpg",
+      "path": "res://assets/splashes/duelist.jpg",
+      "width": 800,
+      "height": 450
+    },
+    {
+      "name": "halls",
+      "file": "halls.jpg",
+      "path": "res://assets/splashes/halls.jpg",
+      "width": 800,
+      "height": 450
+    },
+    {
+      "name": "huntress",
+      "file": "huntress.jpg",
+      "path": "res://assets/splashes/huntress.jpg",
+      "width": 800,
+      "height": 450
+    },
+    {
+      "name": "mage",
+      "file": "mage.jpg",
+      "path": "res://assets/splashes/mage.jpg",
+      "width": 800,
+      "height": 450
+    },
+    {
+      "name": "prison",
+      "file": "prison.jpg",
+      "path": "res://assets/splashes/prison.jpg",
+      "width": 800,
+      "height": 450
+    },
+    {
+      "name": "rogue",
+      "file": "rogue.jpg",
+      "path": "res://assets/splashes/rogue.jpg",
+      "width": 800,
+      "height": 450
+    },
+    {
+      "name": "sewers",
+      "file": "sewers.jpg",
+      "path": "res://assets/splashes/sewers.jpg",
+      "width": 800,
+      "height": 450
+    },
+    {
+      "name": "warrior",
+      "file": "warrior.jpg",
+      "path": "res://assets/splashes/warrior.jpg",
+      "width": 800,
+      "height": 450
+    }
+  ],
+  "sounds": [
+    {
+      "name": "alert",
+      "file": "alert.mp3",
+      "path": "res://assets/sounds/alert.mp3"
+    },
+    {
+      "name": "atk_crossbow",
+      "file": "atk_crossbow.mp3",
+      "path": "res://assets/sounds/atk_crossbow.mp3"
+    },
+    {
+      "name": "atk_spiritbow",
+      "file": "atk_spiritbow.mp3",
+      "path": "res://assets/sounds/atk_spiritbow.mp3"
+    },
+    {
+      "name": "badge",
+      "file": "badge.mp3",
+      "path": "res://assets/sounds/badge.mp3"
+    },
+    {
+      "name": "beacon",
+      "file": "beacon.mp3",
+      "path": "res://assets/sounds/beacon.mp3"
+    },
+    {
+      "name": "bee",
+      "file": "bee.mp3",
+      "path": "res://assets/sounds/bee.mp3"
+    },
+    {
+      "name": "blast",
+      "file": "blast.mp3",
+      "path": "res://assets/sounds/blast.mp3"
+    },
+    {
+      "name": "bones",
+      "file": "bones.mp3",
+      "path": "res://assets/sounds/bones.mp3"
+    },
+    {
+      "name": "boss",
+      "file": "boss.mp3",
+      "path": "res://assets/sounds/boss.mp3"
+    },
+    {
+      "name": "burning",
+      "file": "burning.mp3",
+      "path": "res://assets/sounds/burning.mp3"
+    },
+    {
+      "name": "chains",
+      "file": "chains.mp3",
+      "path": "res://assets/sounds/chains.mp3"
+    },
+    {
+      "name": "challenge",
+      "file": "challenge.mp3",
+      "path": "res://assets/sounds/challenge.mp3"
+    },
+    {
+      "name": "chargeup",
+      "file": "chargeup.mp3",
+      "path": "res://assets/sounds/chargeup.mp3"
+    },
+    {
+      "name": "charms",
+      "file": "charms.mp3",
+      "path": "res://assets/sounds/charms.mp3"
+    },
+    {
+      "name": "click",
+      "file": "click.mp3",
+      "path": "res://assets/sounds/click.mp3"
+    },
+    {
+      "name": "cursed",
+      "file": "cursed.mp3",
+      "path": "res://assets/sounds/cursed.mp3"
+    },
+    {
+      "name": "death",
+      "file": "death.mp3",
+      "path": "res://assets/sounds/death.mp3"
+    },
+    {
+      "name": "debuff",
+      "file": "debuff.mp3",
+      "path": "res://assets/sounds/debuff.mp3"
+    },
+    {
+      "name": "degrade",
+      "file": "degrade.mp3",
+      "path": "res://assets/sounds/degrade.mp3"
+    },
+    {
+      "name": "descend",
+      "file": "descend.mp3",
+      "path": "res://assets/sounds/descend.mp3"
+    },
+    {
+      "name": "dewdrop",
+      "file": "dewdrop.mp3",
+      "path": "res://assets/sounds/dewdrop.mp3"
+    },
+    {
+      "name": "door_open",
+      "file": "door_open.mp3",
+      "path": "res://assets/sounds/door_open.mp3"
+    },
+    {
+      "name": "drink",
+      "file": "drink.mp3",
+      "path": "res://assets/sounds/drink.mp3"
+    },
+    {
+      "name": "eat",
+      "file": "eat.mp3",
+      "path": "res://assets/sounds/eat.mp3"
+    },
+    {
+      "name": "evoke",
+      "file": "evoke.mp3",
+      "path": "res://assets/sounds/evoke.mp3"
+    },
+    {
+      "name": "falling",
+      "file": "falling.mp3",
+      "path": "res://assets/sounds/falling.mp3"
+    },
+    {
+      "name": "gas",
+      "file": "gas.mp3",
+      "path": "res://assets/sounds/gas.mp3"
+    },
+    {
+      "name": "ghost",
+      "file": "ghost.mp3",
+      "path": "res://assets/sounds/ghost.mp3"
+    },
+    {
+      "name": "gold",
+      "file": "gold.mp3",
+      "path": "res://assets/sounds/gold.mp3"
+    },
+    {
+      "name": "grass",
+      "file": "grass.mp3",
+      "path": "res://assets/sounds/grass.mp3"
+    },
+    {
+      "name": "health_critical",
+      "file": "health_critical.mp3",
+      "path": "res://assets/sounds/health_critical.mp3"
+    },
+    {
+      "name": "health_warn",
+      "file": "health_warn.mp3",
+      "path": "res://assets/sounds/health_warn.mp3"
+    },
+    {
+      "name": "hit",
+      "file": "hit.mp3",
+      "path": "res://assets/sounds/hit.mp3"
+    },
+    {
+      "name": "hit_arrow",
+      "file": "hit_arrow.mp3",
+      "path": "res://assets/sounds/hit_arrow.mp3"
+    },
+    {
+      "name": "hit_crush",
+      "file": "hit_crush.mp3",
+      "path": "res://assets/sounds/hit_crush.mp3"
+    },
+    {
+      "name": "hit_magic",
+      "file": "hit_magic.mp3",
+      "path": "res://assets/sounds/hit_magic.mp3"
+    },
+    {
+      "name": "hit_parry",
+      "file": "hit_parry.mp3",
+      "path": "res://assets/sounds/hit_parry.mp3"
+    },
+    {
+      "name": "hit_slash",
+      "file": "hit_slash.mp3",
+      "path": "res://assets/sounds/hit_slash.mp3"
+    },
+    {
+      "name": "hit_stab",
+      "file": "hit_stab.mp3",
+      "path": "res://assets/sounds/hit_stab.mp3"
+    },
+    {
+      "name": "hit_strong",
+      "file": "hit_strong.mp3",
+      "path": "res://assets/sounds/hit_strong.mp3"
+    },
+    {
+      "name": "item",
+      "file": "item.mp3",
+      "path": "res://assets/sounds/item.mp3"
+    },
+    {
+      "name": "levelup",
+      "file": "levelup.mp3",
+      "path": "res://assets/sounds/levelup.mp3"
+    },
+    {
+      "name": "lightning",
+      "file": "lightning.mp3",
+      "path": "res://assets/sounds/lightning.mp3"
+    },
+    {
+      "name": "lullaby",
+      "file": "lullaby.mp3",
+      "path": "res://assets/sounds/lullaby.mp3"
+    },
+    {
+      "name": "mastery",
+      "file": "mastery.mp3",
+      "path": "res://assets/sounds/mastery.mp3"
+    },
+    {
+      "name": "meld",
+      "file": "meld.mp3",
+      "path": "res://assets/sounds/meld.mp3"
+    },
+    {
+      "name": "mimic",
+      "file": "mimic.mp3",
+      "path": "res://assets/sounds/mimic.mp3"
+    },
+    {
+      "name": "mine",
+      "file": "mine.mp3",
+      "path": "res://assets/sounds/mine.mp3"
+    },
+    {
+      "name": "miss",
+      "file": "miss.mp3",
+      "path": "res://assets/sounds/miss.mp3"
+    },
+    {
+      "name": "plant",
+      "file": "plant.mp3",
+      "path": "res://assets/sounds/plant.mp3"
+    },
+    {
+      "name": "puff",
+      "file": "puff.mp3",
+      "path": "res://assets/sounds/puff.mp3"
+    },
+    {
+      "name": "ray",
+      "file": "ray.mp3",
+      "path": "res://assets/sounds/ray.mp3"
+    },
+    {
+      "name": "read",
+      "file": "read.mp3",
+      "path": "res://assets/sounds/read.mp3"
+    },
+    {
+      "name": "rocks",
+      "file": "rocks.mp3",
+      "path": "res://assets/sounds/rocks.mp3"
+    },
+    {
+      "name": "scan",
+      "file": "scan.mp3",
+      "path": "res://assets/sounds/scan.mp3"
+    },
+    {
+      "name": "secret",
+      "file": "secret.mp3",
+      "path": "res://assets/sounds/secret.mp3"
+    },
+    {
+      "name": "shatter",
+      "file": "shatter.mp3",
+      "path": "res://assets/sounds/shatter.mp3"
+    },
+    {
+      "name": "sheep",
+      "file": "sheep.mp3",
+      "path": "res://assets/sounds/sheep.mp3"
+    },
+    {
+      "name": "step",
+      "file": "step.mp3",
+      "path": "res://assets/sounds/step.mp3"
+    },
+    {
+      "name": "sturdy",
+      "file": "sturdy.mp3",
+      "path": "res://assets/sounds/sturdy.mp3"
+    },
+    {
+      "name": "teleport",
+      "file": "teleport.mp3",
+      "path": "res://assets/sounds/teleport.mp3"
+    },
+    {
+      "name": "tomb",
+      "file": "tomb.mp3",
+      "path": "res://assets/sounds/tomb.mp3"
+    },
+    {
+      "name": "trample",
+      "file": "trample.mp3",
+      "path": "res://assets/sounds/trample.mp3"
+    },
+    {
+      "name": "trap",
+      "file": "trap.mp3",
+      "path": "res://assets/sounds/trap.mp3"
+    },
+    {
+      "name": "unlock",
+      "file": "unlock.mp3",
+      "path": "res://assets/sounds/unlock.mp3"
+    },
+    {
+      "name": "water",
+      "file": "water.mp3",
+      "path": "res://assets/sounds/water.mp3"
+    },
+    {
+      "name": "zap",
+      "file": "zap.mp3",
+      "path": "res://assets/sounds/zap.mp3"
+    }
+  ],
+  "music": [
+    {
+      "name": "caves_1",
+      "file": "caves_1.ogg",
+      "path": "res://assets/music/caves_1.ogg"
+    },
+    {
+      "name": "caves_2",
+      "file": "caves_2.ogg",
+      "path": "res://assets/music/caves_2.ogg"
+    },
+    {
+      "name": "caves_3",
+      "file": "caves_3.ogg",
+      "path": "res://assets/music/caves_3.ogg"
+    },
+    {
+      "name": "caves_boss",
+      "file": "caves_boss.ogg",
+      "path": "res://assets/music/caves_boss.ogg"
+    },
+    {
+      "name": "caves_boss_finale",
+      "file": "caves_boss_finale.ogg",
+      "path": "res://assets/music/caves_boss_finale.ogg"
+    },
+    {
+      "name": "caves_tense",
+      "file": "caves_tense.ogg",
+      "path": "res://assets/music/caves_tense.ogg"
+    },
+    {
+      "name": "city_1",
+      "file": "city_1.ogg",
+      "path": "res://assets/music/city_1.ogg"
+    },
+    {
+      "name": "city_2",
+      "file": "city_2.ogg",
+      "path": "res://assets/music/city_2.ogg"
+    },
+    {
+      "name": "city_3",
+      "file": "city_3.ogg",
+      "path": "res://assets/music/city_3.ogg"
+    },
+    {
+      "name": "city_boss",
+      "file": "city_boss.ogg",
+      "path": "res://assets/music/city_boss.ogg"
+    },
+    {
+      "name": "city_boss_finale",
+      "file": "city_boss_finale.ogg",
+      "path": "res://assets/music/city_boss_finale.ogg"
+    },
+    {
+      "name": "city_tense",
+      "file": "city_tense.ogg",
+      "path": "res://assets/music/city_tense.ogg"
+    },
+    {
+      "name": "halls_1",
+      "file": "halls_1.ogg",
+      "path": "res://assets/music/halls_1.ogg"
+    },
+    {
+      "name": "halls_2",
+      "file": "halls_2.ogg",
+      "path": "res://assets/music/halls_2.ogg"
+    },
+    {
+      "name": "halls_3",
+      "file": "halls_3.ogg",
+      "path": "res://assets/music/halls_3.ogg"
+    },
+    {
+      "name": "halls_boss",
+      "file": "halls_boss.ogg",
+      "path": "res://assets/music/halls_boss.ogg"
+    },
+    {
+      "name": "halls_boss_finale",
+      "file": "halls_boss_finale.ogg",
+      "path": "res://assets/music/halls_boss_finale.ogg"
+    },
+    {
+      "name": "halls_tense",
+      "file": "halls_tense.ogg",
+      "path": "res://assets/music/halls_tense.ogg"
+    },
+    {
+      "name": "prison_1",
+      "file": "prison_1.ogg",
+      "path": "res://assets/music/prison_1.ogg"
+    },
+    {
+      "name": "prison_2",
+      "file": "prison_2.ogg",
+      "path": "res://assets/music/prison_2.ogg"
+    },
+    {
+      "name": "prison_3",
+      "file": "prison_3.ogg",
+      "path": "res://assets/music/prison_3.ogg"
+    },
+    {
+      "name": "prison_boss",
+      "file": "prison_boss.ogg",
+      "path": "res://assets/music/prison_boss.ogg"
+    },
+    {
+      "name": "prison_tense",
+      "file": "prison_tense.ogg",
+      "path": "res://assets/music/prison_tense.ogg"
+    },
+    {
+      "name": "sewers_1",
+      "file": "sewers_1.ogg",
+      "path": "res://assets/music/sewers_1.ogg"
+    },
+    {
+      "name": "sewers_2",
+      "file": "sewers_2.ogg",
+      "path": "res://assets/music/sewers_2.ogg"
+    },
+    {
+      "name": "sewers_3",
+      "file": "sewers_3.ogg",
+      "path": "res://assets/music/sewers_3.ogg"
+    },
+    {
+      "name": "sewers_boss",
+      "file": "sewers_boss.ogg",
+      "path": "res://assets/music/sewers_boss.ogg"
+    },
+    {
+      "name": "sewers_tense",
+      "file": "sewers_tense.ogg",
+      "path": "res://assets/music/sewers_tense.ogg"
+    },
+    {
+      "name": "theme_1",
+      "file": "theme_1.ogg",
+      "path": "res://assets/music/theme_1.ogg"
+    },
+    {
+      "name": "theme_2",
+      "file": "theme_2.ogg",
+      "path": "res://assets/music/theme_2.ogg"
+    },
+    {
+      "name": "theme_finale",
+      "file": "theme_finale.ogg",
+      "path": "res://assets/music/theme_finale.ogg"
+    }
+  ],
+  "fonts": [
+    {
+      "name": "pixel_font",
+      "file": "pixel_font.png",
+      "path": "res://assets/fonts/pixel_font.png",
+      "width": 1024,
+      "height": 8
+    },
+    {
+      "name": "pixel_font",
+      "file": "pixel_font.ttf",
+      "path": "res://assets/fonts/pixel_font.ttf"
+    }
+  ]
+}

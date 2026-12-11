@@ -1,0 +1,19 @@
+{
+  "id": "base:drowsy",
+  "name_key": "buffs.drowsy.name",
+  "description_key": "buffs.drowsy.description",
+  "default_duration": 5,
+  "is_negative": true,
+  "tags": [
+    "drowsy"
+  ],
+  "icon_key": "drowsy",
+  "behaviors": [
+    {
+      "behavior_id": "drowsy",
+      "params": {
+        "sleep_duration": 8
+      }
+    }
+  ]
+}

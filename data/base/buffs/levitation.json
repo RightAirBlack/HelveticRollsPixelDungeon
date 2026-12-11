@@ -1,0 +1,19 @@
+{
+  "id": "base:levitation",
+  "name_key": "buffs.levitation.name",
+  "description_key": "buffs.levitation.description",
+  "default_duration": 20,
+  "is_negative": false,
+  "tags": [
+    "levitating"
+  ],
+  "icon_key": "levitation",
+  "modifiers": [
+    {
+      "source_id": "base:levitation",
+      "stat_id": "base:move_speed",
+      "operation": "Flat",
+      "value": 0.15
+    }
+  ]
+}

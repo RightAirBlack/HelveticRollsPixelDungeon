@@ -1,0 +1,22 @@
+{
+  "id": "base:potion_experience",
+  "name_key": "items.potion_experience.name",
+  "description_key": "items.potion_experience.description",
+  "category": "potion",
+  "subcategory": "potion",
+  "default_action": "drink",
+  "aspects": {
+    "glass": 1
+  },
+  "sprite_sheet_id": "base:items_sheet",
+  "icon_key": "potion_experience",
+  "stackable": true,
+  "identifiable": true,
+  "behaviors": [
+    {
+      "behavior_id": "gain_level",
+      "trigger": "use",
+      "params": {}
+    }
+  ]
+}

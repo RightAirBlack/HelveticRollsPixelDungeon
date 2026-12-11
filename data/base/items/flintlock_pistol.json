@@ -1,0 +1,23 @@
+{
+  "id": "base:flintlock_pistol",
+  "name_key": "items.flintlock_pistol.name",
+  "description_key": "items.flintlock_pistol.description",
+  "category": "gun",
+  "subcategory": "gun",
+  "default_action": "shoot",
+  "aspects": {
+    "steel": 2
+  },
+  "sprite_sheet_id": "base:items_sheet",
+  "icon_key": "flintlock_pistol",
+  "tier": 2,
+  "strength_requirement": 10,
+  "equip_slot": "SecondaryWeapon",
+  "base_charges": 8,
+  "extra": {
+    "base_cap": 8,
+    "load_delay": 2.0,
+    "bullet_delay": 0.25
+  },
+  "behaviors": []
+}

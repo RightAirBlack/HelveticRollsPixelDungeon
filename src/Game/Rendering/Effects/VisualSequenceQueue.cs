@@ -1,0 +1,80 @@
+namespace HelveticRollsPixelDungeon.Rendering.Effects;
+
+/// <summary>
+/// 演出时间轴同步队列：
+/// 当投射物、法杖飞弹、光束或锁链发射时，记录本次飞行耗时（上限 0.45s），
+/// 使同一回合内同步派发的命中伤害飘字、受击/死亡动画、爆炸粒子与命中音效
+/// 延迟至弹道抵达目标时再触发；普通移动与近战回合延迟为 0，不引入任何卡顿。
+/// </summary>
+public sealed class VisualSequenceQueue
+{
+    public const float MaxLockDuration = 0.45f;
+
+    private sealed class ScheduledEntry
+    {
+        public float Remaining;
+        public required Action Callback;
+    }
+
+    private readonly List<ScheduledEntry> _pending = [];
+    private float _busyRemaining;
+    private float _turnFlightDelay;
+
+    public float CurrentFlightDelay => _turnFlightDelay;
+    public bool IsBusy => _busyRemaining > 0.001f;
+
+    public void BeginFlight(float durationSec)
+    {
+        float clamped = Math.Clamp(durationSec, 0.05f, MaxLockDuration);
+        if (clamped > _turnFlightDelay)
+            _turnFlightDelay = clamped;
+        if (clamped > _busyRemaining)
+            _busyRemaining = clamped;
+    }
+
+    public void EndTurnCapture()
+    {
+        _turnFlightDelay = 0f;
+    }
+
+    public void ScheduleImpact(float delaySec, Action callback)
+    {
+        if (delaySec <= 0.005f)
+        {
+            callback();
+            return;
+        }
+        float clamped = Math.Clamp(delaySec, 0.01f, MaxLockDuration);
+        _pending.Add(new ScheduledEntry { Remaining = clamped, Callback = callback });
+        if (clamped > _busyRemaining)
+            _busyRemaining = clamped;
+    }
+
+    public void Tick(double delta)
+    {
+        float dt = (float)delta;
+        if (_busyRemaining > 0f)
+            _busyRemaining = MathF.Max(0f, _busyRemaining - dt);
+
+        if (_pending.Count == 0)
+            return;
+
+        for (int i = _pending.Count - 1; i >= 0; i--)
+        {
+            var entry = _pending[i];
+            entry.Remaining -= dt;
+            if (entry.Remaining <= 0f)
+            {
+                _pending.RemoveAt(i);
+                entry.Callback();
+            }
+        }
+    }
+
+    public void Clear()
+    {
+        _pending.Clear();
+        _busyRemaining = 0f;
+        _turnFlightDelay = 0f;
+    }
+}

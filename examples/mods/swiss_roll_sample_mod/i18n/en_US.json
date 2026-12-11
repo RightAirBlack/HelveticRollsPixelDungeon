@@ -1,0 +1,12 @@
+{
+  "stats.sweetness.name": "Sweetness",
+  "items.swiss_roll_cake.name": "<item>Cream Swiss Roll</item>",
+  "items.swiss_roll_cake.description": "A fluffy cream-filled Swiss roll that restores satiety and <heal>5</heal> HP.",
+  "facilities.swiss_roll_display.name": "Swiss Roll Display",
+  "facilities.swiss_roll_display.description": "A crisp HD pedestal displaying a fresh Swiss roll.",
+  "mobs.cream_slime.name": "<mob>Cream Slime</mob>",
+  "mobs.cream_slime.description": "A sweet-smelling slime bouncing around the sewers.",
+  "sample_mod.ate_roll": "You enjoyed the <item>Cream Swiss Roll</item> and recovered <heal>{amount}</heal> HP.",
+  "sample_mod.got_gift": "You picked up a dessert from the <item>Swiss Roll Display</item>!",
+  "sample_mod.ward_blocked": "<warn>Cream Ward</warn> reduced the incoming damage!"
+}

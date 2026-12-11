@@ -1,0 +1,38 @@
+{
+  "id": "base:potion_dragons_breath",
+  "name_key": "items.potion_dragons_breath.name",
+  "description_key": "items.potion_dragons_breath.description",
+  "category": "potion",
+  "subcategory": "exotic_potion",
+  "default_action": "drink",
+  "aspects": {
+    "glass": 1
+  },
+  "sprite_sheet_id": "base:items_sheet",
+  "icon_key": "potion_dragons_breath",
+  "stackable": true,
+  "identified": true,
+  "behaviors": [
+    {
+      "behavior_id": "dragons_breath",
+      "trigger": "use",
+      "params": {}
+    },
+    {
+      "behavior_id": "shatter_blob",
+      "trigger": "shatter",
+      "params": {
+        "blob_id": "base:fire",
+        "volume": 8
+      }
+    },
+    {
+      "behavior_id": "shatter_blob",
+      "trigger": "throw_hit",
+      "params": {
+        "blob_id": "base:fire",
+        "volume": 8
+      }
+    }
+  ]
+}

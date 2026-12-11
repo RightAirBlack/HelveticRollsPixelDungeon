@@ -1,0 +1,178 @@
+[
+  {
+    "id": "base:max_hp",
+    "name_key": "stat.max_hp",
+    "default_value": 1,
+    "min_value": 1,
+    "is_integer": true,
+    "format": "0",
+    "tags": [
+      "vital"
+    ]
+  },
+  {
+    "id": "base:hp",
+    "name_key": "stat.hp",
+    "default_value": 1,
+    "min_value": 0,
+    "is_integer": true,
+    "format": "0",
+    "tags": [
+      "vital"
+    ]
+  },
+  {
+    "id": "base:strength",
+    "name_key": "stat.strength",
+    "default_value": 0,
+    "min_value": 0,
+    "is_integer": true,
+    "format": "0",
+    "tags": [
+      "combat"
+    ]
+  },
+  {
+    "id": "base:accuracy",
+    "name_key": "stat.accuracy",
+    "default_value": 0,
+    "min_value": 0,
+    "is_integer": true,
+    "format": "0",
+    "tags": [
+      "combat"
+    ]
+  },
+  {
+    "id": "base:evasion",
+    "name_key": "stat.evasion",
+    "default_value": 0,
+    "min_value": 0,
+    "is_integer": true,
+    "format": "0",
+    "tags": [
+      "combat"
+    ]
+  },
+  {
+    "id": "base:attack_min",
+    "name_key": "stat.attack_min",
+    "default_value": 0,
+    "min_value": 0,
+    "is_integer": true,
+    "format": "0",
+    "tags": [
+      "combat"
+    ]
+  },
+  {
+    "id": "base:attack_max",
+    "name_key": "stat.attack_max",
+    "default_value": 0,
+    "min_value": 0,
+    "is_integer": true,
+    "format": "0",
+    "tags": [
+      "combat"
+    ]
+  },
+  {
+    "id": "base:defense_min",
+    "name_key": "stat.defense_min",
+    "default_value": 0,
+    "min_value": 0,
+    "is_integer": true,
+    "format": "0",
+    "tags": [
+      "combat"
+    ]
+  },
+  {
+    "id": "base:defense_max",
+    "name_key": "stat.defense_max",
+    "default_value": 0,
+    "min_value": 0,
+    "is_integer": true,
+    "format": "0",
+    "tags": [
+      "combat"
+    ]
+  },
+  {
+    "id": "base:move_speed",
+    "name_key": "stat.move_speed",
+    "default_value": 1,
+    "min_value": 0.01,
+    "is_integer": false,
+    "format": "0.##",
+    "tags": [
+      "speed"
+    ]
+  },
+  {
+    "id": "base:attack_speed",
+    "name_key": "stat.attack_speed",
+    "default_value": 1,
+    "min_value": 0.01,
+    "is_integer": false,
+    "format": "0.##",
+    "tags": [
+      "speed"
+    ]
+  },
+  {
+    "id": "base:view_distance",
+    "name_key": "stat.view_distance",
+    "default_value": 1,
+    "min_value": 0,
+    "is_integer": true,
+    "format": "0",
+    "tags": [
+      "exploration"
+    ]
+  },
+  {
+    "id": "base:max_hunger",
+    "name_key": "stat.max_hunger",
+    "default_value": 0,
+    "min_value": 0,
+    "is_integer": true,
+    "format": "0",
+    "tags": [
+      "vital"
+    ]
+  },
+  {
+    "id": "base:hunger",
+    "name_key": "stat.hunger",
+    "default_value": 0,
+    "min_value": 0,
+    "is_integer": true,
+    "format": "0",
+    "tags": [
+      "vital"
+    ]
+  },
+  {
+    "id": "base:exp",
+    "name_key": "stat.exp",
+    "default_value": 0,
+    "min_value": 0,
+    "is_integer": true,
+    "format": "0",
+    "tags": [
+      "progression"
+    ]
+  },
+  {
+    "id": "base:level",
+    "name_key": "stat.level",
+    "default_value": 1,
+    "min_value": 1,
+    "is_integer": true,
+    "format": "0",
+    "tags": [
+      "progression"
+    ]
+  }
+]

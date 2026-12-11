@@ -1,0 +1,24 @@
+{
+  "id": "base:magical_infusion",
+  "name_key": "items.magical_infusion.name",
+  "description_key": "items.magical_infusion.description",
+  "category": "spell",
+  "subcategory": "spell",
+  "default_action": "use",
+  "aspects": {
+    "inorganic": 2
+  },
+  "sprite_sheet_id": "base:items_sheet",
+  "icon_key": "magical_infusion",
+  "stackable": true,
+  "identified": true,
+  "behaviors": [
+    {
+      "behavior_id": "upgrade_equipment",
+      "trigger": "use",
+      "params": {
+        "amount": 1
+      }
+    }
+  ]
+}

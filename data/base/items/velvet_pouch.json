@@ -1,0 +1,18 @@
+{
+  "id": "base:velvet_pouch",
+  "name_key": "items.velvet_pouch.name",
+  "description_key": "items.velvet_pouch.description",
+  "category": "misc_equipment",
+  "subcategory": "misc_equipment",
+  "default_action": "equip",
+  "aspects": {
+    "fabric": 1
+  },
+  "sprite_sheet_id": "base:items_sheet",
+  "icon_key": "velvet_pouch",
+  "equip_slot": "Misc",
+  "identified": true,
+  "stat_bonuses": {
+    "base:evasion": 1
+  }
+}

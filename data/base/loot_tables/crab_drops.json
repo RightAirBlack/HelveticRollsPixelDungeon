@@ -1,0 +1,21 @@
+{
+  "id": "base:crab_drops",
+  "entries": [
+    {
+      "item_id": "base:pasty",
+      "weight": 2,
+      "min_count": 0,
+      "max_count": 1,
+      "min_depth": 1,
+      "max_depth": 5
+    },
+    {
+      "item_id": "base:ration",
+      "weight": 3,
+      "min_count": 0,
+      "max_count": 1,
+      "min_depth": 1,
+      "max_depth": 5
+    }
+  ]
+}

@@ -1,0 +1,12 @@
+{
+  "id": "base:vertigo",
+  "name_key": "buffs.vertigo.name",
+  "description_key": "buffs.vertigo.description",
+  "default_duration": 8,
+  "is_negative": true,
+  "tags": [
+    "vertigo",
+    "confused"
+  ],
+  "icon_key": "vertigo"
+}

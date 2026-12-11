@@ -1,0 +1,21 @@
+{
+  "id": "base:mace",
+  "name_key": "items.mace.name",
+  "description_key": "items.mace.description",
+  "category": "weapon",
+  "subcategory": "melee",
+  "default_action": "equip",
+  "aspects": {
+    "steel": 2
+  },
+  "sprite_sheet_id": "base:items_sheet",
+  "icon_key": "mace",
+  "equip_slot": "Weapon",
+  "tier": 3,
+  "strength_requirement": 14,
+  "base_values": {
+    "attack_min": 3,
+    "attack_max": 18,
+    "understrength_factor": 1.25
+  }
+}

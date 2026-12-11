@@ -1,0 +1,13 @@
+{
+  "id": "swiss_roll_sample",
+  "name": "瑞士卷示例扩展包",
+  "version": "1.0.0",
+  "author": "HelveticRoll",
+  "description": "演示纯数据 JSON（新增属性/物品/怪物/设施/Patch）、64×64 高清缩放与 Jint JS 脚本拦截。",
+  "load_order": 10,
+  "dependencies": [],
+  "scripts": [
+    "scripts/swiss_roll.js"
+  ],
+  "enabled": true
+}

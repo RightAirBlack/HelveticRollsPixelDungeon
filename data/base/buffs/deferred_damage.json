@@ -1,0 +1,17 @@
+{
+  "id": "base:deferred_damage",
+  "name_key": "buffs.deferred_damage.name",
+  "description_key": "buffs.deferred_damage.description",
+  "default_duration": 5,
+  "is_negative": true,
+  "tags": [
+    "deferred"
+  ],
+  "icon_key": "deferred_damage",
+  "behaviors": [
+    {
+      "behavior_id": "deferred_damage",
+      "params": {}
+    }
+  ]
+}

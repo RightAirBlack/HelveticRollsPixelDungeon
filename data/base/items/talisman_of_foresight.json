@@ -1,0 +1,25 @@
+{
+  "id": "base:talisman_of_foresight",
+  "name_key": "items.talisman_of_foresight.name",
+  "description_key": "items.talisman_of_foresight.description",
+  "category": "artifact",
+  "subcategory": "artifact",
+  "default_action": "activate",
+  "aspects": {
+    "silver": 2
+  },
+  "sprite_sheet_id": "base:items_sheet",
+  "icon_key": "talisman_of_foresight",
+  "equip_slot": "Artifact",
+  "base_charges": 3,
+  "identified": true,
+  "behaviors": [
+    {
+      "behavior_id": "foresight",
+      "trigger": "activate",
+      "params": {
+        "radius": 6
+      }
+    }
+  ]
+}

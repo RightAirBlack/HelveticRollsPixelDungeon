@@ -1,0 +1,22 @@
+{
+  "id": "base:liquid_metal",
+  "name_key": "items.liquid_metal.name",
+  "description_key": "items.liquid_metal.description",
+  "category": "misc_consumable",
+  "subcategory": "misc_consumable",
+  "default_action": "use",
+  "aspects": {
+    "inorganic": 2
+  },
+  "sprite_sheet_id": "base:items_sheet",
+  "icon_key": "liquid_metal",
+  "stackable": true,
+  "identified": true,
+  "behaviors": [
+    {
+      "behavior_id": "repair",
+      "trigger": "use",
+      "params": {}
+    }
+  ]
+}

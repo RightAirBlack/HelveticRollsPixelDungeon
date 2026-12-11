@@ -1,0 +1,22 @@
+{
+  "id": "base:scroll_enchantment",
+  "name_key": "items.scroll_enchantment.name",
+  "description_key": "items.scroll_enchantment.description",
+  "category": "scroll",
+  "subcategory": "exotic_scroll",
+  "default_action": "read",
+  "aspects": {
+    "paper": 2
+  },
+  "sprite_sheet_id": "base:items_sheet",
+  "icon_key": "scroll_enchantment",
+  "stackable": true,
+  "identified": true,
+  "behaviors": [
+    {
+      "behavior_id": "stone_enchantment",
+      "trigger": "use",
+      "params": {}
+    }
+  ]
+}

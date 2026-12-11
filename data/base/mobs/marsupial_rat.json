@@ -1,0 +1,46 @@
+{
+  "id": "base:marsupial_rat",
+  "name_key": "mobs.marsupial_rat.name",
+  "description_key": "mobs.marsupial_rat.description",
+  "base_stats": {
+    "base:max_hp": 6,
+    "base:hp": 6,
+    "base:accuracy": 4,
+    "base:evasion": 3,
+    "base:attack_min": 1,
+    "base:attack_max": 3,
+    "base:defense_min": 0,
+    "base:defense_max": 1,
+    "base:move_speed": 1,
+    "base:attack_speed": 1,
+    "base:view_distance": 7
+  },
+  "ai_type": "Sleeping",
+  "experience": 1,
+  "loot_table_id": "base:rat_drops",
+  "behaviors": [
+    {
+      "behavior_id": "ai_sleeping",
+      "trigger": "turn",
+      "params": {}
+    },
+    {
+      "behavior_id": "ai_flee_low_hp",
+      "trigger": "turn",
+      "params": {
+        "flee_fraction": 0.12
+      }
+    },
+    {
+      "behavior_id": "ai_hunting",
+      "trigger": "turn",
+      "params": {}
+    },
+    {
+      "behavior_id": "ai_wandering",
+      "trigger": "turn",
+      "params": {}
+    }
+  ],
+  "sprite_sheet_id": "base:rat_sprite"
+}
