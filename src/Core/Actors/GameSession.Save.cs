@@ -26,13 +26,14 @@ public sealed partial class GameSession
             Position = Hero.Position,
             Time = Hero.Time,
             TickRemainder = Hero.TickRemainder,
+            JustMoved = _heroJustMoved,
             HungerStage = Hero.HungerStage,
             BaseStats = new Dictionary<string, double>(Hero.Stats.ExportBaseValues(), StringComparer.Ordinal),
             Modifiers = [.. Hero.Stats.ExportModifiers().Select(m => new SavedStatModifier(m.SourceId, m.StatId, m.Operation, m.Value, m.Priority))],
-            Buffs = [.. Hero.Buffs.Select(b => new SavedBuff(b.Definition.Id, b.Remaining, b.Age))],
+            Buffs = [.. Hero.Buffs.Select(b => new SavedBuff(b.Definition.Id, b.Remaining, b.Age, MissileBleeding.GetLevel(b)))],
             Inventory = new SavedInventory(
                 [.. Hero.Inventory.Items.Select(i => SaveItem(i, Hero.Inventory.EquippedSlotOf(i)))],
-                [.. Hero.Inventory.QuickSlots])
+                [.. Hero.Inventory.QuickSlots], [.. Hero.Inventory.QuickSlotPlaceholders])
         };
 
         var floors = _floors.OrderBy(kv => kv.Key).Select(kv => ExportFloor(kv.Key, kv.Value)).ToList();
@@ -98,6 +99,13 @@ public sealed partial class GameSession
             item.PartialCharge = saved.PartialCharge;
             item.Durability = saved.Durability;
             item.MaxDurability = saved.MaxDurability;
+            if (item.IsMissile)
+            {
+                item.MaxDurability = 100f;
+                if (saved.MaxDurability <= 0) item.Durability = 100f;
+                else if (saved.MaxDurability <= item.Definition.BaseDurability && saved.MaxDurability != 100f)
+                    item.Durability = Math.Clamp(saved.Durability / saved.MaxDurability, 0f, 1f) * 100f;
+            }
             item.Augment = saved.Augment;
             item.FuseRemaining = saved.FuseRemaining;
             if (saved.Aspects != null)
@@ -155,8 +163,10 @@ public sealed partial class GameSession
             Position = m.Position,
             Time = m.Time,
             TickRemainder = m.TickRemainder,
+            AttachedMissiles = [.. m.AttachedMissiles.Select(i => SaveItem(i))],
             State = m.State,
-            LastKnownHero = m.LastKnownHero,
+            LastKnownHero = m.LastKnownTarget,
+            WanderTarget = m.WanderTarget,
             SeesHero = m.SeesHero,
             DoorAmbush = m.DoorAmbush,
             GivesRewards = m.GivesRewards,
@@ -165,7 +175,7 @@ public sealed partial class GameSession
             ActionCost = m.ActionCost,
             BaseStats = new Dictionary<string, double>(m.Stats.ExportBaseValues(), StringComparer.Ordinal),
             Modifiers = [.. m.Stats.ExportModifiers().Select(mod => new SavedStatModifier(mod.SourceId, mod.StatId, mod.Operation, mod.Value, mod.Priority))],
-            Buffs = [.. m.Buffs.Select(b => new SavedBuff(b.Definition.Id, b.Remaining, b.Age))]
+            Buffs = [.. m.Buffs.Select(b => new SavedBuff(b.Definition.Id, b.Remaining, b.Age, MissileBleeding.GetLevel(b)))]
         }).ToList();
 
         // 仅保存无设施叠加的裸地面地形；含设施的格已在 Facilities 中精确记录 GroundTerrain。
@@ -206,6 +216,7 @@ public sealed partial class GameSession
             ItemPlacementCandidates = [.. map.ItemPlacementCandidates],
             Facilities = facilities,
             GroundItems = groundItems,
+            PendingBoomerangs = [.. floor.PendingBoomerangs.Select(b => new SavedBoomerang(SaveItem(b.Item), b.From, b.TurnsLeft))],
             Mobs = mobs,
             Blobs = blobs
         };
@@ -265,6 +276,7 @@ public sealed partial class GameSession
             {
                 session.RunStats.DeepestFloor = Math.Max(1, save.Depth);
             }
+            session._heroJustMoved = save.Hero.JustMoved;
             hero.RestoreHungerStage(save.Hero.HungerStage);
             RestoreStatsAndBuffs(hero, save.Hero.BaseStats, save.Hero.Modifiers, save.Hero.Buffs, database);
 
@@ -274,7 +286,11 @@ public sealed partial class GameSession
                 hero.Inventory.RestoreItem(item, savedItem.EquippedSlot);
             }
             for (int i = 0; i < save.Hero.Inventory.QuickSlots.Length; i++)
-                hero.Inventory.RestoreQuickSlot(i, save.Hero.Inventory.QuickSlots[i]);
+            {
+                var placeholder = save.Hero.Inventory.QuickSlotPlaceholders?.ElementAtOrDefault(i);
+                hero.Inventory.RestoreQuickSlot(i, save.Hero.Inventory.QuickSlots[i],
+                    placeholder != null && database.Items.TryGet(placeholder, out var def) && def.CanQuickSlot ? placeholder : null);
+            }
             hero.MarkDeadForRestore();
             session.Hero = hero;
 
@@ -293,7 +309,7 @@ public sealed partial class GameSession
                 foreach (var fac in sf.Facilities)
                 {
                     if (!database.Facilities.TryGet(fac.DefinitionId, out var facDef))
-                        throw new InvalidDataException($"存档中引用了不存在的设施定义 {fac.DefinitionId}。");
+                        throw new InvalidDataException($"Unknown facility definition in save: {fac.DefinitionId}.");
                     var instance = new FacilityInstance(fac.Id, facDef, fac.Position, fac.State);
                     foreach (var (k, v) in fac.CustomState)
                         instance.CustomState[k] = ConvertJsonElement(v);
@@ -308,14 +324,19 @@ public sealed partial class GameSession
                 }
 
                 var floor = new Floor(map) { PausedAt = sf.PausedAt };
+                foreach (var b in sf.PendingBoomerangs)
+                    floor.PendingBoomerangs.Add((session.RestoreItem(b.Item, save.SaveVersion), b.From, b.TurnsLeft));
                 foreach (var sm in sf.Mobs)
                 {
                     var mob = new Mob(session, database.Mobs[sm.DefinitionId], sm.Id)
                     {
                         Time = sm.Time,
                         TickRemainder = sm.TickRemainder,
-                        State = sm.State,
-                        LastKnownHero = sm.LastKnownHero,
+                        State = sm.State == MobState.Passive && database.Mobs[sm.DefinitionId].AiType == "Hunting"
+                            ? MobState.Hunting : sm.State,
+                        LastKnownTarget = sm.LastKnownHero,
+                        WanderTarget = sm.WanderTarget,
+                        Alerted = sm.State == MobState.Sleeping && (sm.WanderTarget != null || sm.LastKnownHero != null),
                         SeesHero = sm.SeesHero,
                         DoorAmbush = sm.DoorAmbush,
                         GivesRewards = sm.GivesRewards,
@@ -326,7 +347,8 @@ public sealed partial class GameSession
                     RestoreStatsAndBuffs(mob, sm.BaseStats, sm.Modifiers, sm.Buffs, database);
                     mob.MarkDeadForRestore();
                     if (!map.TryPlaceActor(mob, sm.Position))
-                        throw new InvalidOperationException($"恢复怪物 {sm.Id} 至 {sm.Position} 失败。");
+                        throw new InvalidOperationException($"Could not restore mob {sm.Id} at {sm.Position}.");
+                    mob.AttachedMissiles.AddRange(sm.AttachedMissiles.Select(i => session.RestoreItem(i, save.SaveVersion)));
                     floor.Mobs.Add(mob);
                 }
                 if (sf.Blobs != null)
@@ -344,11 +366,11 @@ public sealed partial class GameSession
             }
 
             if (!session._floors.TryGetValue(save.Depth, out var currentFloor))
-                throw new InvalidDataException($"存档缺少当前所在深度 {save.Depth} 的楼层数据。");
+                throw new InvalidDataException($"Missing floor data for current depth {save.Depth}.");
 
             session._floor = currentFloor;
             if (!session.Map.TryPlaceActor(hero, save.Hero.Position))
-                throw new InvalidOperationException($"恢复英雄位置 {save.Hero.Position} 失败。");
+                throw new InvalidOperationException($"Could not restore hero at {save.Hero.Position}.");
 
             // 3. 重新挂载当前层所有演员进调度器；若尚处于游玩状态，重算当前视野并推进至玩家待输入状态。
             session.Scheduler.Add(hero);
@@ -383,7 +405,10 @@ public sealed partial class GameSession
         foreach (var mod in modifiers)
             target.Stats.AddModifier(new StatModifier(mod.SourceId, mod.StatId, mod.Operation, mod.Value, mod.Priority));
         foreach (var buff in buffs)
+        {
             target.RestoreBuff(database.Buffs[buff.DefinitionId], buff.Remaining, buff.Age);
+            if (buff.BleedLevel is {} level) MissileBleeding.SetLevel(target.Buffs.Last(), level);
+        }
     }
 
     private static object? ConvertJsonElement(JsonElement el) => el.ValueKind switch

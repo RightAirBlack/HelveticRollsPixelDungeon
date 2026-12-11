@@ -59,7 +59,7 @@ public sealed class SeededRandom(long state) : IRandomSource
             ArgumentOutOfRangeException.ThrowIfNegative(entry.Weight);
             total += (uint)entry.Weight;
         }
-        if (total == 0) throw new ArgumentException("至少需要一项正权重。", nameof(entries));
+        if (total == 0) throw new ArgumentException("At least one weight must be positive.", nameof(entries));
 
         // 各项占据首尾相接的半开区间；权重为零的项不占任何位置。
         ulong ticket = NextBelow(total);
@@ -68,7 +68,7 @@ public sealed class SeededRandom(long state) : IRandomSource
             if (ticket < (uint)entry.Weight) return entry.Value;
             ticket -= (uint)entry.Weight;
         }
-        throw new InvalidOperationException("抽样过程中权重表发生了变化。");
+        throw new InvalidOperationException("Weights changed during sampling.");
     }
 
     public void Shuffle<T>(IList<T> items)

@@ -18,5 +18,7 @@
       "trigger": "use",
       "params": {}
     }
-  ]
+  ],
+  "corner_icon_index": 34,
+  "target_filter": "cursed_or_uncertain"
 }

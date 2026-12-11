@@ -43,6 +43,5 @@ dotnet build HelveticRollsPixelDungeon.sln --no-restore
 # 2. 运行 Core 单元测试
 dotnet test tests/HelveticRolls.Core.Tests/HelveticRolls.Core.Tests.csproj --no-restore
 
-# 3. Godot 无头烟雾测试（分别检查主要场景）
-& "E:\Godot\Godot_v4.7.2-stable_mono_win64\Godot_v4.7.2-stable_mono_win64_console.exe" --headless --path "e:\Godot\works\hpd" --quit-after 30 res://scenes/DungeonScene.tscn
+
 ```

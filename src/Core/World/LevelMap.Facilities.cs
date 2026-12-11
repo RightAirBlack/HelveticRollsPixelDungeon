@@ -80,6 +80,9 @@ public sealed partial class LevelMap
         ArgumentException.ThrowIfNullOrWhiteSpace(state);
         if (!_facilities.TryGetValue(pos, out var placement)) return false;
         bool wasOpaque = BlocksVision(pos);
+        if (placement.Facility.Definition.Id == "base:door" && (state is "open" or "closed")
+            && placement.Facility.State.StartsWith("sideways_", StringComparison.Ordinal))
+            state = "sideways_" + state;
         placement.Facility.State = state;
         _terrain[Index(pos)] = TerrainWithFacility(placement);
         RefreshVisibility(pos, wasOpaque);
@@ -128,12 +131,12 @@ public sealed partial class LevelMap
     public bool BlocksVision(GridPoint pos) => _facilities.TryGetValue(pos, out var p)
         ? p.Ground.BlocksVision() || p.Facility.IsBlockingVision : this[pos].BlocksVision();
     internal bool CanOpenDoor(GridPoint pos) => this[pos] == TerrainType.ClosedDoor &&
-        (!_facilities.TryGetValue(pos, out var p) || p.Facility.State == "closed" &&
+        (!_facilities.TryGetValue(pos, out var p) || (p.Facility.State is "closed" or "sideways_closed") &&
             p.Facility.Definition.IsInteractable && p.Ground.IsPassable());
 
     private static TerrainType TerrainWithFacility(Placement p) => p.Facility.Definition.Id switch
     {
-        "base:door" => p.Facility.State == "open" ? TerrainType.OpenDoor : TerrainType.ClosedDoor,
+        "base:door" => p.Facility.State is "open" or "sideways_open" ? TerrainType.OpenDoor : TerrainType.ClosedDoor,
         "base:high_grass" => p.Facility.State is "trampled" or "trampled_alt" ? TerrainType.Grass : TerrainType.HighGrass,
         "base:statue" => TerrainType.Statue,
         "base:barricade" => TerrainType.Barricade,

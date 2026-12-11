@@ -272,6 +272,9 @@ public partial class JournalDialog : Control
         _detailPanel.CustomMinimumSize = new Vector2(MathF.Min(_panel.CustomMinimumSize.X * 0.88f, 440f), 0f);
         _detailPanel.AddThemeStyleboxOverride("panel",
             PixelUiFactory.GetChromeStyle(ChromeType.Window, chromeScale));
+        float detailSide = MathF.Max(36f, 18f * Math.Max(2, scale));
+        _detailSlot.CustomMinimumSize = new Vector2(detailSide, detailSide);
+        _detailSlot.Size = new Vector2(detailSide, detailSide);
 
         RebuildTabContent(chromeScale, landscape);
     }
@@ -352,7 +355,7 @@ public partial class JournalDialog : Control
     private static UiIcon GetTabIcon(JournalTabKind kind) => kind switch
     {
         JournalTabKind.Log => UiIcon.Journal,
-        JournalTabKind.Floor => UiIcon.Depth,
+        JournalTabKind.Floor => UiIcon.Stairs,
         JournalTabKind.Badges => UiIcon.Badges,
         JournalTabKind.Catalog => UiIcon.Catalog,
         JournalTabKind.Guide => UiIcon.Info,
@@ -828,7 +831,7 @@ public partial class JournalDialog : Control
             _detailSlot.BindCustomVisual(
                 tex,
                 cornerTex,
-                new Color(0x47 / 255f, 0x47 / 255f, 0x47 / 255f, 0x99 / 255f),
+                Colors.Transparent,
                 darken ? new Color(0.22f, 0.22f, 0.28f, 0.90f) : Colors.White,
                 darken ? new Color(0.24f, 0.24f, 0.28f, 0.65f) : Colors.White,
                 clickable: false);

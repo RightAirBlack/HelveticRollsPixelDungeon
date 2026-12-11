@@ -167,8 +167,8 @@ public partial class AlchemyTabControl : VBoxContainer
             .ThenBy(r => r.Id, StringComparer.Ordinal)
             .ToList();
 
-        float slotSide = MathF.Max(28f, 16f * _uiScale);
-        float arrowW = MathF.Max(24f, 14f * _uiScale);
+        float slotSide = MathF.Max(36f, 18f * _uiScale + 4f);
+        float arrowW = MathF.Max(28f, 16f * _uiScale);
         float rowAvailW = MathF.Max(160f, _availableWidth - 16f);
 
         var rowWidgets = new List<(Control Widget, float Width)>();
@@ -232,7 +232,8 @@ public partial class AlchemyTabControl : VBoxContainer
         bool unlocked = IsPageUnlocked(pageIdx);
         bool selected = pageIdx == _currentPage;
         int frame = unlocked ? Pages[pageIdx].HolderFrame : ItemSlotControl.FrameSomething;
-        var tex = PixelUiFactory.GetTrimmedItemSheetFrame(frame, Math.Max(1, _uiScale - 1));
+        int iconScale = Math.Clamp(_uiScale, 2, 3);
+        var tex = PixelUiFactory.GetTrimmedItemSheetFrame(frame, iconScale);
 
         var btn = new Button
         {
@@ -290,7 +291,7 @@ public partial class AlchemyTabControl : VBoxContainer
             var (tex, corner, title, desc) = ResolveIngredientVisual(ingKey);
             Color tint = _session != null && !slotAvailable ? new Color(1f, 1f, 1f, 0.30f) : Colors.White;
 
-            var slot = new ItemSlotControl(slotSide, Math.Max(1, _uiScale - 1));
+            var slot = new ItemSlotControl(slotSide, _uiScale);
             slot.BindCustomVisual(
                 tex,
                 corner,
@@ -316,7 +317,7 @@ public partial class AlchemyTabControl : VBoxContainer
 
         var arrowBtn = new TextureButton
         {
-            TextureNormal = PixelUiFactory.GetIcon(UiIcon.Arrow, Math.Max(1, _uiScale - 1)),
+            TextureNormal = PixelUiFactory.GetIcon(UiIcon.Arrow, Math.Clamp(_uiScale, 2, 3)),
             StretchMode = TextureButton.StretchModeEnum.KeepCentered,
             TextureFilter = TextureFilterEnum.Nearest,
             Disabled = !arrowClickable,
@@ -356,7 +357,7 @@ public partial class AlchemyTabControl : VBoxContainer
         string outDesc = outDef != null ? _app.BbCode(outDef.DescriptionKey) : "";
         Color outTint = _session != null && !hasAllInputs ? new Color(1f, 1f, 1f, 0.30f) : Colors.White;
 
-        var outSlot = new ItemSlotControl(slotSide, Math.Max(1, _uiScale - 1));
+        var outSlot = new ItemSlotControl(slotSide, _uiScale);
         outSlot.BindCustomVisual(
             outTex,
             outCorner,

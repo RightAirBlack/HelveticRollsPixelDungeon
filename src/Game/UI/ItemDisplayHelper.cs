@@ -39,82 +39,17 @@ public static class ItemDisplayHelper
         return app.Textures.GetNamedFrame(sheet, def.IconKey ?? "default");
     }
 
-    public static int ResolveCornerIconIndex(string definitionId) => definitionId switch
-    {
-        // Rings (row 0)
-        "base:ring_accuracy" => 0,
-        "base:ring_arcana" => 1,
-        "base:ring_elements" => 2,
-        "base:ring_energy" => 3,
-        "base:ring_evasion" => 4,
-        "base:ring_force" => 5,
-        "base:ring_furor" => 6,
-        "base:ring_haste" => 7,
-        "base:ring_might" => 8,
-        "base:ring_sharpshooting" => 9,
-        "base:ring_tenacity" => 10,
-        "base:ring_wealth" => 11,
-        // Scrolls (row 2)
-        "base:scroll_upgrade" => 32,
-        "base:scroll_identify" => 33,
-        "base:scroll_remove_curse" => 34,
-        "base:scroll_mirror_image" => 35,
-        "base:scroll_recharging" => 36,
-        "base:scroll_teleportation" => 37,
-        "base:scroll_lullaby" => 38,
-        "base:scroll_magic_mapping" => 39,
-        "base:scroll_rage" => 40,
-        "base:scroll_retribution" => 41,
-        "base:scroll_terror" => 42,
-        "base:scroll_transmutation" => 43,
-        // Exotic Scrolls (row 3)
-        "base:scroll_enchantment" => 48,
-        "base:scroll_divination" => 49,
-        "base:scroll_anti_magic" => 50,
-        "base:scroll_prismatic_image" => 51,
-        "base:scroll_mystical_energy" => 52,
-        "base:scroll_passage" => 53,
-        "base:scroll_sirens_song" => 54,
-        "base:scroll_foresight" => 55,
-        "base:scroll_challenge" => 56,
-        "base:scroll_psionic_blast" => 57,
-        "base:scroll_dread" => 58,
-        "base:scroll_metamorphosis" => 59,
-        // Potions (row 5)
-        "base:potion_strength" => 80,
-        "base:potion_healing" => 81,
-        "base:potion_mind_vision" => 82,
-        "base:potion_frost" => 83,
-        "base:potion_liquid_flame" => 84,
-        "base:potion_toxic_gas" => 85,
-        "base:potion_haste" => 86,
-        "base:potion_invisibility" => 87,
-        "base:potion_levitation" => 88,
-        "base:potion_paralytic_gas" => 89,
-        "base:potion_purity" => 90,
-        "base:potion_experience" => 91,
-        // Exotic Potions (row 6)
-        "base:potion_mastery" => 96,
-        "base:potion_shielding" => 97,
-        "base:potion_magical_sight" => 98,
-        "base:potion_snap_freeze" => 99,
-        "base:potion_dragons_breath" => 100,
-        "base:potion_corrosive_gas" => 101,
-        "base:potion_stamina" => 102,
-        "base:potion_shrouding_fog" => 103,
-        "base:potion_storm_clouds" => 104,
-        "base:potion_earthen_armor" => 105,
-        "base:potion_cleansing" => 106,
-        "base:potion_divine_inspiration" => 107,
-        _ => -1
-    };
+    public static int ResolveCornerIconIndex(ItemDefinition def) => def.CornerIconIndex ?? -1;
+
+    public static int ResolveCornerIconIndex(string definitionId) =>
+        GameApp.Instance.Data?.Database.Items.TryGet(definitionId, out var def) == true ? ResolveCornerIconIndex(def) : -1;
 
     public static Texture2D? ResolveCornerIconTexture(string definitionId) =>
         PixelUiFactory.GetTrimmedItemCornerIcon(ResolveCornerIconIndex(definitionId));
 
     public static int ResolveCatalogHolderFrame(ItemDefinition def)
     {
-        if (ResolveCornerIconIndex(def.Id) < 0) return -1;
+        if (ResolveCornerIconIndex(def) < 0) return -1;
         return def.Category switch
         {
             "potion" => PixelUiFactory.PotionHolderFrame,

@@ -3,6 +3,7 @@
   "name_key": "items.javelin.name",
   "description_key": "items.javelin.description",
   "category": "missile",
+  "identified": true,
   "subcategory": "thrown",
   "default_action": "throw",
   "aspects": {
@@ -19,8 +20,9 @@
       "trigger": "throw_hit",
       "params": {
         "min": 8,
-        "max": 16
+        "max": 20
       }
     }
-  ]
+  ],
+  "strength_requirement": 16
 }

@@ -69,7 +69,7 @@ public sealed class SaveManager
     public string SlotPath(int slot)
     {
         if (slot < 1 || slot > SaveConstants.MaxSlots)
-            throw new ArgumentOutOfRangeException(nameof(slot), $"存档槽位必须在 1~{SaveConstants.MaxSlots} 之间。");
+            throw new ArgumentOutOfRangeException(nameof(slot), $"Save slot must be between 1 and {SaveConstants.MaxSlots}.");
         return Path.Combine(_savesDirectory, $"slot_{slot}.json");
     }
 
@@ -90,7 +90,7 @@ public sealed class SaveManager
                 var data = JsonSerializer.Deserialize<SaveGameData>(_storage.ReadText(path), JsonOptions);
                 if (data == null)
                 {
-                    list.Add(new SaveSlotInfo { Slot = slot, Exists = true, IsCorrupted = true, ErrorMessage = "存档内容为空。" });
+                    list.Add(new SaveSlotInfo { Slot = slot, Exists = true, IsCorrupted = true, ErrorMessage = "Save content is empty." });
                     continue;
                 }
                 var stats = data.Hero.BaseStats;
@@ -145,7 +145,7 @@ public sealed class SaveManager
         ArgumentNullException.ThrowIfNull(gameData);
         string path = SlotPath(slot);
         if (!_storage.Exists(path))
-            return new(false, null, null, [], $"槽位 {slot} 没有存档。");
+            return new(false, null, null, [], $"No save exists in slot {slot}.");
 
         SaveGameData? data;
         try
@@ -154,10 +154,10 @@ public sealed class SaveManager
         }
         catch (Exception ex)
         {
-            return new(false, null, null, [], $"解析存档失败：{ex.Message}");
+            return new(false, null, null, [], $"Failed to parse save: {ex.Message}");
         }
         if (data == null)
-            return new(false, null, null, [], "存档数据为空。");
+            return new(false, null, null, [], "Save data is empty.");
 
         var warnings = CheckCompatibility(data, gameData.LoadedMods);
         try
@@ -167,7 +167,7 @@ public sealed class SaveManager
         }
         catch (Exception ex)
         {
-            return new(false, null, data, [.. warnings], $"恢复游戏会话失败：{ex.Message}");
+            return new(false, null, data, [.. warnings], $"Failed to restore game session: {ex.Message}");
         }
     }
 
@@ -194,7 +194,7 @@ public sealed class SaveManager
         if (data.SaveVersion != SaveConstants.CurrentSaveVersion)
         {
             warnings.Add(new SaveWarning("save_version_mismatch",
-                $"存档版本为 v{data.SaveVersion}，当前游戏支持版本为 v{SaveConstants.CurrentSaveVersion}。"));
+                $"Save version is v{data.SaveVersion}. The game supports v{SaveConstants.CurrentSaveVersion}."));
         }
 
         var currentMap = currentMods.ToDictionary(m => m.Id, m => m.Version, StringComparer.Ordinal);
@@ -206,13 +206,13 @@ public sealed class SaveManager
             if (!currentMap.TryGetValue(saved.Id, out string? actualVersion))
             {
                 warnings.Add(new SaveWarning("mod_missing",
-                    $"存档依赖的包/Mod \"{saved.Id}\"（v{saved.Version}）当前未加载，可能缺少部分内容。",
+                    $"Required package \"{saved.Id}\" (v{saved.Version}) is not loaded. Some content may be missing.",
                     saved.Id, saved.Version, null));
             }
             else if (!string.Equals(saved.Version, actualVersion, StringComparison.Ordinal))
             {
                 warnings.Add(new SaveWarning("mod_version_changed",
-                    $"Mod \"{saved.Id}\" 版本已由 v{saved.Version} 变为 v{actualVersion}。",
+                    $"Mod \"{saved.Id}\" changed from v{saved.Version} to v{actualVersion}.",
                     saved.Id, saved.Version, actualVersion));
             }
         }
@@ -222,7 +222,7 @@ public sealed class SaveManager
             if (!savedIds.Contains(mod.Id) && mod.Id != "base")
             {
                 warnings.Add(new SaveWarning("mod_added",
-                    $"当前新启用了存档时未包含的 Mod \"{mod.Id}\"（v{mod.Version}）。",
+                    $"Newly enabled mod \"{mod.Id}\" (v{mod.Version}) was absent from this save.",
                     mod.Id, null, mod.Version));
             }
         }

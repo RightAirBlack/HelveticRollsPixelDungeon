@@ -53,13 +53,15 @@
   ],
   "extra": {
     "generator_id": "modular",
-    "layout_strategy": "grid_rooms",
+    "layout_strategy": "sewer",
     "decoration_strategy": "standard_decoration",
     "placement_strategy": "standard_placement",
     "boss_generator_id": "sewer_boss",
     "min_rooms": 6,
     "max_rooms": 9,
-    "water_density": 0.18,
+    "large_room_count": 2,
+    "chasm_density": 0.10,
+    "water_density": 0.36,
     "grass_density": 0.12,
     "entrance_view_radius": 8,
     "mob_counts": [

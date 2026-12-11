@@ -3,14 +3,15 @@
   "name_key": "items.throwing_knife.name",
   "description_key": "items.throwing_knife.description",
   "category": "missile",
+  "identified": true,
   "stackable": true,
   "behaviors": [
     {
       "behavior_id": "throw_damage",
       "trigger": "throw_hit",
       "params": {
-        "min": 3,
-        "max": 7
+        "min": 2,
+        "max": 6
       }
     }
   ],
@@ -22,5 +23,9 @@
     "steel": 2
   },
   "tier": 1,
-  "base_durability": 7
+  "base_durability": 7,
+  "strength_requirement": 10,
+  "extra": {
+    "surprise_min_ratio": 0.75
+  }
 }

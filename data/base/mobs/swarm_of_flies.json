@@ -28,17 +28,26 @@
       }
     },
     {
+      "behavior_id": "ai_fleeing",
+      "trigger": "turn",
+      "params": {
+        "flee_fraction": 0
+      }
+    },
+    {
       "behavior_id": "ai_sleeping",
+      "trigger": "turn",
+      "params": {
+        "wake_cost": 1.0
+      }
+    },
+    {
+      "behavior_id": "ai_wandering",
       "trigger": "turn",
       "params": {}
     },
     {
       "behavior_id": "ai_hunting",
-      "trigger": "turn",
-      "params": {}
-    },
-    {
-      "behavior_id": "ai_wandering",
       "trigger": "turn",
       "params": {}
     }

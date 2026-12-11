@@ -4,7 +4,6 @@
   "description_key": "items.mimic_tooth.description",
   "category": "trinket",
   "subcategory": "trinket",
-  "default_action": "equip",
   "aspects": {
     "inorganic": 1
   },

@@ -10,7 +10,7 @@ using HelveticRolls.Core.World.Fov;
 
 namespace HelveticRolls.Core.Actors;
 
-public enum Faction { Player, Enemy }
+public enum Faction { Player, Enemy, Neutral }
 
 /// <summary>
 /// 对照原版 Char.kt 的角色基类：
@@ -35,12 +35,12 @@ public abstract class Character : Actor
     public int Hp => (int)Stat("hp");
     public int MaxHp => (int)Stat("max_hp");
     private IReadOnlySet<GridPoint> _fieldOfView = new HashSet<GridPoint>();
-    public IReadOnlySet<GridPoint> FieldOfView => Faction == Faction.Player && Map != null ? Map.CurrentView : _fieldOfView;
+    public IReadOnlySet<GridPoint> FieldOfView => this is Hero && Map != null ? Map.CurrentView : _fieldOfView;
     private readonly List<Buff> _buffs = [];
     public IReadOnlyList<Buff> Buffs => _buffs.AsReadOnly();
     internal double Stat(string id) => Stats.GetFinal("base:" + id);
     internal bool HasTag(string tag) => _buffs.Any(b => b.Definition.Tags.Contains(tag));
-    internal void RefreshVision() => _fieldOfView = Faction == Faction.Player
+    internal void RefreshVision() => _fieldOfView = this is Hero
         ? ShadowcastFov.Compute(Map!, Position, HeroVisionRadius())
         : ShadowcastFov.Scan(Map!, Position, (int)Stat("view_distance"));
 
@@ -193,6 +193,7 @@ public abstract class Character : Actor
         Stats.SetBase("base:hp", Hp - delta);
         IsAlive = Hp > 0;
         bool died = !IsAlive;
+        if (!died && this is Mob mob && source != null) mob.AlertOnDamage(source);
         Session.Events.Publish(new HealthChangedEvent(Id, -delta, cause));
         // Break frost encasement on physical hits and leave brief chill behind.
         if (delta > 0 && IsAlive && cause is "melee" or "throw" or "gun" or "blast" or "trap")

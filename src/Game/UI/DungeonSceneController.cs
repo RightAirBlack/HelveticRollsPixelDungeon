@@ -2,6 +2,7 @@ using Godot;
 using HelveticRolls.Core.Actors;
 using HelveticRolls.Core.Commands;
 using HelveticRolls.Core.Common;
+using HelveticRolls.Core.Data;
 using HelveticRolls.Core.Events;
 using HelveticRolls.Core.Items;
 using HelveticRollsPixelDungeon.Audio;
@@ -363,14 +364,18 @@ public partial class DungeonSceneController : Control
         row.AddThemeConstantOverride("separation", 8);
         _examineBanner.AddChild(row);
         row.AddChild(_examineLabel);
+        int closeIconScale = Math.Clamp(_uiScale, 2, 3);
+        float closeSide = MathF.Max(30f, 15f * _uiScale);
         var cancelBtn = new Button
         {
-            Text = _app.Text("ui.cancel"),
-            CustomMinimumSize = new Vector2(56f, 28f),
+            Text = "",
+            Icon = PixelUiFactory.GetIcon(UiIcon.Close, closeIconScale),
+            IconAlignment = HorizontalAlignment.Center,
+            TooltipText = _app.Text("ui.cancel"),
+            CustomMinimumSize = new Vector2(closeSide, closeSide),
             FocusMode = FocusModeEnum.None
         };
-        cancelBtn.AddThemeFontSizeOverride("font_size", Math.Clamp(_uiScale * 4 + 2, 12, 16));
-        PixelUiFactory.ApplyButtonChrome(cancelBtn, ChromeType.RedButton, Math.Clamp(_uiScale, 2, 3), 8, 3);
+        PixelUiFactory.ApplyButtonChrome(cancelBtn, ChromeType.RedButton, Math.Clamp(_uiScale, 2, 3), 4, 4);
         cancelBtn.Pressed += CancelCellSelection;
         row.AddChild(cancelBtn);
     }
@@ -1188,9 +1193,10 @@ public partial class DungeonSceneController : Control
         endBtnRow.AddThemeConstantOverride("separation", 10);
         eBox.AddChild(endBtnRow);
 
+        int endIconScale = Math.Clamp(_uiScale, 2, 3);
         _endRankingsBtn = new Button
         {
-            Icon = PixelUiFactory.GetIcon(UiIcon.Rankings, 2),
+            Icon = PixelUiFactory.GetIcon(UiIcon.Rankings, endIconScale),
             SizeFlagsHorizontal = SizeFlags.ExpandFill
         };
         PixelUiFactory.ApplyButtonChrome(_endRankingsBtn, ChromeType.GreyButton, _uiScale);
@@ -1203,7 +1209,7 @@ public partial class DungeonSceneController : Control
 
         _endMenuBtn = new Button
         {
-            Icon = PixelUiFactory.GetIcon(UiIcon.Exit, 2),
+            Icon = PixelUiFactory.GetIcon(UiIcon.Exit, endIconScale),
             SizeFlagsHorizontal = SizeFlags.ExpandFill
         };
         PixelUiFactory.ApplyButtonChrome(_endMenuBtn, ChromeType.RedButton, _uiScale);
@@ -1395,35 +1401,11 @@ public partial class DungeonSceneController : Control
             if (item != null)
             {
                 Texture2D? rawTex = ItemDisplayHelper.ResolveItemIcon(_app, item);
-                var trimmed = (Texture2D?)PixelUiFactory.GetTrimmedTexture(rawTex) ?? rawTex;
-                slotUi.ItemIcon.Texture = trimmed;
+                LayoutQuickSlotIcon(slotUi, rawTex, _uiScale);
+                slotUi.ItemIcon.Modulate = Colors.White;
                 var glow = ItemVisualEffects.Resolve(item);
                 slotUi.Glow = glow;
                 slotUi.ItemIcon.Material = glow is { } spec ? ItemVisualEffects.GetGlowMaterial(spec) : null;
-                if (trimmed != null)
-                {
-                    Vector2 btnSize = slotUi.Button.CustomMinimumSize;
-                    Vector2 texSize = trimmed.GetSize();
-                    int iconScale = Math.Max(1, _uiScale);
-                    float maxDim = MathF.Max(12f, MathF.Min(btnSize.X, btnSize.Y) - 6f * _uiScale);
-                    float drawW = texSize.X * iconScale;
-                    float drawH = texSize.Y * iconScale;
-                    if (drawW > maxDim || drawH > maxDim)
-                    {
-                        float f = MathF.Min(maxDim / MathF.Max(1f, drawW), maxDim / MathF.Max(1f, drawH));
-                        drawW = MathF.Floor(drawW * f);
-                        drawH = MathF.Floor(drawH * f);
-                    }
-                    slotUi.ItemIcon.Size = new Vector2(drawW, drawH);
-                    slotUi.ItemIcon.Position = new Vector2(
-                        MathF.Floor((btnSize.X - drawW) * 0.5f),
-                        MathF.Floor((btnSize.Y - drawH) * 0.5f));
-                    slotUi.ItemIcon.Visible = true;
-                }
-                else
-                {
-                    slotUi.ItemIcon.Visible = false;
-                }
 
                 bool isEq = hero.Inventory.EquippedSlotOf(item) != null;
                 BadgeEntry? topLeftBadge = null;
@@ -1464,10 +1446,32 @@ public partial class DungeonSceneController : Control
                 slotUi.Badges.SetBadges(topLeftBadge, strengthBadge, qtyBadge, levelBadge);
                 slotUi.Button.TooltipText = FormatActionTooltip(ItemDisplayHelper.ResolveDisplayName(_app, item, includeCount: false), slotAction);
             }
+            else if (hero.Inventory.QuickSlotPlaceholders[i] is { } placeholderDefId
+                     && _app.Data.Database.Items.TryGet(placeholderDefId, out var placeholderDef))
+            {
+                Texture2D? rawTex = ResolvePlaceholderIcon(placeholderDef);
+                LayoutQuickSlotIcon(slotUi, rawTex, _uiScale);
+                var greyTint = new Color(0.55f, 0.55f, 0.55f, 0.45f);
+                slotUi.ItemIcon.Modulate = greyTint;
+                slotUi.ItemIcon.Material = null;
+                slotUi.Glow = null;
+                slotUi.TwinkleDot.Visible = false;
+                slotUi.Badges.Clear();
+                bool showCorner = placeholderDef.Identified
+                    || placeholderDef.Identifiable != true
+                    || _session.IdentificationState.IsTypeIdentified(placeholderDef.Id);
+                Texture2D? cornerTex = showCorner ? ItemDisplayHelper.ResolveCornerIconTexture(placeholderDef.Id) : null;
+                slotUi.Badges.SetTopRightIcon(cornerTex, greyTint);
+                string defName = placeholderDef.Identifiable == true && !_session.IdentificationState.IsTypeIdentified(placeholderDef.Id)
+                    ? _app.Text("ui.bag.unidentified")
+                    : _app.Text(placeholderDef.NameKey);
+                slotUi.Button.TooltipText = FormatActionTooltip(defName, slotAction);
+            }
             else
             {
                 slotUi.ItemIcon.Texture = null;
                 slotUi.ItemIcon.Material = null;
+                slotUi.ItemIcon.Modulate = Colors.White;
                 slotUi.ItemIcon.Visible = false;
                 slotUi.Glow = null;
                 slotUi.TwinkleDot.Visible = false;
@@ -1483,7 +1487,8 @@ public partial class DungeonSceneController : Control
         if (secWep != null)
             _switchWeaponBtn.TooltipText = $"{_app.Text("ui.hud.switch_weapon")} ({ItemDisplayHelper.ResolveDisplayName(_app, secWep, includeCount: false)})";
 
-        // 5. 上下文操作按钮（脚下物品显示真实物品图标，否则上下楼）
+        // 5. 上下文操作按钮（脚下物品与楼梯保持一致的 UI 缩放倍率）
+        int ctxIconScale = Math.Clamp(_uiScale, 2, 3);
         var map = _session.Map;
         var groundItem = map.GroundItems.FirstOrDefault(gi => gi.Position == hero.Position);
         if (groundItem != null)
@@ -1493,18 +1498,21 @@ public partial class DungeonSceneController : Control
             {
                 ["item"] = ItemDisplayHelper.ResolveDisplayName(_app, inst, includeCount: false)
             });
-            _contextBtn.Icon = ItemDisplayHelper.ResolveItemIcon(_app, inst) ?? PixelUiFactory.GetIcon(UiIcon.BackpackLrg, 2);
+            Texture2D? rawItemTex = ItemDisplayHelper.ResolveItemIcon(_app, inst);
+            Texture2D? trimmedItemTex = (Texture2D?)PixelUiFactory.GetTrimmedTexture(rawItemTex) ?? rawItemTex;
+            _contextBtn.Icon = PixelUiFactory.ScaleTexture(trimmedItemTex, ctxIconScale)
+                ?? PixelUiFactory.GetIcon(UiIcon.BackpackLrg, ctxIconScale);
             _contextBtn.Visible = true;
         }
         else if (hero.Position == map.ExitPos && !map.IsExitLocked)
         {
-            _contextBtn.Icon = PixelUiFactory.GetIcon(UiIcon.Stairs, 2);
+            _contextBtn.Icon = PixelUiFactory.GetIcon(UiIcon.Stairs, ctxIconScale);
             _contextBtn.Text = _app.Text("ui.descend");
             _contextBtn.Visible = true;
         }
         else if (hero.Position == map.EntrancePos && map.Depth > _session.Region.MinDepth)
         {
-            _contextBtn.Icon = PixelUiFactory.GetIcon(UiIcon.Stairs, 2);
+            _contextBtn.Icon = PixelUiFactory.GetIcon(UiIcon.Stairs, ctxIconScale);
             _contextBtn.Text = _app.Text("ui.ascend");
             _contextBtn.Visible = true;
         }
@@ -1577,13 +1585,58 @@ public partial class DungeonSceneController : Control
         UpdateBlockingState();
     }
 
+    private static void LayoutQuickSlotIcon(QuickSlotUi slotUi, Texture2D? rawTex, int uiScale)
+    {
+        var trimmed = (Texture2D?)PixelUiFactory.GetTrimmedTexture(rawTex) ?? rawTex;
+        slotUi.ItemIcon.Texture = trimmed;
+        if (trimmed == null)
+        {
+            slotUi.ItemIcon.Visible = false;
+            return;
+        }
+
+        Vector2 btnSize = slotUi.Button.CustomMinimumSize;
+        Vector2 texSize = trimmed.GetSize();
+        int iconScale = Math.Max(1, uiScale);
+        float maxDim = MathF.Max(12f, MathF.Min(btnSize.X, btnSize.Y) - 6f * uiScale);
+        float drawW = texSize.X * iconScale;
+        float drawH = texSize.Y * iconScale;
+        if (drawW > maxDim || drawH > maxDim)
+        {
+            float f = MathF.Min(maxDim / MathF.Max(1f, drawW), maxDim / MathF.Max(1f, drawH));
+            drawW = MathF.Floor(drawW * f);
+            drawH = MathF.Floor(drawH * f);
+        }
+        slotUi.ItemIcon.Size = new Vector2(drawW, drawH);
+        slotUi.ItemIcon.Position = new Vector2(
+            MathF.Floor((btnSize.X - drawW) * 0.5f),
+            MathF.Floor((btnSize.Y - drawH) * 0.5f));
+        slotUi.ItemIcon.Visible = true;
+    }
+
+    private Texture2D? ResolvePlaceholderIcon(ItemDefinition def)
+    {
+        string sheetId = def.SpriteSheetId ?? "base:items_sheet";
+        if (!_app.Data.Database.Sprites.TryGet(sheetId, out var sheet))
+            return null;
+
+        bool identified = def.Identified || def.Identifiable != true || _session.IdentificationState.IsTypeIdentified(def.Id);
+        string key = !identified
+            ? (_session.IdentificationState.GetAppearanceKey(def.Id) ?? def.IconKey ?? "default")
+            : (def.IconKey ?? "default");
+        return _app.Textures.GetNamedFrame(sheet, key)
+            ?? _app.Textures.GetNamedFrame(sheet, def.IconKey ?? "default");
+    }
+
     private void HandleQuickSlotLeftClick(int index)
     {
         if ((uint)index >= 4 || _session.State != SessionState.Playing) return;
         string? itemId = _session.Hero.Inventory.QuickSlots[index];
         if (itemId == null || _session.Hero.Inventory.Find(itemId) == null)
         {
-            // 原版手感：点击空快捷栏直接弹背包选物绑定
+            // 若已有耗尽占位，保持灰态等待补货；右键可覆盖重绑；空槽左键直接弹背包绑定
+            if (_session.Hero.Inventory.QuickSlotPlaceholders[index] != null)
+                return;
             CloseAllModalsExcept(_inventoryDialog);
             _inventoryDialog.OpenForQuickSlot(_session, index);
             UpdateBlockingState();
@@ -1607,39 +1660,44 @@ public partial class DungeonSceneController : Control
         string? itemId = _session.Hero.Inventory.QuickSlots[index];
         if (itemId == null || _session.Hero.Inventory.Find(itemId) is not { } item) return;
 
-        if (item.IsGun)
+        string? action = item.Definition.DefaultAction?.ToLowerInvariant();
+        if (string.IsNullOrWhiteSpace(action)) return;
+
+        switch (action)
         {
-            if (_session.Hero.Inventory.EquippedSlotOf(item) == null)
-                ExecuteSimpleCommand(new EquipItemCommand(item.Id));
-            else if (item.Charges <= 0)
-                ExecuteSimpleCommand(new ReloadGunCommand(item.Id));
-            else
-                BeginTargeting(item, TargetingActionKind.ShootGun);
-            return;
+            case "shoot":
+                if (_session.Hero.Inventory.EquippedSlotOf(item) == null)
+                    ExecuteSimpleCommand(new EquipItemCommand(item.Id));
+                else if (item.Charges <= 0)
+                    ExecuteSimpleCommand(new ReloadGunCommand(item.Id));
+                else
+                    BeginTargeting(item, TargetingActionKind.ShootGun);
+                return;
+
+            case "zap":
+                if (item.Charges > 0)
+                    BeginTargeting(item, TargetingActionKind.ZapWand);
+                return;
+
+            case "activate":
+                if (_session.Hero.Inventory.EquippedSlotOf(item) == null)
+                    ExecuteSimpleCommand(new EquipItemCommand(item.Id));
+                else if (item.Definition.Behaviors.Any(b => b.BehaviorId == "chains_pull"))
+                    BeginTargeting(item, TargetingActionKind.ActivateArtifact);
+                else
+                    ExecuteSimpleCommand(new ActivateArtifactCommand(item.Id));
+                return;
+
+            case "throw":
+                BeginTargeting(item, TargetingActionKind.ThrowItem);
+                return;
         }
 
-        if (item.Definition.Category == "wand" || item.Definition.Subcategory == "wand")
+        if (item.Definition.TargetFilter != null)
         {
-            if (item.Charges > 0)
-                BeginTargeting(item, TargetingActionKind.ZapWand);
-            return;
-        }
-
-        if (item.Definition.Category == "artifact")
-        {
-            if (_session.Hero.Inventory.EquippedSlotOf(item) == null)
-                ExecuteSimpleCommand(new EquipItemCommand(item.Id));
-            else if (item.Definition.Behaviors.Any(b => b.BehaviorId == "chains_pull"))
-                BeginTargeting(item, TargetingActionKind.ActivateArtifact);
-            else
-                ExecuteSimpleCommand(new ActivateArtifactCommand(item.Id));
-            return;
-        }
-
-        if (item.Definition.Category is "missile" or "bomb"
-            || item.Definition.Behaviors.Any(b => b.Trigger == "throw_hit" && b.Trigger != "use" && !item.Definition.Behaviors.Any(u => u.Trigger is null or "use")))
-        {
-            BeginTargeting(item, TargetingActionKind.ThrowItem);
+            CloseAllModalsExcept(_inventoryDialog);
+            _inventoryDialog.OpenForItemTarget(_session, item);
+            UpdateBlockingState();
             return;
         }
 

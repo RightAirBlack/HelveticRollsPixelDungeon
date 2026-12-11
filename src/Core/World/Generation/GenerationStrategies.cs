@@ -8,6 +8,7 @@ public sealed class LevelGenerationContext(LevelMap map, RegionDefinition region
     public LevelMap Map { get; } = map ?? throw new ArgumentNullException(nameof(map));
     public RegionDefinition Region { get; } = region ?? throw new ArgumentNullException(nameof(region));
     public IRandomSource Random { get; } = random ?? throw new ArgumentNullException(nameof(random));
+    internal double DefaultWaterDensity { get; set; } = 0.12;
     public GridRect? EntranceRoom { get; set; }
     public GridRect? ExitRoom { get; set; }
 }

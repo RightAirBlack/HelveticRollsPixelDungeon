@@ -8,7 +8,7 @@ public sealed class SewerBossLevelGenerator : ILevelGenerator
     public void Generate(LevelMap map, RegionDefinition region, IRandomSource random)
     {
         if (map.Width < 13 || map.Height < 15)
-            throw new InvalidDataException($"{region.Id}: 竞技场至少需要 13×15 格。");
+            throw new InvalidDataException($"{region.Id}: The arena requires at least 13 by 15 tiles.");
         int middle = map.Width / 2;
         GridRect hall = new(middle - 2, map.Height - 5, 5, 4);
         GridRect arena = new(2, 2, map.Width - 4, hall.Y - 3);

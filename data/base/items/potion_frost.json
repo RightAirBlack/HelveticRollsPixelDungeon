@@ -4,7 +4,7 @@
   "description_key": "items.potion_frost.description",
   "category": "potion",
   "subcategory": "potion",
-  "default_action": "drink",
+  "default_action": "throw",
   "aspects": {
     "glass": 1
   },
@@ -36,5 +36,6 @@
         "radius": 1
       }
     }
-  ]
+  ],
+  "corner_icon_index": 83
 }

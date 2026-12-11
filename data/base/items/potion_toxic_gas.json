@@ -4,7 +4,7 @@
   "description_key": "items.potion_toxic_gas.description",
   "category": "potion",
   "subcategory": "potion",
-  "default_action": "drink",
+  "default_action": "throw",
   "aspects": {
     "glass": 1
   },
@@ -50,5 +50,6 @@
         "volume": 25
       }
     }
-  ]
+  ],
+  "corner_icon_index": 85
 }

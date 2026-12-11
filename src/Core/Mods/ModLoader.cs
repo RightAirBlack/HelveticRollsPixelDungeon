@@ -75,7 +75,7 @@ public sealed class ModLoader(IDataFileProvider files)
                 string path = relative?.Replace('\\', '/') ?? "";
                 if (!path.EndsWith(".js", StringComparison.OrdinalIgnoreCase) || path.Contains(':') ||
                     path.Split('/').Any(s => s is "" or "." or ".." || s.EndsWith(' ') || s.EndsWith('.')))
-                    throw new InvalidDataException("需要 Mod 目录内的相对 .js 路径。");
+                    throw new InvalidDataException("Expected a relative .js path within the mod directory.");
                 CheckPhysicalPath(package.Directory, path);
                 return new ModScriptFile(id, path, files.ReadText(root + path));
             }
@@ -95,7 +95,7 @@ public sealed class ModLoader(IDataFileProvider files)
         {
             path = Path.Combine(path, part);
             if ((Directory.Exists(path) || File.Exists(path)) && File.GetAttributes(path).HasFlag(FileAttributes.ReparsePoint))
-                throw new InvalidDataException("脚本路径不可经过符号链接或目录联接。");
+                throw new InvalidDataException("Script paths must not traverse symbolic links or junctions.");
         }
     }
 
@@ -103,7 +103,7 @@ public sealed class ModLoader(IDataFileProvider files)
     {
         var root = ReadPackage(baseDirectory, "manifest.json");
         if (root.Manifest.Id != "base" || root.Manifest.Dependencies.Count != 0)
-            throw new InvalidDataException("基础包的 id 必须为 base，且必须能独立加载。");
+            throw new InvalidDataException("The base package must have ID base and load independently.");
         Dictionary<string, Package> enabled = new(StringComparer.Ordinal) { ["base"] = root };
         foreach (string directory in files.Directories(modsDirectory).Order(StringComparer.Ordinal))
         {
@@ -111,13 +111,13 @@ public sealed class ModLoader(IDataFileProvider files)
             var package = ReadPackage(directory, "mod.json");
             if (!package.Manifest.Enabled) continue;
             if (!enabled.TryAdd(package.Manifest.Id, package))
-                throw new InvalidDataException($"重复的 Mod ID {package.Manifest.Id}：{directory}");
+                throw new InvalidDataException($"Duplicate mod ID {package.Manifest.Id}: {directory}");
         }
 
         foreach (var package in enabled.Values)
             foreach (var dependency in package.Manifest.Dependencies)
                 if (dependency is null || !enabled.ContainsKey(dependency))
-                    throw new InvalidDataException($"Mod {package.Manifest.Id} 缺少已启用的依赖 {dependency}。");
+                    throw new InvalidDataException($"Mod {package.Manifest.Id} requires enabled dependency {dependency}.");
 
         // 基础包固定为第一项。每次只在所有依赖都已完成的候选中按 load_order、id 取第一项；
         // 不能把整个结果按这两项再排序，否则会把低 load_order 的子包移到依赖之前。
@@ -140,7 +140,7 @@ public sealed class ModLoader(IDataFileProvider files)
                     id = enabled[id].Manifest.Dependencies.First(d => !done.Contains(d));
                 }
                 var cycle = chain.Skip(chain.IndexOf(id)).Append(id);
-                throw new InvalidDataException($"Mod 循环依赖：{string.Join(" -> ", cycle)}");
+                throw new InvalidDataException($"Circular mod dependency: {string.Join(" -> ", cycle)}");
             }
             var next = pending[index];
             pending.RemoveAt(index);
@@ -153,10 +153,10 @@ public sealed class ModLoader(IDataFileProvider files)
     private Package ReadPackage(string directory, string filename)
     {
         string path = Join(directory, filename);
-        if (!files.FileExists(path)) throw new InvalidDataException($"缺少清单 {path}");
+        if (!files.FileExists(path)) throw new InvalidDataException($"Missing manifest: {path}");
         var manifest = Decode<ModManifest>(ReadNode(path), path);
         if (string.IsNullOrWhiteSpace(manifest.Id) || manifest.Dependencies is null || manifest.Scripts is null)
-            throw new InvalidDataException($"{path}：需要有效的 id 和 dependencies。");
+            throw new InvalidDataException($"{path}: Expected a valid id and dependencies.");
         return new(manifest, directory);
     }
 
@@ -168,16 +168,16 @@ public sealed class ModLoader(IDataFileProvider files)
             foreach (string path in JsonFiles(package, category))
                 ReadObjects(path, obj =>
                 {
-                    string id = obj["id"]?.GetValue<string>() ?? throw new JsonException("缺少 id。");
+                    string id = obj["id"]?.GetValue<string>() ?? throw new JsonException("Missing id.");
                     if (category == "richtext")
                     {
-                        if (!RichTextFormatter.IsTagName(id)) throw new JsonException($"无效的语义标签 {id}。");
+                        if (!RichTextFormatter.IsTagName(id)) throw new JsonException($"Invalid semantic tag: {id}.");
                     }
                     else
                     {
                         var parts = id.Split(':');
                         if (parts.Length != 2 || parts.Any(string.IsNullOrWhiteSpace) || id.Any(char.IsWhiteSpace))
-                            throw new JsonException($"实体 ID {id} 需要使用完整的 命名空间:本地名。");
+                            throw new JsonException($"Entity ID {id} must use namespace:local_name format.");
                     }
 
                     string mode = obj["merge_mode"]?.GetValue<string>() ?? "replace";
@@ -185,7 +185,7 @@ public sealed class ModLoader(IDataFileProvider files)
                     if (mode == "patch" && entries.TryGetValue(id, out var prior))
                         obj = Patch(prior.Json, obj);
                     else if (mode != "patch" && mode != "replace")
-                        throw new JsonException($"无效的 merge_mode {mode}。");
+                        throw new JsonException($"Invalid merge_mode: {mode}.");
                     entries[id] = new(obj, package.Manifest.Id, path);
                 });
         }
@@ -197,14 +197,14 @@ public sealed class ModLoader(IDataFileProvider files)
             if (definition is SpriteSheetDefinition sprite)
             {
                 try { SpriteTransformMath.Validate(sprite); }
-                catch (ArgumentException ex) { throw new InvalidDataException($"{entry.Path} ({pair.Key})：{ex.Message}", ex); }
+                catch (ArgumentException ex) { throw new InvalidDataException($"{entry.Path} ({pair.Key}): {ex.Message}", ex); }
             }
             if (definition is StatDefinition stat)
             {
                 double min = stat.MinValue ?? double.NegativeInfinity;
                 double max = stat.MaxValue ?? double.PositiveInfinity;
                 if (min > max || (stat.IsInteger && Math.Ceiling(min) > Math.Floor(max)))
-                    throw new InvalidDataException($"{entry.Path} ({pair.Key})：属性范围没有可用值。");
+                    throw new InvalidDataException($"{entry.Path} ({pair.Key}): The stat range contains no valid values.");
             }
             return (definition, entry.Source);
         }));
@@ -234,9 +234,9 @@ public sealed class ModLoader(IDataFileProvider files)
         try
         {
             return JsonNode.Parse(files.ReadText(path), documentOptions: DocumentOptions)
-                ?? throw new JsonException("JSON 根节点为空。");
+                ?? throw new JsonException("The JSON root is null.");
         }
-        catch (JsonException ex) { throw new InvalidDataException($"{path}：{ex.Message}", ex); }
+        catch (JsonException ex) { throw new InvalidDataException($"{path}: {ex.Message}", ex); }
     }
 
     private void ReadObjects(string path, Action<JsonObject> read)
@@ -246,19 +246,19 @@ public sealed class ModLoader(IDataFileProvider files)
         {
             if (node is JsonArray array)
             {
-                foreach (var item in array) read(item as JsonObject ?? throw new JsonException("数组项必须是对象。"));
+                foreach (var item in array) read(item as JsonObject ?? throw new JsonException("Array entries must be objects."));
             }
-            else read(node as JsonObject ?? throw new JsonException("需要对象或对象数组。"));
+            else read(node as JsonObject ?? throw new JsonException("Expected an object or an array of objects."));
         }
         catch (Exception ex) when (ex is JsonException or InvalidOperationException or ArgumentException)
         {
-            throw new InvalidDataException($"{path}：{ex.Message}", ex);
+            throw new InvalidDataException($"{path}: {ex.Message}", ex);
         }
     }
 
     private static T Decode<T>(JsonNode node, string path)
     {
-        try { return node.Deserialize<T>(DefinitionJson.Options) ?? throw new JsonException("定义为空。"); }
-        catch (JsonException ex) { throw new InvalidDataException($"{path}：{ex.Message}", ex); }
+        try { return node.Deserialize<T>(DefinitionJson.Options) ?? throw new JsonException("The definition is null."); }
+        catch (JsonException ex) { throw new InvalidDataException($"{path}: {ex.Message}", ex); }
     }
 }

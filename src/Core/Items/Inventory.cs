@@ -8,19 +8,19 @@ public sealed class ItemInstance
     public ItemInstance(string id, ItemDefinition definition, int quantity = 1)
     {
         ArgumentOutOfRangeException.ThrowIfNegativeOrZero(quantity);
-        if (!definition.Stackable && quantity != 1) throw new ArgumentException("非堆叠物品需要独立实例。");
+        if (!definition.Stackable && quantity != 1) throw new ArgumentException("Non-stackable items require separate instances.");
         (Id, Definition, Quantity) = (id, definition, quantity);
         IsIdentified = definition.Identified;
         EnchantmentId = string.IsNullOrWhiteSpace(definition.DefaultEnchantmentId) ? null : definition.DefaultEnchantmentId;
         MaxCharges = definition.BaseCharges > 0 ? definition.BaseCharges : (int)ExtraNumber("base_cap");
         if (definition.Id == "base:waterskin" && MaxCharges <= 0) MaxCharges = 20;
         Charges = definition.Id == "base:waterskin" ? 0 : MaxCharges;
-        Durability = MaxDurability = definition.BaseDurability;
+        Durability = MaxDurability = IsMissile ? 100f : definition.BaseDurability;
         foreach (var (key, value) in definition.Aspects)
             Aspects[AspectExtensions.Parse(key)] = value;
     }
 
-    public string Id { get; }
+    public string Id { get; private set; }
     public ItemDefinition Definition { get; }
     public int Quantity { get; internal set; }
     private int _upgradeLevel;
@@ -51,20 +51,44 @@ public sealed class ItemInstance
     public int Charges { get; internal set; }
     public int MaxCharges { get; internal set; }
     public double PartialCharge { get; internal set; }
-    public int Durability { get; internal set; }
-    public int MaxDurability { get; internal set; }
+    public float Durability { get; internal set; }
+    public float MaxDurability { get; internal set; }
     public string? Augment { get; internal set; }
     public int FuseRemaining { get; internal set; }
-    public Dictionary<Aspect, int> Aspects { get; } = [];
+    public Dictionary<Aspect, int> Aspects { get; private set; } = [];
     public bool IsCursed => BlessedType == BlessedType.Cursed;
+    internal bool IsMissile => Definition.Category == "missile";
+    public float MaxUses => Definition.BaseDurability * MathF.Pow(2f, UpgradeLevel);
+    public float DurabilityPerUse => IsMissile && MaxUses is > 0 and < 100 ? 100f / MaxUses : 0f;
+    public int StrengthRequirement => IsMissile
+        ? (Definition.StrengthRequirement > 0 ? Definition.StrengthRequirement : 10 + 2 * (Definition.Tier - 1))
+          - (int)((Math.Sqrt(8d * Math.Max(0, UpgradeLevel) + 1) - 1) / 2)
+        : Definition.StrengthRequirement;
+
+    internal bool ExtraFlag(string key, bool fallback = false) =>
+        Definition.Extra.TryGetValue(key, out var value) ? value.ValueKind == System.Text.Json.JsonValueKind.True : fallback;
+
     public bool IsGun => Definition.Category == "gun" || Definition.Subcategory == "gun"
         || string.Equals(Definition.EquipSlot, "SecondaryWeapon", StringComparison.OrdinalIgnoreCase);
+    internal ItemInstance SplitOne(string id)
+    {
+        if (Quantity <= 1) throw new InvalidOperationException("Splitting requires at least two items.");
+        var detached = (ItemInstance)MemberwiseClone();
+        detached.Id = id;
+        detached.Quantity = 1;
+        detached.Aspects = new(Aspects);
+        detached.RefreshBonuses = null;
+        Quantity--;
+        if (IsMissile) Durability = 100f;
+        return detached;
+    }
+
     internal bool CanStackWith(ItemInstance other) =>
-        Definition.Id == other.Definition.Id && UpgradeLevel == other.UpgradeLevel && IsIdentified == other.IsIdentified
+        Definition.Stackable && other.Definition.Stackable && Definition.Id == other.Definition.Id && UpgradeLevel == other.UpgradeLevel && IsIdentified == other.IsIdentified
         && BlessedType == other.BlessedType && BlessedTypeKnown == other.BlessedTypeKnown && EnchantmentId == other.EnchantmentId
         && Augment == other.Augment && FuseRemaining == other.FuseRemaining
         && Charges == other.Charges && MaxCharges == other.MaxCharges && PartialCharge == other.PartialCharge
-        && Durability == other.Durability && MaxDurability == other.MaxDurability && Aspects.Count == other.Aspects.Count
+        && (IsMissile || Durability == other.Durability) && MaxDurability == other.MaxDurability && Aspects.Count == other.Aspects.Count
         && Aspects.All(pair => other.Aspects.TryGetValue(pair.Key, out int value) && pair.Value == value);
 
     internal double ExtraNumber(string key, double fallback = 0) =>
@@ -79,6 +103,8 @@ public sealed class Inventory(int capacity, StatSet stats)
     private readonly List<ItemInstance> _items = [];
     private readonly Dictionary<EquipmentSlot, ItemInstance> _equipment = [];
     private readonly string?[] _quickSlots = new string?[4];
+    private readonly string?[] _quickSlotPlaceholders = new string?[4];
+    public IReadOnlyList<string?> QuickSlotPlaceholders => Array.AsReadOnly(_quickSlotPlaceholders);
     public IReadOnlyList<ItemInstance> Items => _items.AsReadOnly();
     public IReadOnlyList<string?> QuickSlots => Array.AsReadOnly(_quickSlots);
     public int Capacity { get; } = capacity;
@@ -88,20 +114,39 @@ public sealed class Inventory(int capacity, StatSet stats)
     // 装备仍占背包一格；兼容堆叠在满包时也可拾取，快捷栏始终绑定保留下来的实例。
     internal bool Add(ItemInstance item)
     {
-        if (item.Definition.Stackable && _items.Find(item.CanStackWith) is {} stack)
+        if (_items.Find(item.CanStackWith) is {} stack)
         {
             if (stack.Quantity > int.MaxValue - item.Quantity) return false;
-            stack.Quantity += item.Quantity;
+            if (stack.IsMissile)
+            {
+                // Every missile below the top of a stack has full durability.
+                double total = (stack.Quantity + item.Quantity - 2) * 100d + stack.Durability + item.Durability;
+                stack.Quantity = Math.Max(1, (int)Math.Ceiling((total - 0.001) / 100));
+                stack.Durability = (float)Math.Clamp(total - (stack.Quantity - 1) * 100d, 0.001, 100);
+            }
+            else stack.Quantity += item.Quantity;
+            item = stack;
         }
         else if (_items.Count < Capacity) _items.Add(item);
         else return false;
+        if (item.Definition.CanQuickSlot)
+            for (int i = 0; i < _quickSlots.Length; i++)
+                if (_quickSlots[i] == null && _quickSlotPlaceholders[i] == item.Definition.Id)
+                    _quickSlots[i] = item.Id;
         return true;
     }
 
     public bool Bind(int slot, string? id)
     {
-        if ((uint)slot >= _quickSlots.Length || id != null && Find(id) == null) return false;
-        _quickSlots[slot] = id;
+        if ((uint)slot >= _quickSlots.Length) return false;
+        var item = id == null ? null : Find(id);
+        if (id != null && item?.Definition.CanQuickSlot != true) return false;
+        if (item != null)
+            for (int i = 0; i < _quickSlots.Length; i++)
+                if (_quickSlotPlaceholders[i] == item.Definition.Id)
+                    _quickSlots[i] = _quickSlotPlaceholders[i] = null;
+        _quickSlots[slot] = item?.Id;
+        _quickSlotPlaceholders[slot] = item?.Definition.Id;
         return true;
     }
 
@@ -177,17 +222,22 @@ public sealed class Inventory(int capacity, StatSet stats)
         return _equipment.Remove(slot);
     }
 
-    internal void Remove(ItemInstance item)
+    internal void Remove(ItemInstance item, bool preserveQuickSlotPlaceholder = false)
     {
         Unequip(item);
         _items.Remove(item);
         for (int i = 0; i < _quickSlots.Length; i++)
-            if (_quickSlots[i] == item.Id) _quickSlots[i] = null;
+            if (_quickSlots[i] == item.Id)
+            {
+                _quickSlots[i] = null;
+                if (!preserveQuickSlotPlaceholder) _quickSlotPlaceholders[i] = null;
+            }
     }
 
     internal void Consume(ItemInstance item)
     {
-        if (--item.Quantity == 0) Remove(item);
+        if (--item.Quantity == 0) Remove(item, preserveQuickSlotPlaceholder: true);
+        else if (item.IsMissile) item.Durability = 100f;
     }
 
     /// <summary>读档还原：直接装入背包并绑定指定装备槽（属性修正已由 StatSet 快照一并恢复，不再重复叠加）。</summary>
@@ -201,8 +251,10 @@ public sealed class Inventory(int capacity, StatSet stats)
         }
     }
 
-    internal void RestoreQuickSlot(int slot, string? itemInstanceId)
+    internal void RestoreQuickSlot(int slot, string? itemInstanceId, string? placeholder)
     {
-        if ((uint)slot < _quickSlots.Length) _quickSlots[slot] = itemInstanceId;
+        if (itemInstanceId != null) Bind(slot, itemInstanceId);
+        else if ((uint)slot < _quickSlots.Length && placeholder != null && !_quickSlotPlaceholders.Contains(placeholder))
+            _quickSlotPlaceholders[slot] = placeholder;
     }
 }

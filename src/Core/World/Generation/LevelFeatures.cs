@@ -9,6 +9,37 @@ internal static class LevelFeatures
     internal static int Integer(RegionDefinition region, string field, int fallback) =>
         region.Extra.TryGetValue(field, out var value) ? value.GetInt32() : fallback;
 
+    internal static void CarveFissures(LevelGenerationContext context)
+    {
+        var (map, region, random) = (context.Map, context.Region, context.Random);
+        double density = region.Extra.TryGetValue("chasm_density", out var field) ? field.GetDouble() : 0.10;
+        if (!(density >= 0 && density <= 1))
+            throw new InvalidDataException($"{region.Id}: chasm_density must be between zero and one.");
+        if (density == 0) return;
+
+        // Trace the solid bank of a room or passage. Door jambs and the outer wall stay solid.
+        var banks = new GridRect(1, 1, map.Width - 2, map.Height - 2).Points()
+            .Where(p => map[p] == TerrainType.Wall && p.Neighbors4().Any(n => map[n] == TerrainType.Floor)
+                && !p.Neighbors4().Any(n => map[n].IsDoor())).ToList();
+        random.Shuffle(banks);
+        var available = banks.ToHashSet();
+        int budget = (int)Math.Ceiling(banks.Count * density);
+        foreach (var seed in banks)
+        {
+            if (budget == 0) break;
+            var p = seed;
+            int length = Math.Min(budget, random.NextInt(3, 8));
+            while (length-- > 0 && available.Remove(p))
+            {
+                map[p] = TerrainType.Chasm;
+                budget--;
+                var next = p.Neighbors4().Where(available.Contains).ToList();
+                if (next.Count == 0) break;
+                p = next[random.NextInt(next.Count)];
+            }
+        }
+    }
+
     internal static void Decorate(LevelMap map, RegionDefinition region, IRandomSource random,
         IEnumerable<GridPoint> area, double defaultWater, double defaultGrass,
         List<GridPoint>? poolSeeds = null, List<GridPoint>? grassSeeds = null)
@@ -17,7 +48,7 @@ internal static class LevelFeatures
             region.Extra.TryGetValue(key, out var value) ? value.GetDouble() : fallback;
         double water = Density("water_density", defaultWater), grass = Density("grass_density", defaultGrass);
         if (!(water >= 0 && grass >= 0 && water + grass <= 1))
-            throw new InvalidDataException($"{region.Id}: 水域与草丛比例必须非负且总和不能超过 1。");
+            throw new InvalidDataException($"{region.Id}: Water and grass densities must be nonnegative and sum to at most one.");
         var floors = area.Where(p => map[p] == TerrainType.Floor).ToList();
         random.Shuffle(floors);
         var available = floors.ToHashSet();
@@ -53,7 +84,9 @@ internal static class LevelFeatures
     internal static void FindPlacements(LevelMap map, RegionDefinition region)
     {
         var seen = ShadowcastFov.Scan(map, map.EntrancePos, Integer(region, "entrance_view_radius", 8));
-        foreach (var p in map.Rooms.SelectMany(room => room.Points()))
+        var area = map.Rooms.Count > 0 ? map.Rooms.SelectMany(room => room.Points())
+            : new GridRect(1, 1, map.Width - 2, map.Height - 2).Points();
+        foreach (var p in area)
         {
             if (seen.Contains(p) || !map.IsPassable(p) || map[p].IsTrap()
                 || p == map.EntrancePos || p == map.ExitPos) continue;

@@ -18,5 +18,7 @@
       "trigger": "use",
       "params": {}
     }
-  ]
+  ],
+  "corner_icon_index": 43,
+  "target_filter": "transmutable"
 }

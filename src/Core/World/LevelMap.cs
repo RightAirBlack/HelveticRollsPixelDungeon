@@ -53,7 +53,7 @@ public sealed partial class LevelMap
     public void PlaceStairs(GridPoint entrance, GridPoint exit)
     {
         if (entrance == exit || !Contains(entrance) || !Contains(exit))
-            throw new ArgumentException("楼梯必须位于两个不同的地图格。");
+            throw new ArgumentException("Stairs must occupy two different cells.");
         if (this[EntrancePos] == TerrainType.Entrance) this[EntrancePos] = TerrainType.Floor;
         if (this[ExitPos] == TerrainType.Exit) this[ExitPos] = TerrainType.Floor;
         this[EntrancePos = entrance] = TerrainType.Entrance;
@@ -65,7 +65,7 @@ public sealed partial class LevelMap
         GridPoint entrance, GridPoint exit, bool isExitLocked)
     {
         if (terrain.Count != _terrain.Length || explored.Count != Explored.Length)
-            throw new InvalidDataException("存档地图尺寸与地形数组长度不匹配。");
+            throw new InvalidDataException("Saved map dimensions do not match the terrain array length.");
         _traps.Clear();
         for (int i = 0; i < _terrain.Length; i++)
         {

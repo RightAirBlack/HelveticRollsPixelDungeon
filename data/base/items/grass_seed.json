@@ -16,7 +16,7 @@
   "sprite_sheet_id": "base:items_sheet",
   "icon_key": "grass_seed",
   "subcategory": "misc_consumable",
-  "default_action": "use",
+  "default_action": "throw",
   "aspects": {
     "wood": 2
   },

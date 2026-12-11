@@ -80,7 +80,7 @@ public class ModScriptTests
             """);
         test.Files["mods/a/mobs/m.json"] = """
             {"id":"base:marsupial_rat","merge_mode":"patch","behaviors":[
-              {"behavior_id":"rat","params":{"tag":"acting"}},{"behavior_id":"standard_ai","trigger":"turn","params":{"flee_fraction":0}}]}
+              {"behavior_id":"rat","params":{"tag":"acting"}},{"behavior_id":"ai_sleeping","trigger":"turn"},{"behavior_id":"ai_wandering","trigger":"turn"},{"behavior_id":"ai_hunting","trigger":"turn"}]}
             """;
         using var game = test.Start();
         var pos = game.Hero.Position + new GridPoint(1, 0);

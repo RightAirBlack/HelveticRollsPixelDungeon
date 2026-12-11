@@ -13,7 +13,6 @@
   "sprite_sheet_id": "base:items_sheet",
   "icon_key": "worn_shortsword",
   "subcategory": "melee",
-  "default_action": "equip",
   "aspects": {
     "steel": 2
   },

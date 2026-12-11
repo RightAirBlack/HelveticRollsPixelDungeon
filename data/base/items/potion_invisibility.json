@@ -25,5 +25,6 @@
   "aspects": {
     "glass": 1
   },
-  "identifiable": true
+  "identifiable": true,
+  "corner_icon_index": 87
 }

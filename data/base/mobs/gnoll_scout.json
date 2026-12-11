@@ -20,24 +20,26 @@
   "loot_table_id": "base:scout_drops",
   "behaviors": [
     {
-      "behavior_id": "ai_sleeping",
-      "trigger": "turn",
-      "params": {}
-    },
-    {
-      "behavior_id": "ai_flee_low_hp",
+      "behavior_id": "ai_fleeing",
       "trigger": "turn",
       "params": {
         "flee_fraction": 0.18
       }
     },
     {
-      "behavior_id": "ai_hunting",
+      "behavior_id": "ai_sleeping",
+      "trigger": "turn",
+      "params": {
+        "wake_cost": 1.0
+      }
+    },
+    {
+      "behavior_id": "ai_wandering",
       "trigger": "turn",
       "params": {}
     },
     {
-      "behavior_id": "ai_wandering",
+      "behavior_id": "ai_hunting",
       "trigger": "turn",
       "params": {}
     }

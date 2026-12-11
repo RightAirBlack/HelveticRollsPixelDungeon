@@ -4,7 +4,6 @@
   "description_key": "items.ring_might.description",
   "category": "ring",
   "subcategory": "ring",
-  "default_action": "equip",
   "aspects": {
     "gold": 1
   },
@@ -14,5 +13,6 @@
   "identifiable": true,
   "stat_bonuses": {
     "base:strength": 2
-  }
+  },
+  "corner_icon_index": 8
 }

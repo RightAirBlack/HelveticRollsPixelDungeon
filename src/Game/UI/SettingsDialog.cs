@@ -448,17 +448,13 @@ public partial class SettingsDialog : Control
         hintLbl.AddThemeColorOverride("font_color", new Color(0.75f, 0.78f, 0.82f));
         box.AddChild(hintLbl);
 
-        var openBindingsBtn = new Button
-        {
-            Text = _app.Text("ui.settings.input.open_bindings"),
-            Icon = PixelUiFactory.GetIcon(UiIcon.Keyboard, Math.Max(1, scale - 1)),
-            CustomMinimumSize = new Vector2(0f, Math.Max(34f, 18f * scale)),
-            SizeFlagsHorizontal = SizeFlags.ExpandFill,
-            FocusMode = FocusModeEnum.None
-        };
-        openBindingsBtn.AddThemeFontSizeOverride("font_size", Math.Clamp(scale * 4 + 4, 13, 18));
-        PixelUiFactory.ApplyButtonChrome(openBindingsBtn, ChromeType.RedButton, btnScale, 8, 4);
-        openBindingsBtn.Pressed += () => _keyBindingsDialog.Open();
+        var (openBindingsBtn, _) = PixelUiFactory.CreateStyledButton(
+            _app.Text("ui.settings.input.open_bindings"),
+            PixelUiFactory.GetIcon(UiIcon.Keyboard, Math.Clamp(scale, 2, 3)),
+            ChromeType.RedButton,
+            scale,
+            () => _keyBindingsDialog.Open(),
+            minHeight: (int)MathF.Max(36f, 18f * scale));
         box.AddChild(openBindingsBtn);
 
         var conflicts = kb.DetectConflicts();
@@ -509,19 +505,18 @@ public partial class SettingsDialog : Control
             $"[color=#FFE488]{_app.Text("ui.settings.data.loaded_mods", new Dictionary<string, object?> { ["count"] = _app.Data.LoadedMods.Count })}[/color]\n{modNames}";
         box.AddChild(info);
 
-        var reloadBtn = new Button
-        {
-            Text = _app.Text("ui.settings.data.reload"),
-            Icon = PixelUiFactory.GetIcon(UiIcon.Data, Math.Max(1, scale - 1)),
-            CustomMinimumSize = new Vector2(0f, Math.Max(34f, 13f * scale))
-        };
-        PixelUiFactory.ApplyButtonChrome(reloadBtn, ChromeType.RedButton, Math.Clamp(scale, 2, 3));
-        reloadBtn.Pressed += () =>
-        {
-            _app.ReloadAllData(_app.CurrentLocale);
-            DataReloaded?.Invoke();
-            RebuildLayout();
-        };
+        var (reloadBtn, _) = PixelUiFactory.CreateStyledButton(
+            _app.Text("ui.settings.data.reload"),
+            PixelUiFactory.GetIcon(UiIcon.Data, Math.Clamp(scale, 2, 3)),
+            ChromeType.RedButton,
+            scale,
+            () =>
+            {
+                _app.ReloadAllData(_app.CurrentLocale);
+                DataReloaded?.Invoke();
+                RebuildLayout();
+            },
+            minHeight: (int)MathF.Max(36f, 18f * scale));
         box.AddChild(reloadBtn);
 
         box.AddChild(PixelUiFactory.CreatePixelCheckBox(

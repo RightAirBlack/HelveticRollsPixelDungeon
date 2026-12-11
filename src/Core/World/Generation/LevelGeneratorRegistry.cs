@@ -13,6 +13,11 @@ public sealed class LevelGeneratorRegistry
 {
     private readonly Dictionary<string, ILayoutStrategy> _layouts = new(StringComparer.Ordinal)
     {
+        ["vanilla"] = new GridRoomsLayoutStrategy(RoomLayout.Vanilla),
+        ["sewer"] = new GridRoomsLayoutStrategy(RoomLayout.Sewer),
+        ["prison"] = new GridRoomsLayoutStrategy(RoomLayout.Prison),
+        ["cave"] = new GridRoomsLayoutStrategy(RoomLayout.Cave),
+        ["hall"] = new GridRoomsLayoutStrategy(RoomLayout.Hall),
         ["grid_rooms"] = new GridRoomsLayoutStrategy(),
         ["loop_rooms"] = new LoopRoomsLayoutStrategy(),
         ["cavern"] = new CavernLayoutStrategy()
@@ -32,13 +37,12 @@ public sealed class LevelGeneratorRegistry
 
     public LevelGeneratorRegistry()
     {
-        _generators = new(StringComparer.Ordinal)
-        {
-            ["standard_rooms"] = new StandardRoomLevelGenerator(),
-            ["loop_rooms"] = new ModularLevelGenerator(_layouts["loop_rooms"], _decorations["standard_decoration"], _placements["standard_placement"]),
-            ["cavern"] = new ModularLevelGenerator(_layouts["cavern"], _decorations["standard_decoration"], _placements["standard_placement"]),
-            ["sewer_boss"] = new SewerBossLevelGenerator()
-        };
+        _layouts.Add("demon", _layouts["vanilla"]);
+        _generators = new(StringComparer.Ordinal);
+        foreach (var (id, layout) in _layouts)
+            _generators.Add(id, new ModularLevelGenerator(layout, _decorations["standard_decoration"], _placements["standard_placement"]));
+        _generators.Add("standard_rooms", _generators["grid_rooms"]);
+        _generators.Add("sewer_boss", new SewerBossLevelGenerator());
     }
 
     public void Register(string generatorId, ILevelGenerator generator)
@@ -85,7 +89,7 @@ public sealed class LevelGeneratorRegistry
             ? ResolveModular(region)
             : (id != null && _generators.TryGetValue(id, out var registered)
                 ? registered
-                : throw new InvalidDataException($"{region.Id}: 未注册的 {key} '{id}'。"));
+                : throw new InvalidDataException($"{region.Id}: Unregistered {key} '{id}'."));
 
         var stream = source as SeededRandom ?? new SeededRandom(DrawSeed(source));
         long seed = stream.State;
@@ -98,7 +102,7 @@ public sealed class LevelGeneratorRegistry
         return map;
 
         int RollDimension(int min, int max) => min > 0 && min <= max && max < int.MaxValue
-            ? random.NextInt(min, max + 1) : throw new InvalidDataException($"{region.Id}: 地图尺寸范围无效。");
+            ? random.NextInt(min, max + 1) : throw new InvalidDataException($"{region.Id}: Invalid map dimension range.");
     }
 
     private ModularLevelGenerator ResolveModular(RegionDefinition region)
@@ -108,11 +112,11 @@ public sealed class LevelGeneratorRegistry
         string placementId = ReadExtraString(region, "placement_strategy", "standard_placement");
 
         if (!_layouts.TryGetValue(layoutId, out var layout))
-            throw new InvalidDataException($"{region.Id}: 未注册的 layout_strategy '{layoutId}'。");
+            throw new InvalidDataException($"{region.Id}: Unregistered layout_strategy '{layoutId}'.");
         if (!_decorations.TryGetValue(decorationId, out var decoration))
-            throw new InvalidDataException($"{region.Id}: 未注册的 decoration_strategy '{decorationId}'。");
+            throw new InvalidDataException($"{region.Id}: Unregistered decoration_strategy '{decorationId}'.");
         if (!_placements.TryGetValue(placementId, out var placement))
-            throw new InvalidDataException($"{region.Id}: 未注册的 placement_strategy '{placementId}'。");
+            throw new InvalidDataException($"{region.Id}: Unregistered placement_strategy '{placementId}'.");
 
         return new ModularLevelGenerator(layout, decoration, placement);
     }

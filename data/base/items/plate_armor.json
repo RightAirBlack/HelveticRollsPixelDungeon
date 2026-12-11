@@ -4,7 +4,6 @@
   "description_key": "items.plate_armor.description",
   "category": "armor",
   "subcategory": "armor",
-  "default_action": "equip",
   "aspects": {
     "steel": 5
   },

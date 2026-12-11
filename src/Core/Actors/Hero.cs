@@ -31,16 +31,16 @@ public sealed class Hero : Character
         _template = definition;
         foreach (var (behavior, p) in session.Behaviors.Bind<IHeroSetupBehavior>(definition.Behaviors, "setup"))
             behavior.Configure(this, p);
-        if (Inventory == null) throw new InvalidDataException($"{definition.Id}: 缺少英雄初始配置。");
+        if (Inventory == null) throw new InvalidDataException($"{definition.Id}: Missing hero starting configuration.");
         foreach (string id in definition.StartingEquipment.Concat(definition.StartingInventory))
         {
             var item = session.CreateItem(id);
             item.IsIdentified = session.IdentificationState.GetAppearanceKey(id) == null;
-            if (!Inventory.Add(item)) throw new InvalidDataException("初始物品超出容量。");
+            if (!Inventory.Add(item)) throw new InvalidDataException("Starting items exceed inventory capacity.");
         }
         foreach (string id in definition.StartingEquipment)
             if (!Inventory.Equip(Inventory.Items.First(i => i.Definition.Id == id && Inventory.EquippedSlotOf(i) == null)))
-                throw new InvalidDataException($"初始装备无效 {id}。");
+                throw new InvalidDataException($"Invalid starting equipment: {id}.");
         for (int i = 0; i < definition.QuickSlots.Count; i++)
             if (definition.QuickSlots[i] is {} id)
                 Inventory.Bind(i, Inventory.Items.First(item => item.Definition.Id == id).Id);
@@ -67,7 +67,7 @@ public sealed class Hero : Character
                 _rules = p;
                 Inventory = new(p.Int("capacity"), Stats);
             }
-        if (Inventory == null) throw new InvalidDataException($"{definition.Id}: 缺少英雄初始配置。");
+        if (Inventory == null) throw new InvalidDataException($"{definition.Id}: Missing hero starting configuration.");
     }
 
     internal void RestoreHungerStage(HungerStage stage) => HungerStage = stage;

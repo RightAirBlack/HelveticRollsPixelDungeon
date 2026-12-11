@@ -14,6 +14,7 @@ public interface IItemUseBehavior
 
 public sealed record ItemUse(GameSession Session, ItemInstance Item, ItemInstance? TargetItem, Mob? TargetMob)
 {
+    internal bool ProjectileHit { get; set; }
     public Common.GridPoint? TargetPosition { get; init; }
     public string? ChoiceParam { get; init; }
 }
@@ -64,7 +65,7 @@ public sealed class BehaviorRegistry : IBehaviorRegistry
 
     public T Resolve<T>(string id) where T : class =>
         _handlers.TryGetValue((typeof(T), id), out var handler) ? (T)handler
-            : _parent?.Resolve<T>(id) ?? throw new InvalidDataException($"未注册的 {typeof(T).Name} 行为 {id}。");
+            : _parent?.Resolve<T>(id) ?? throw new InvalidDataException($"Unregistered {typeof(T).Name} behavior: {id}.");
 
     public void RegisterOrReplace<T>(string id, T behavior) where T : class
     {
@@ -78,10 +79,10 @@ public sealed class BehaviorRegistry : IBehaviorRegistry
         registry.Register<IHeroSetupBehavior>("warrior_rules", new HeroSetup());
         ItemBehaviors.Register(registry);
         registry.Register<IFacilityBehavior>("open_alchemy_pot", new OpenAlchemyPot());
-        registry.Register<IMobBehavior>("standard_ai", new StandardAi());
         registry.Register<IMobBehavior>("ai_sleeping", new SleepingAi());
         registry.Register<IMobBehavior>("ai_passive", new PassiveAi());
-        registry.Register<IMobBehavior>("ai_flee_low_hp", new FleeLowHpAi());
+        registry.Register<IMobBehavior>("ai_fleeing", new FleeingAi());
+        registry.Register<IMobBehavior>("ai_flee_low_hp", new FleeingAi());
         registry.Register<IMobBehavior>("ai_hunting", new HuntingAi());
         registry.Register<IMobBehavior>("ai_wandering", new WanderingAi());
         registry.Register<IMobBehavior>("water_heal", new WaterHealAi());
@@ -95,7 +96,7 @@ public sealed class BehaviorRegistry : IBehaviorRegistry
         registry.Register<IBuffBehavior>("sense_mobs", new SenseMobs());
         registry.Register<IBuffBehavior>("apparition", new Apparition());
         registry.Register<IBuffBehavior>("ooze_dot", new WashableDamageOverTime());
-        registry.Register<IBuffBehavior>("bleeding_dot", new Bleeding());
+        registry.Register<IBuffBehavior>("bleeding_dot", new MissileBleeding());
         registry.Register<IBuffBehavior>("starving_dot", new Starvation());
         registry.Register<IBuffBehavior>("regeneration", new Regeneration());
         registry.Register<IBuffBehavior>("frozen", new FrozenBuff());
@@ -103,7 +104,6 @@ public sealed class BehaviorRegistry : IBehaviorRegistry
         registry.Register<IBuffBehavior>("well_fed", new WellFedBuff());
         registry.Register<IMobBehavior>("chance_apply_buff_on_hit", new InflictBuff());
         registry.Register<IMobBehavior>("split_on_hit", new SplitOnHit());
-        registry.Register<IMobBehavior>("goo_boss_ai", new GooBoss());
         return registry;
     }
 }

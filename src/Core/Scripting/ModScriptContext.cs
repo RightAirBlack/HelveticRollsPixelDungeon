@@ -33,7 +33,7 @@ internal sealed class ModScriptContext : IDisposable
         var register = new ClrFunction(_engine, "register", (_, a) =>
         {
             if (_loading == null || _host.CallbackDepth != 0)
-                throw new InvalidOperationException("仅可在加载脚本时注册回调。");
+                throw new InvalidOperationException("Callbacks can only be registered during script loading.");
             string id = a[1].AsString();
             _pending.Add(_host.PrepareRegistration(a[0].AsString(), id, new(this, _loading, id, a[2])));
             return JsValue.Undefined;
@@ -67,7 +67,7 @@ internal sealed class ModScriptContext : IDisposable
         {
             // 发布事件和 game 调用可同步进入另一个 Mod；跨引擎调用同样限制深度。
             if (_host.CallbackDepth > _host.Options.RecursionDepth)
-                throw new InvalidOperationException("超过脚本宿主的嵌套回调深度。");
+                throw new InvalidOperationException("Script callback nesting limit exceeded.");
             // 参数、拦截字段读回和脚本 getter 都在同一个受限调用内执行。
             // 仅在调用成功后采纳返回的布尔值或整数；异常时保留上一处理器的结果。
             return _engine.Call(fn, [method, JsonSerializer.Serialize(dto, ScriptGameApi.Json)]);
@@ -109,9 +109,9 @@ internal sealed class ModScriptContext : IDisposable
             game.logKey = (key, args = {}) => call('logKey', key, stringify(args));
 
             function bind(kind, id, methods) {
-                if (methods == null || typeof methods !== 'object') throw new TypeError('需要行为对象');
-                if (kind === 'item' && typeof methods.use !== 'function') throw new TypeError('需要 use 方法');
-                if (kind === 'facility' && typeof methods.onInteract !== 'function') throw new TypeError('需要 onInteract 方法');
+                if (methods == null || typeof methods !== 'object') throw new TypeError('Expected a behavior object');
+                if (kind === 'item' && typeof methods.use !== 'function') throw new TypeError('Expected a use method');
+                if (kind === 'facility' && typeof methods.onInteract !== 'function') throw new TypeError('Expected an onInteract method');
                 register(kind, id, (method, json) => {
                     const fn = methods[method];
                     if (fn === undefined) return method === 'canUse';
@@ -125,12 +125,12 @@ internal sealed class ModScriptContext : IDisposable
             mod.registerBuffBehavior = (id, b) => bind('buff', id, b);
             mod.registerFacilityBehavior = (id, b) => bind('facility', id, b);
             mod.onEvent = (name, fn) => {
-                if (typeof fn !== 'function') throw new TypeError('需要事件处理函数');
+                if (typeof fn !== 'function') throw new TypeError('Expected an event handler function');
                 register('event', name, (_, json) => { fn(readonly(parse(json))); });
             };
             for (const name of ['onBeforeDamage','onBeforeTurn','onBeforeItemUse']) {
                 mod[name] = fn => {
-                    if (typeof fn !== 'function') throw new TypeError('需要拦截函数');
+                    if (typeof fn !== 'function') throw new TypeError('Expected an interceptor function');
                     register('hook', name, (_, json) => {
                         const ctx = parse(json);
                         fn(ctx);

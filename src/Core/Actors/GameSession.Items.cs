@@ -25,6 +25,7 @@ public sealed partial class GameSession
 
     private void Drop(ItemInstance item, GridPoint position)
     {
+        OpenDoorAt(position);
         _ground.Add(item.Id, item);
         Map.GroundItems.Add(new(item.Id, position));
         Events.Publish(new ItemDroppedEvent(item.Id, item.Definition.Id, position));
@@ -50,20 +51,25 @@ public sealed partial class GameSession
         if (isGold) RunStats.GoldCollected += Math.Max(0, item.Quantity);
         _ground.Remove(floorItem.ItemInstanceId);
         Map.GroundItems.Remove(floorItem);
+        CloseEmptyDoor(floorItem.Position);
         Events.Publish(new ItemPickedUpEvent(item.Id, item.Definition.Id));
         return 1;
     }
+
+    public bool CanSelectTargetItem(ItemInstance source, ItemInstance target) =>
+        Hero.Inventory.Find(source.Id) == source && Hero.Inventory.Find(target.Id) == target && source != target
+        && !Locked(source) && ItemBehaviors.CanSelectTarget(new(this, source, target, null));
 
     private int Use(string id, string? targetId, string? choiceParam = null)
     {
         if (Hero.Inventory.Find(id) is not { } item) return 0;
         if (Locked(item)) return 0;
         var target = targetId == null ? null : Hero.Inventory.Find(targetId);
-        if (targetId != null && target == null) return 0;
+        if (targetId != null && (target == null || !CanSelectTargetItem(item, target))) return 0;
+        if (target == null && item.Definition.TargetFilter != null) return 0;
         if (ItemUseCancelled(item, null)) return 0;
         var context = new ItemUse(this, item, target, null) { ChoiceParam = choiceParam };
         if (!RunItemHooks(context, "use")) return 0;
-        _heroJustMoved = false;
         RecordUse(item);
         PublishUseItemActionEvent(item);
         if (item.Definition.Category == "food") RunStats.FoodEaten++;
@@ -122,15 +128,14 @@ public sealed partial class GameSession
             || item.Definition.Behaviors.Any(b => b.Trigger == "shatter")
             || (item.Definition.Category is "stone" or "runestone" && item.Definition.Behaviors.Any(b => b.Trigger == "throw_hit")));
 
-        var projectile = item.Quantity == 1 ? item : RestoreItem(SaveItem(item) with
-        { Id = $"item-{++_serial:D8}", Quantity = 1 }, Save.SaveConstants.CurrentSaveVersion);
-        if (item.Quantity > 1) item.Quantity--;
-        else Hero.Inventory.Remove(item);
+        var projectile = item;
+        if (item.Quantity > 1) projectile = item.SplitOne($"item-{++_serial:D8}");
+        else Hero.Inventory.Remove(item, preserveQuickSlotPlaceholder: true);
 
+        OpenDoorAt(position);
         Events.Publish(new ProjectileFiredEvent(Hero.Id, item.Definition.Id, Hero.Position, position, "throw"));
 
-        bool instantShuriken = item.Definition.Id == "base:shuriken" && _heroJustMoved;
-        _heroJustMoved = false;
+        bool instant = item.ExtraFlag("instant_after_move") && _heroJustMoved;
 
         if (isBomb)
         {
@@ -144,6 +149,7 @@ public sealed partial class GameSession
         var context = new ItemUse(this, projectile, null, enemy) { TargetPosition = position };
         bool hitEffect = enemy != null && RunItemHooks(context, "throw_hit");
 
+        double returnTurns = projectile.ExtraNumber("boomerang_return_turns");
         if (shatters)
         {
             if (!hitEffect) RunItemHooks(context, "shatter");
@@ -154,22 +160,23 @@ public sealed partial class GameSession
                 Events.Publish(new ItemVisualActionEvent(Hero.Id, projectile.Definition.Id, "shatter", position, "shatter"));
             }
         }
-        else if (projectile.Definition.Id == "base:heavy_boomerang")
+        else if (context.ProjectileHit && projectile.IsMissile &&
+            (projectile.Durability -= projectile.DurabilityPerUse) <= 0.001f)
         {
-            _floor.PendingBoomerangs.Add((projectile, position, 2));
+            Events.Publish(new ItemVisualActionEvent(Hero.Id, projectile.Definition.Id, "shatter", position, "shatter"));
         }
-        else if (enemy != null && enemy.IsAlive && projectile.Definition.Category == "missile"
-            && (projectile.MaxDurability <= 0 || --projectile.Durability > 0))
-        {
+        else if (returnTurns > 0)
+            _floor.PendingBoomerangs.Add((projectile, position, returnTurns));
+        else if (context.ProjectileHit && enemy is { IsAlive: true } && projectile.IsMissile && projectile.ExtraFlag("sticky", true))
             enemy.AttachedMissiles.Add(projectile);
-        }
-        else if (enemy == null || projectile.MaxDurability <= 0 || --projectile.Durability > 0)
-        {
+        else
             Drop(projectile, position);
-        }
 
-        // Instant shuriken takes effectively 0 turns while still advancing Actions so UI updates.
-        return instantShuriken ? 0.0001 : 1;
+        if (instant) return 0.0001;
+        if (!item.IsMissile) return 1;
+        int missingStrength = Math.Max(0, item.StrengthRequirement - (int)Hero.Stat("strength"));
+        double delay = item.Augment switch { "speed" => 2d / 3, "damage" => 5d / 3, _ => 1 };
+        return delay * Math.Pow(1.2, missingStrength) / Math.Max(0.1, Hero.Stat("attack_speed"));
     }
 
     private (GridPoint, Mob?) Trace(GridPoint target, BallisticaFlags flags = BallisticaFlags.MagicBolt)

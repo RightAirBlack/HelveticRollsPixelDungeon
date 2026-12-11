@@ -1,8 +1,8 @@
-using System.Text.Json;
 using System.Text.RegularExpressions;
 using HelveticRolls.Core.Actors;
 using HelveticRolls.Core.Behaviors;
 using HelveticRolls.Core.Data;
+using HelveticRolls.Core.Localization;
 
 namespace HelveticRolls.Core.Tests;
 
@@ -62,20 +62,6 @@ public class SewerDataTests
         }
     }
 
-    internal static Dictionary<string, string> ReadLocale(string locale, string? pack = null)
-    {
-        using var document = JsonDocument.Parse(File.ReadAllText(Path.Combine(pack ?? DungeonScenario.Pack, "i18n", locale + ".json")));
-        Dictionary<string, string> entries = [];
-        Flatten("", document.RootElement);
-        return entries;
-
-        void Flatten(string prefix, JsonElement node)
-        {
-            foreach (var field in node.EnumerateObject())
-            {
-                if (field.Value.ValueKind == JsonValueKind.Object) Flatten(prefix + field.Name + ".", field.Value);
-                else entries.Add(prefix + field.Name, field.Value.GetString()!);
-            }
-        }
-    }
+    internal static Dictionary<string, string> ReadLocale(string locale, string? pack = null) =>
+        JsonLocalizationService.Parse(File.ReadAllText(Path.Combine(pack ?? DungeonScenario.Pack, "i18n", locale + ".json")));
 }

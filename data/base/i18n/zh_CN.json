@@ -790,7 +790,7 @@
   "ui.bag.enchantment": "词缀：{name} —— {desc}",
   "ui.bag.charges": "充能 / 弹匣：{cur}/{max}",
   "ui.bag.durability": "耐久度：{cur}/{max}",
-  "ui.bag.aspects": "要素：{aspects}",
+  "ui.bag.aspects": "性相：{aspects}",
   "ui.bag.cursed_locked": "这件装备受到诅咒，无法卸下或丢弃！",
   "ui.shoot": "射击",
   "ui.reload": "装填",

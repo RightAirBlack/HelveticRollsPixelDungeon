@@ -13,7 +13,7 @@ internal static class LootRoller
 
         IEnumerable<(ItemDefinition, int)> Visit(string id)
         {
-            if (!active.Add(id)) throw new InvalidDataException($"掉落表循环引用 {id}");
+            if (!active.Add(id)) throw new InvalidDataException($"Loot table cycle at {id}.");
             var candidates = db.LootTables[id].Entries.Where(e => depth >= (e.MinDepth ?? depth)
                 && depth <= (e.MaxDepth ?? depth) && e.Weight > 0).Select(e => (e, e.Weight)).ToArray();
             if (candidates.Length > 0)

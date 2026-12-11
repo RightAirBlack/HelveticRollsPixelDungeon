@@ -23,5 +23,7 @@
   "aspects": {
     "paper": 2
   },
-  "identifiable": true
+  "identifiable": true,
+  "corner_icon_index": 33,
+  "target_filter": "unidentified"
 }

@@ -11,7 +11,6 @@
   "sprite_sheet_id": "base:items_sheet",
   "icon_key": "cloth_armor",
   "subcategory": "armor",
-  "default_action": "equip",
   "aspects": {
     "fabric": 1
   },

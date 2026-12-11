@@ -22,7 +22,7 @@ public sealed class ModScriptHost(LoadedGameData data, ScriptSandboxOptions? san
 
     internal void Attach(GameSession session)
     {
-        if (_session != null || _disposed) throw new InvalidOperationException("脚本宿主已绑定会话。");
+        if (_session != null || _disposed) throw new InvalidOperationException("The script host is already bound or disposed.");
         _session = session;
         var packages = data.ScriptFiles.ToLookup(f => f.ModId, StringComparer.Ordinal);
         foreach (var mod in data.LoadedMods)
@@ -96,7 +96,7 @@ public sealed class ModScriptHost(LoadedGameData data, ScriptSandboxOptions? san
                     if (!_hooks.TryGetValue(id, out var handlers)) _hooks.Add(id, handlers = []);
                     handlers.Add(callback);
                 };
-            default: throw new ArgumentException("未知注册类型。");
+            default: throw new ArgumentException("Unknown registration type.");
         }
     }
 

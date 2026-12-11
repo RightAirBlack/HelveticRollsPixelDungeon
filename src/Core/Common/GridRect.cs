@@ -22,7 +22,7 @@ public readonly record struct GridRect(int X, int Y, int Width, int Height)
 	/// <summary>偶数尺寸取中间偏右、偏下的格点。空区域没有中心格。</summary>
 	[JsonIgnore]
 	public GridPoint Center => IsEmpty
-		? throw new InvalidOperationException("空矩形没有中心格。")
+		? throw new InvalidOperationException("An empty rectangle has no center cell.")
 		: new(X + Width / 2, Y + Height / 2);
 
 	public bool Contains(GridPoint point) =>
@@ -69,7 +69,7 @@ public readonly record struct GridRect(int X, int Y, int Width, int Height)
 	private static int ValidateExtent(int origin, int size, string name)
 	{
 		if (size < 0 || (long)origin + size > (long)int.MaxValue + 1)
-			throw new ArgumentOutOfRangeException(name, "尺寸必须非负，且所有格点坐标必须可表示。");
+			throw new ArgumentOutOfRangeException(name, "Dimensions must be nonnegative and all cell coordinates must be representable.");
 		return size;
 	}
 }

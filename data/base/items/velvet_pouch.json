@@ -4,7 +4,6 @@
   "description_key": "items.velvet_pouch.description",
   "category": "misc_equipment",
   "subcategory": "misc_equipment",
-  "default_action": "equip",
   "aspects": {
     "fabric": 1
   },

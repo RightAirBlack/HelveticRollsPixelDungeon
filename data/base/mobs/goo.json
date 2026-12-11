@@ -16,7 +16,9 @@
     "base:view_distance": 7
   },
   "ai_type": "Sleeping",
-  "tags": ["boss"],
+  "tags": [
+    "boss"
+  ],
   "experience": 10,
   "loot_table_id": "base:boss_drops",
   "behaviors": [
@@ -28,7 +30,34 @@
       }
     },
     {
+      "behavior_id": "ai_fleeing",
+      "trigger": "turn",
+      "params": {
+        "flee_fraction": 0
+      }
+    },
+    {
       "behavior_id": "ai_sleeping",
+      "trigger": "turn",
+      "params": {
+        "wake_cost": 1.0
+      }
+    },
+    {
+      "behavior_id": "chance_apply_buff_on_hit",
+      "trigger": "hit",
+      "params": {
+        "chance": 0.35,
+        "buff_id": "base:ooze"
+      }
+    },
+    {
+      "behavior_id": "unlock_exit_on_death",
+      "trigger": "death",
+      "params": {}
+    },
+    {
+      "behavior_id": "ai_wandering",
       "trigger": "turn",
       "params": {}
     },
@@ -44,26 +73,8 @@
       }
     },
     {
-      "behavior_id": "chance_apply_buff_on_hit",
-      "trigger": "hit",
-      "params": {
-        "chance": 0.35,
-        "buff_id": "base:ooze"
-      }
-    },
-    {
       "behavior_id": "ai_hunting",
       "trigger": "turn",
-      "params": {}
-    },
-    {
-      "behavior_id": "ai_wandering",
-      "trigger": "turn",
-      "params": {}
-    },
-    {
-      "behavior_id": "unlock_exit_on_death",
-      "trigger": "death",
       "params": {}
     }
   ],

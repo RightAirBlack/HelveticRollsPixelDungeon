@@ -1,3 +1,4 @@
+using System.Text.Json;
 using HelveticRolls.Core.Data;
 using HelveticRolls.Core.Localization;
 using HelveticRolls.Core.Mods;
@@ -68,5 +69,102 @@ public class LocalizationTests
         data.Localization.SetLocale("en_US");
         Assert.Equal("Health", data.Localization.T(data.Database.Stats["base:hp"].NameKey));
         Assert.All(data.Database.Stats, stat => Assert.NotEqual(stat.NameKey, data.Localization.T(stat.NameKey)));
+    }
+
+    [Fact]
+    public void FlatNestedAndHybridKeysResolveEquivalentlyAndSupportGetEntries()
+    {
+        const string json = """
+            {
+              "a.b.c": "flat",
+              "nested": { "b": { "c": "nested_val" } },
+              "hybrid_left.mid": { "leaf": "left_val" },
+              "hybrid_right": { "mid.leaf": "right_val" },
+              "empty": {}
+            }
+            """;
+        var parsed = JsonLocalizationService.Parse(json);
+        Assert.Equal(4, parsed.Count);
+        Assert.Equal("flat", parsed["a.b.c"]);
+        Assert.Equal("nested_val", parsed["nested.b.c"]);
+        Assert.Equal("left_val", parsed["hybrid_left.mid.leaf"]);
+        Assert.Equal("right_val", parsed["hybrid_right.mid.leaf"]);
+
+        var service = new JsonLocalizationService("zh_CN");
+        service.MergeJson("zh_CN", json);
+        Assert.Equal("flat", service.T("a.b.c"));
+        Assert.Equal("nested_val", service.T("nested.b.c"));
+        Assert.Equal("left_val", service.T("hybrid_left.mid.leaf"));
+        Assert.Equal("right_val", service.T("hybrid_right.mid.leaf"));
+        Assert.Equal(parsed, service.GetEntries("zh_CN"));
+        Assert.Empty(service.GetEntries("en_US"));
+    }
+
+    [Fact]
+    public void CrossObjectOverridesWorkAcrossArraysAndMods()
+    {
+        var data = TestPacks.Load(
+            ("base/i18n/zh_CN.json", """{"a":{"b":{"c":"base"}}}"""),
+            ("mods/a/mod.json", """{"id":"a"}"""),
+            ("mods/a/i18n/zh_CN.json", """{"a.b.c":"mod_a"}"""),
+            ("mods/b/mod.json", """{"id":"b","dependencies":["a"]}"""),
+            ("mods/b/i18n/zh_CN.json", """[{"a.b":{"c":"arr_1"}},{"a":{"b.c":"arr_2"}}]"""));
+
+        Assert.Equal("arr_2", data.Localization.T("a.b.c"));
+
+        var parsedArray = JsonLocalizationService.Parse("""[{"a.b.c":"1"},{"a":{"b":{"c":"2"}}}]""");
+        Assert.Equal("2", parsedArray["a.b.c"]);
+    }
+
+    [Theory]
+    [InlineData("""{"a.b.c":"1","a":{"b":{"c":"2"}}}""")]
+    [InlineData("""{"a.b":{"c":"1"},"a":{"b.c":"2"}}""")]
+    public void DuplicateKeyWithinSameObjectThrowsJsonException(string json)
+    {
+        Assert.Throws<JsonException>(() => JsonLocalizationService.Parse(json));
+    }
+
+    [Fact]
+    public void DuplicateKeyWithinSameObjectThroughModLoaderThrowsInvalidDataException()
+    {
+        Assert.Throws<InvalidDataException>(() => TestPacks.Load(
+            ("base/i18n/zh_CN.json", """{"a.b.c":"1","a":{"b":{"c":"2"}}}""")));
+    }
+
+    [Theory]
+    [InlineData("""{"":"x"}""")]
+    [InlineData("""{".a":"x"}""")]
+    [InlineData("""{"a.":"x"}""")]
+    [InlineData("""{"a..b":"x"}""")]
+    [InlineData("""{"a. .b":"x"}""")]
+    [InlineData("""{"a. b":"x"}""")]
+    [InlineData("""{"a ":{"b":"x"}}""")]
+    [InlineData("""{"a":{"":"x"}}""")]
+    [InlineData("""{"a.b":123}""")]
+    [InlineData("""{"a.b":true}""")]
+    [InlineData("""{"a.b":null}""")]
+    [InlineData("""{"a.b":["x"]}""")]
+    public void InvalidKeysOrNonStringLeavesThrowJsonException(string json)
+    {
+        Assert.Throws<JsonException>(() => JsonLocalizationService.Parse(json));
+    }
+
+    [Fact]
+    public void ParseAndMergeJsonSupportCommentsAndTrailingCommas()
+    {
+        const string json = """
+            {
+              // comment
+              "a.b": {
+                "c": "ok",
+              },
+            }
+            """;
+        var parsed = JsonLocalizationService.Parse(json);
+        Assert.Equal("ok", parsed["a.b.c"]);
+
+        var service = new JsonLocalizationService("zh_CN");
+        service.MergeJson("zh_CN", json);
+        Assert.Equal("ok", service.T("a.b.c"));
     }
 }

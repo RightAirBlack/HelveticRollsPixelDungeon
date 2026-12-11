@@ -3,6 +3,7 @@
   "name_key": "items.throwing_stone.name",
   "description_key": "items.throwing_stone.description",
   "category": "missile",
+  "identified": true,
   "stackable": true,
   "behaviors": [
     {
@@ -22,5 +23,9 @@
     "inorganic": 2
   },
   "tier": 1,
-  "base_durability": 7
+  "base_durability": 7,
+  "strength_requirement": 10,
+  "extra": {
+    "sticky": false
+  }
 }

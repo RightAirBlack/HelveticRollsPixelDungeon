@@ -66,6 +66,9 @@ public sealed record ItemDefinition : NamedDefinition
     public string Category { get; init; } = "";
     public string? Subcategory { get; init; }
     public string? DefaultAction { get; init; }
+    public bool CanQuickSlot => !string.IsNullOrWhiteSpace(DefaultAction);
+    public string? TargetFilter { get; init; }
+    public int? CornerIconIndex { get; init; }
     public string? DefaultEnchantmentId { get; init; }
     public int BaseCharges { get; init; }
     public int BaseDurability { get; init; }

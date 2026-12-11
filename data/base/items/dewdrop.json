@@ -21,7 +21,6 @@
     "glow_particle": "Flow"
   },
   "subcategory": "misc_consumable",
-  "default_action": "use",
   "aspects": {
     "inorganic": 2
   },

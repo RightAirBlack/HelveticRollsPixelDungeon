@@ -3,6 +3,7 @@
   "name_key": "items.shuriken.name",
   "description_key": "items.shuriken.description",
   "category": "missile",
+  "identified": true,
   "subcategory": "thrown",
   "default_action": "throw",
   "aspects": {
@@ -22,5 +23,9 @@
         "max": 8
       }
     }
-  ]
+  ],
+  "strength_requirement": 12,
+  "extra": {
+    "instant_after_move": true
+  }
 }

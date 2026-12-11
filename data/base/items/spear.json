@@ -4,7 +4,6 @@
   "description_key": "items.spear.description",
   "category": "weapon",
   "subcategory": "melee",
-  "default_action": "equip",
   "aspects": {
     "steel": 2
   },

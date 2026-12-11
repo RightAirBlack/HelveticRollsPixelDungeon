@@ -25,5 +25,7 @@
   "aspects": {
     "paper": 2
   },
-  "identifiable": true
+  "identifiable": true,
+  "corner_icon_index": 32,
+  "target_filter": "upgradable"
 }

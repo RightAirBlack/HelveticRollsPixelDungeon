@@ -3,6 +3,7 @@
   "name_key": "items.heavy_boomerang.name",
   "description_key": "items.heavy_boomerang.description",
   "category": "missile",
+  "identified": true,
   "subcategory": "thrown",
   "default_action": "throw",
   "aspects": {
@@ -22,5 +23,9 @@
         "max": 16
       }
     }
-  ]
+  ],
+  "strength_requirement": 16,
+  "extra": {
+    "boomerang_return_turns": 2
+  }
 }

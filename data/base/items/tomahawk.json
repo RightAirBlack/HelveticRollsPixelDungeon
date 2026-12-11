@@ -3,6 +3,7 @@
   "name_key": "items.tomahawk.name",
   "description_key": "items.tomahawk.description",
   "category": "missile",
+  "identified": true,
   "subcategory": "thrown",
   "default_action": "throw",
   "aspects": {
@@ -18,9 +19,16 @@
       "behavior_id": "throw_damage",
       "trigger": "throw_hit",
       "params": {
-        "min": 8,
-        "max": 16
+        "min": 6,
+        "max": 15
       }
     }
-  ]
+  ],
+  "strength_requirement": 16,
+  "extra": {
+    "on_hit_buff": {
+      "id": "base:bleeding",
+      "damage_factor": 0.6
+    }
+  }
 }

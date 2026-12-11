@@ -630,7 +630,7 @@ public partial class RankingsDialog : Control
         _detailStack.AddThemeConstantOverride("separation", -(chromeScale * 5));
 
         UiIcon[] tabIcons = [UiIcon.Rankings, UiIcon.BackpackLrg, UiIcon.Badges];
-        int tabIconScale = Math.Clamp(chromeScale, 2, 2);
+        int tabIconScale = Math.Clamp(chromeScale, 2, 3);
         float tabW = MathF.Max(52f, MathF.Floor((panelW - 44f) / 3.4f));
         for (int i = 0; i < _detailTabButtons.Length; i++)
         {
@@ -902,7 +902,7 @@ public partial class RankingsDialog : Control
             var btn = new Button
             {
                 Text = _app.Text(badge.NameKey),
-                Icon = PixelUiFactory.GetIcon(UiIcon.Badges, 2),
+                Icon = PixelUiFactory.GetIcon(UiIcon.Badges, Math.Clamp(chromeScale, 2, 3)),
                 Alignment = HorizontalAlignment.Left,
                 SizeFlagsHorizontal = SizeFlags.ExpandFill,
                 CustomMinimumSize = new Vector2(0f, 38f),

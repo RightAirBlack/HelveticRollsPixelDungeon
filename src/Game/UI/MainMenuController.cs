@@ -13,6 +13,7 @@ public partial class MainMenuController : Control
 
     private VBoxContainer _buttonsBox = null!;
     private readonly List<HBoxContainer> _buttonRows = [];
+    private readonly List<(Button Button, UiIcon Icon)> _menuButtons = [];
     private Button _playButton = null!;
     private Button _rankingsButton = null!;
     private Button _journalButton = null!;
@@ -146,6 +147,7 @@ public partial class MainMenuController : Control
         _buttonsBox.AddThemeConstantOverride("separation", 8);
         AddChild(_buttonsBox);
         _buttonRows.Clear();
+        _menuButtons.Clear();
 
         _playButton = CreateMenuButton(UiIcon.Enter);
         _playButton.Pressed += OnPlayPressed;
@@ -245,7 +247,7 @@ public partial class MainMenuController : Control
         AddChild(_versionLabel);
     }
 
-    private static Button CreateMenuButton(UiIcon icon)
+    private Button CreateMenuButton(UiIcon icon)
     {
         var btn = new Button
         {
@@ -255,6 +257,7 @@ public partial class MainMenuController : Control
         };
         btn.AddThemeFontSizeOverride("font_size", 20);
         PixelUiFactory.ApplyButtonChrome(btn, ChromeType.GreyButtonTr, scale: 3, padX: 14, padY: 10);
+        _menuButtons.Add((btn, icon));
         return btn;
     }
 
@@ -301,6 +304,17 @@ public partial class MainMenuController : Control
             landscape ? MathF.Max(420f, 224f * uiScale) : MathF.Max(260f, 134f * uiScale));
 
         int fontSize = Math.Clamp((int)MathF.Round(btnH * 0.42f), 14, 21);
+        int menuIconScale = Math.Clamp((int)MathF.Floor((btnH - 12f) / 16f), 2, 3);
+        foreach (var (btn, icon) in _menuButtons)
+            btn.Icon = PixelUiFactory.GetIcon(icon, menuIconScale);
+
+        int cornerScale = Math.Clamp(uiScale, 2, 3);
+        _audioButton.Icon = PixelUiFactory.GetIcon(UiIcon.Audio, cornerScale);
+        float audioSide = MathF.Max(40f, 20f * uiScale);
+        _audioButton.CustomMinimumSize = new Vector2(audioSide, audioSide);
+        _audioButton.OffsetRight = 10f + audioSide;
+        _audioButton.OffsetBottom = 10f + audioSide;
+
         _buttonsBox.AddThemeConstantOverride("separation", vGap);
         foreach (var row in _buttonRows)
         {

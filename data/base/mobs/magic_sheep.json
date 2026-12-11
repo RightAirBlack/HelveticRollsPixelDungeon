@@ -12,10 +12,13 @@
     {
       "behavior_id": "ai_passive",
       "trigger": "turn",
-      "params": {}
+      "params": {
+        "wake_on_damage": false
+      }
     }
   ],
   "tags": [
-    "summoned"
+    "summoned",
+    "neutral"
   ]
 }

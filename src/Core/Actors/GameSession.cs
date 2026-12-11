@@ -25,7 +25,7 @@ public sealed partial class GameSession : IDisposable
         public List<Mob> Mobs { get; } = [];
         public Dictionary<string, Blob> Blobs { get; } = new(StringComparer.Ordinal);
         public double PausedAt { get; set; }
-        public List<(ItemInstance Item, GridPoint From, int TurnsLeft)> PendingBoomerangs { get; } = [];
+        public List<(ItemInstance Item, GridPoint From, double TurnsLeft)> PendingBoomerangs { get; } = [];
     }
 
     private readonly Dictionary<int, Floor> _floors = [];
@@ -115,7 +115,11 @@ public sealed partial class GameSession : IDisposable
         if (ScriptHooks is NullScriptHookDispatcher) return false;
         var ctx = new TurnInterceptDto(ScriptEntities.ActorId(actor.Id));
         ScriptHooks.DispatchBeforeTurn(ctx);
-        if (actor == Hero) _heroTurnCancelled = ctx.Cancelled;
+        if (actor == Hero)
+        {
+            _heroTurnCancelled = ctx.Cancelled;
+            if (ctx.Cancelled) _heroJustMoved = false;
+        }
         return ctx.Cancelled || !actor.IsAlive || State != SessionState.Playing;
     }
 
@@ -144,6 +148,15 @@ public sealed partial class GameSession : IDisposable
     }
 
     internal double Act(IGameCommand command)
+    {
+        var from = Hero.Position;
+        double cost = ActCommand(command);
+        if (cost > 0)
+            _heroJustMoved = command is MoveCommand or InteractCommand && Hero.Position != from;
+        return cost;
+    }
+
+    private double ActCommand(IGameCommand command)
     {
         switch (command)
         {
@@ -214,11 +227,9 @@ public sealed partial class GameSession : IDisposable
     {
         if (Map.BlockingActorAt(target) is Mob enemy && CanMelee(Hero, enemy))
         {
-            _heroJustMoved = false;
             return Combat.Melee(Hero, enemy);
         }
         bool moved = TryStep(Hero, target);
-        if (moved) _heroJustMoved = true;
         return moved ? 1 / Math.Max(0.1, Hero.Stat("move_speed")) : 0;
     }
 
@@ -245,17 +256,9 @@ public sealed partial class GameSession : IDisposable
 
         if (!CanStep(actor, q)) return false;
         var from = actor.Position;
-        // 对照原版 Char.move + Door.leave：离开门格且无物品/角色占格时自动关门。
-        if (IsOpenDoorAt(from) && !Map.GroundItems.Any(g => g.Position == from))
-        {
-            if (!Map.SetFacilityState(from, "closed")) Map[from] = TerrainType.ClosedDoor;
-        }
-        // 对照原版 Char.move + Level.occupyCell + Door.enter：步入关着的门格时直接开门并站入该格，绝不原地卡一回合。
-        if (Map.CanOpenDoor(q))
-        {
-            if (!Map.SetFacilityState(q, "open")) Map[q] = TerrainType.OpenDoor;
-        }
+        OpenDoorAt(q);
         if (!Map.TryMoveActor(actor, q)) return false;
+        CloseEmptyDoor(from);
         if (actor is Mob mob && IsDoorAt(q)) mob.DoorAmbush = true;
         if (Map[q] == TerrainType.HighGrass &&
             (!Map.TryGetFacilityAt(q, out var grass) || grass.Definition.IsInteractable))
@@ -279,17 +282,23 @@ public sealed partial class GameSession : IDisposable
         Map[p] is TerrainType.ClosedDoor or TerrainType.OpenDoor
         || (Map.TryGetFacilityAt(p, out var f) && f.Definition.Tags.Contains("door"));
 
-    private bool IsOpenDoorAt(GridPoint p) =>
-        Map[p] == TerrainType.OpenDoor
-        || (Map.TryGetFacilityAt(p, out var f)
-            && f.Definition.Tags.Contains("door")
-            && string.Equals(f.State, "open", StringComparison.OrdinalIgnoreCase));
+    private void OpenDoorAt(GridPoint position)
+    {
+        if (!Map.CanOpenDoor(position)) return;
+        if (!Map.SetFacilityState(position, "open")) Map[position] = TerrainType.OpenDoor;
+    }
+
+    private void CloseEmptyDoor(GridPoint position)
+    {
+        if (Map[position] != TerrainType.OpenDoor || Map.BlockingActorAt(position) != null
+            || Map.GroundItems.Any(g => g.Position == position)) return;
+        if (!Map.SetFacilityState(position, "closed")) Map[position] = TerrainType.ClosedDoor;
+    }
 
     internal void AfterHeroAction()
     {
         Hero.RefreshVision();
         TickArmedBombs();
-        TickPendingBoomerangs();
         Events.Publish(new TurnAdvancedEvent(++Actions));
     }
 
@@ -328,7 +337,7 @@ public sealed partial class GameSession : IDisposable
             }
         }
         if (!Map.TryPlaceActor(Hero, descending ? Map.EntrancePos : Map.ExitPos))
-            throw new InvalidOperationException("楼梯落点不可用。");
+            throw new InvalidOperationException("Stair landing is unavailable.");
         Hero.RefreshVision();
         Events.Publish(new FloorChangedEvent(depth));
     }
@@ -564,14 +573,14 @@ public sealed partial class GameSession : IDisposable
         Events.Publish(new ExplosionVisualEvent(center, 1, kind));
     }
 
-    private void TickPendingBoomerangs()
+    private void TickPendingBoomerangs(double elapsed)
     {
         if (_floor.PendingBoomerangs.Count == 0) return;
         for (int i = _floor.PendingBoomerangs.Count - 1; i >= 0; i--)
         {
             var entry = _floor.PendingBoomerangs[i];
-            int next = entry.TurnsLeft - 1;
-            if (next > 0)
+            double next = entry.TurnsLeft - elapsed;
+            if (next > 1e-9)
             {
                 _floor.PendingBoomerangs[i] = entry with { TurnsLeft = next };
                 continue;
@@ -587,7 +596,7 @@ public sealed partial class GameSession : IDisposable
     internal Mob SpawnMob(string id, GridPoint position)
     {
         var mob = new Mob(this, Database.Mobs[id], $"mob-{++_serial:D8}");
-        if (!Map.TryPlaceActor(mob, position)) throw new InvalidOperationException("怪物生成格已占用。");
+        if (!Map.TryPlaceActor(mob, position)) throw new InvalidOperationException("Mob spawn cell is occupied.");
         _floor.Mobs.Add(mob);
         Scheduler.Add(mob);
         return mob;

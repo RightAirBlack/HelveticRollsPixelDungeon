@@ -13,7 +13,6 @@
   "sprite_sheet_id": "base:items_sheet",
   "icon_key": "hand_axe",
   "subcategory": "melee",
-  "default_action": "equip",
   "aspects": {
     "steel": 2
   },

@@ -17,6 +17,47 @@ internal static class ItemBehaviors
         public void Use(ItemUse use, JsonElement p) => apply(use, p);
     }
 
+    internal static bool CanSelectTarget(ItemUse use)
+    {
+        var target = use.TargetItem!;
+        var def = target.Definition;
+        bool gear = def.Category is "weapon" or "gun" or "missile" or "armor";
+        return use.Item.Definition.TargetFilter switch
+        {
+            "upgradable" => (gear || def.Category is "wand" or "ring") && !def.Tags.Contains("non_upgradable"),
+            "unidentified" => !target.IsIdentified,
+            "cursed_or_uncertain" => (gear || def.Category is "wand" or "ring" or "artifact" or "misc_equipment")
+                && (target.IsCursed || !target.BlessedTypeKnown || !target.IsIdentified ||
+                    target.EnchantmentId is {} id && use.Session.Database.Enchantments.TryGet(id, out var e) && e.IsCurse),
+            "transmutable" => HasLooseTarget(use)
+                && (gear || def.Category is "ring" or "wand" or "scroll" or "potion" or "artifact")
+                && (target.Quantity == 1 || use.Session.Hero.Inventory.Items.Count < use.Session.Hero.Inventory.Capacity)
+                && Transmutations(use).Length > 0,
+            "enchantable" => gear && Candidates(use, EnchantKind(target)).Length > 0,
+            "stylus_target" => def.Category == "armor" && target.IsIdentified && !target.IsCursed
+                && Candidates(use, "armor_glyph").Length > 0,
+            "augmentable" => gear,
+            "unknown_blessing" => !target.BlessedTypeKnown,
+            "unidentified_consumable" => !target.IsIdentified && def.Category is "potion" or "scroll" or "ring",
+            "wand" => def.Category == "wand",
+            "damaged_missile" => target.IsMissile && target.Durability < target.MaxDurability,
+            "curse_infusion_target" => (gear || def.Category == "wand") && CursePool(use).Length > 0,
+            "alchemize_target" => HasLooseTarget(use) && AlchemyRecipeMatcher.GetEnergyValue(def) > 0,
+            null => LegacyTargetAllowed(use),
+            _ => false
+        };
+    }
+
+    private static bool LegacyTargetAllowed(ItemUse use)
+    {
+        var hooks = use.Session.Behaviors.Bind<IItemUseBehavior>(use.Item.Definition.Behaviors, "use").ToArray();
+        return hooks.Any(h => !h.Behavior.CanUse(use with { TargetItem = null }, h.Params))
+            && hooks.All(h => h.Behavior.CanUse(use, h.Params));
+    }
+
+    private static string EnchantKind(ItemInstance target) =>
+        target.Definition.Category == "armor" ? "armor_glyph" : "weapon_enchant";
+
     internal static void Register(IBehaviorRegistry registry)
     {
         void Add(string id, Action<ItemUse, JsonElement> apply, Func<ItemUse, bool>? allowed = null) =>
@@ -29,7 +70,7 @@ internal static class ItemBehaviors
             u.TargetItem!.UpgradeLevel += p.Int("amount");
             u.Session.Events.Publish(new FlareVisualEvent(u.Session.Hero.Position, 10, 26f, 0.35f, "#66FF88"));
             u.Session.Events.Publish(new ItemVisualActionEvent(u.Session.Hero.Id, u.Item.Definition.Id, "upgrade", u.Session.Hero.Position, "meld"));
-        }, u => u.TargetItem != null && Inventory.TrySlot(u.TargetItem, out _));
+        }, u => u.TargetItem is {} target && (target.IsMissile || target.Definition.Category == "wand" || Inventory.TrySlot(target, out _)));
 
         Add("identify_item", (u, _) => u.Session.Identify(u.TargetItem!),
             u => u.TargetItem is { IsIdentified: false } && u.TargetItem != u.Item);
@@ -64,21 +105,16 @@ internal static class ItemBehaviors
         });
 
         Add("scroll_remove_curse", ApplyRemoveCurse,
-            u => u.TargetItem != null || u.Session.Hero.Inventory.AllEquipped.Values.Any());
+            u => u.TargetItem != null);
 
         foreach (string action in new[] { "stone_enchantment", "stylus" })
-        {
-            string kind = action == "stylus" ? "armor_glyph" : "weapon_enchant";
-            Add(action, (u, _) => ApplyEnchantment(u, kind),
-                u => u.TargetItem != null && Inventory.TrySlot(u.TargetItem, out var slot)
-                    && (kind == "armor_glyph" ? slot == EquipmentSlot.Armor : slot is EquipmentSlot.Weapon or EquipmentSlot.SecondaryWeapon)
-                    && Candidates(u, kind).Length > 0);
-        }
+            Add(action, (u, _) => ApplyEnchantment(u, EnchantKind(u.TargetItem!)),
+                u => u.TargetItem is {} target && (action == "stylus" ? target.Definition.Category == "armor"
+                    : target.Definition.Category is "weapon" or "gun" or "armor" or "missile")
+                    && Candidates(u, EnchantKind(target)).Length > 0);
 
         Add("augment_equipment", ApplyAugmentEquipment,
-            u => u.TargetItem != null && Inventory.TrySlot(u.TargetItem, out var slot)
-                && slot is EquipmentSlot.Weapon or EquipmentSlot.SecondaryWeapon or EquipmentSlot.Armor
-                && (!string.IsNullOrEmpty(u.ChoiceParam) && IsValidAugmentChoice(slot, u.ChoiceParam)));
+            u => u.TargetItem != null && u.ChoiceParam != null && IsValidAugmentChoice(u.TargetItem, u.ChoiceParam));
 
         Add("detect_magic", (u, _) =>
         {
@@ -274,19 +310,11 @@ internal static class ItemBehaviors
     private static void ApplyRemoveCurse(ItemUse u, JsonElement _)
     {
         var hero = u.Session.Hero;
-        var targets = new HashSet<ItemInstance>();
-        if (u.TargetItem != null)
-            targets.Add(u.TargetItem);
-        foreach (var equipped in hero.Inventory.AllEquipped.Values)
-            targets.Add(equipped);
-
-        foreach (var target in targets)
-        {
-            if (target.IsCursed) target.BlessedType = BlessedType.Normal;
-            target.BlessedTypeKnown = true;
-            if (target.EnchantmentId is { } id && u.Session.Database.Enchantments.TryGet(id, out var enchant) && enchant.IsCurse)
-                target.EnchantmentId = null;
-        }
+        var target = u.TargetItem!;
+        if (target.IsCursed) target.BlessedType = BlessedType.Normal;
+        target.BlessedTypeKnown = true;
+        if (target.EnchantmentId is { } id && u.Session.Database.Enchantments.TryGet(id, out var enchant) && enchant.IsCurse)
+            target.EnchantmentId = null;
         u.Session.Events.Publish(new FlareVisualEvent(hero.Position, 14, 30f, 0.45f, "#FFFFFF"));
         u.Session.Events.Publish(new ItemVisualActionEvent(hero.Id, u.Item.Definition.Id, "cleanse", hero.Position, "secret"));
     }
@@ -302,8 +330,8 @@ internal static class ItemBehaviors
         u.Session.Events.Publish(new ItemVisualActionEvent(u.Session.Hero.Id, u.Item.Definition.Id, "enchant", u.Session.Hero.Position, "secret"));
     }
 
-    private static bool IsValidAugmentChoice(EquipmentSlot slot, string choice) =>
-        slot == EquipmentSlot.Armor ? choice is "defense" or "evasion" : choice is "damage" or "speed";
+    private static bool IsValidAugmentChoice(ItemInstance target, string choice) =>
+        target.Definition.Category == "armor" ? choice is "defense" or "evasion" : choice is "damage" or "speed";
 
     private static void ApplyAugmentEquipment(ItemUse u, JsonElement _)
     {
@@ -778,25 +806,72 @@ internal static class ItemBehaviors
     private static void ApplyThrowDamage(ItemUse u, JsonElement p)
     {
         var mob = u.TargetMob!;
-        u.Session.Combat.Ranged(u.Session.Hero, mob, p.Int("min"), p.Int("max"), u.Item.UpgradeLevel, "throw", u.Item);
-        if (!mob.IsAlive) return;
-        if (u.Item.Definition.Id == "base:bolas" && u.Session.Database.Buffs.TryGet("base:cripple", out _))
-            mob.ApplyBuff("base:cripple", 6);
-        else if (u.Item.Definition.Id == "base:tomahawk")
-            mob.ApplyBuff("base:bleeding", 6);
+        var session = u.Session;
+        var hero = session.Hero;
+        var item = u.Item;
+        int min = p.Int("min");
+        int max = p.Int("max");
+        if (!item.IsMissile)
+        {
+            session.Combat.Ranged(hero, mob, min, max, item.UpgradeLevel, "throw", item);
+            return;
+        }
+
+        int strengthDifference = (int)hero.Stat("strength") - item.StrengthRequirement;
+        double distanceFactor = hero.Position.ChebyshevDistance(mob.Position) == 1 ? 0.5 : 1.5;
+        double accuracy = hero.Stat("accuracy") * distanceFactor / Math.Pow(1.5, Math.Max(0, -strengthDifference));
+        double evasion = mob.Stat("evasion");
+        bool surprise = session.Combat.CanSurprise(hero, mob);
+        mob.DoorAmbush = false;
+        mob.SeesHero = true;
+        mob.State = MobState.Hunting;
+        mob.LastKnownHero = hero.Position;
+        if (!surprise && (accuracy + evasion <= 0 || !session.Random.Chance(accuracy / (accuracy + evasion))))
+        {
+            session.Events.Publish(new CombatEvent(hero.Id, mob.Id, false, false, 0, "combat.miss", "throw"));
+            return;
+        }
+
+        int tier = Math.Max(1, item.Definition.Tier);
+        min = Math.Max(0, min + (tier == 1 ? 1 : 2) * item.UpgradeLevel);
+        max = Math.Max(min, max + Math.Max(2, tier) * item.UpgradeLevel);
+        if (surprise)
+            min += (int)Math.Round((max - min) * item.ExtraNumber("surprise_min_ratio"), MidpointRounding.AwayFromZero);
+        int Roll(int lo, int hi) => lo + (int)((session.Random.NextFloat() + session.Random.NextFloat()) * 0.5d * (hi - lo + 1));
+        double factor = item.Augment switch { "damage" => 1.5, "speed" => 0.7, _ => 1 };
+        int damage = (int)Math.Round(Roll(min, max) * factor, MidpointRounding.AwayFromZero);
+        if (strengthDifference > 0) damage += Roll(0, strengthDifference);
+        int before = mob.Hp;
+        u.ProjectileHit = true;
+        session.Combat.Strike(hero, mob, damage, "throw", surprise, weapon: item);
+
+        if (!mob.IsAlive || !item.Definition.Extra.TryGetValue("on_hit_buff", out var effect)) return;
+        string id = effect.Text("id");
+        if (effect.TryGetProperty("damage_factor", out var scale))
+        {
+            float level = MathF.Round((before - mob.Hp) * scale.GetSingle(), MidpointRounding.AwayFromZero);
+            if (level <= 0) return;
+            mob.ApplyBuff(id, -1);
+            MissileBleeding.SetLevel(mob.Buffs.First(b => b.Definition.Id == id), level);
+        }
+        else mob.ApplyBuff(id, effect.Int("duration"));
     }
 
     private static bool HasLooseTarget(ItemUse use) => use.TargetItem is { } item && item != use.Item
         && use.Session.Hero.Inventory.EquippedSlotOf(item) == null;
 
     private static string[] Transmutations(ItemUse use) => use.Session.Database.Items
-        .Where(d => d.Subcategory == use.TargetItem!.Definition.Subcategory && d.Id != use.TargetItem.Definition.Id)
+        .Where(d => d.Category == use.TargetItem!.Definition.Category && d.Subcategory == use.TargetItem.Definition.Subcategory && d.Id != use.TargetItem.Definition.Id)
         .Select(d => d.Id).Order(StringComparer.Ordinal).ToArray();
 
     private static string[] CursePool(ItemUse use)
     {
-        if (use.TargetItem == null || !Inventory.TrySlot(use.TargetItem, out var slot)) return [];
-        var kind = slot switch { EquipmentSlot.Armor => "armor_curse", EquipmentSlot.Weapon or EquipmentSlot.SecondaryWeapon => "weapon_curse", _ => "" };
+        var kind = use.TargetItem?.Definition.Category switch
+        {
+            "armor" => "armor_curse",
+            "weapon" or "gun" or "missile" or "wand" => "weapon_curse",
+            _ => null
+        };
         return use.Session.Database.Enchantments.Where(e => e.IsCurse && e.Kind == kind).Select(e => e.Id).Order(StringComparer.Ordinal).ToArray();
     }
 

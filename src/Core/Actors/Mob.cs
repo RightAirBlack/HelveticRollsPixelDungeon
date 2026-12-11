@@ -1,6 +1,7 @@
 using HelveticRolls.Core.Behaviors;
 using HelveticRolls.Core.Common;
 using HelveticRolls.Core.Data;
+using HelveticRolls.Core.Events;
 using HelveticRolls.Core.World;
 using HelveticRolls.Core.World.Pathfinding;
 
@@ -8,11 +9,26 @@ namespace HelveticRolls.Core.Actors;
 
 public enum MobState { Sleeping, Wandering, Hunting, Fleeing, Passive }
 
+public enum MobAlignment { Enemy, Ally, Neutral }
+
+public sealed record MobNoticedEnemyEvent(string MobId, GridPoint Position) : IGameEvent;
+
 public sealed class Mob : Character
 {
     public MobDefinition Template { get; }
     public MobState State { get; internal set; }
-    public GridPoint? LastKnownHero { get; internal set; }
+    public MobAlignment Alignment => Faction switch
+    {
+        Faction.Player => MobAlignment.Ally,
+        Faction.Neutral => MobAlignment.Neutral,
+        _ => MobAlignment.Enemy
+    };
+    public Character? CurrentTarget { get; private set; }
+    public GridPoint? LastKnownTarget { get; internal set; }
+    public GridPoint? WanderTarget { get; internal set; }
+    public Character? RecentlyAttackedBy { get; private set; }
+    // Existing combat and save callers use the original name.
+    public GridPoint? LastKnownHero { get => LastKnownTarget; internal set => LastKnownTarget = value; }
     public bool SeesHero { get; internal set; }
     public bool Alerted { get; internal set; }
     internal bool DoorAmbush { get; set; }
@@ -24,7 +40,8 @@ public sealed class Mob : Character
     public List<Items.ItemInstance> AttachedMissiles { get; } = [];
 
     internal Mob(GameSession session, MobDefinition definition, string id)
-        : base(session, id, definition, Faction.Enemy, MobPriority)
+        : base(session, id, definition, definition.Tags.Contains("ally") ? Faction.Player
+            : definition.Tags.Contains("neutral") ? Faction.Neutral : Faction.Enemy, MobPriority)
     {
         Template = definition;
         State = Enum.Parse<MobState>(definition.AiType ?? "Sleeping", true);
@@ -38,7 +55,10 @@ public sealed class Mob : Character
             return ActorActResult.Acted;
         }
         RefreshVision();
-        SeesHero = FieldOfView.Contains(Session.Hero.Position) && !Session.Hero.HasTag("invisible");
+        var visibleEnemy = ChooseEnemy();
+        if (visibleEnemy != null || CurrentTarget is not { IsAlive: true } prior || prior.Map != Map || !Opposes(prior))
+            CurrentTarget = visibleEnemy;
+        SeesHero = CanSee(Session.Hero);
         DoorAmbush = false;
         ActionCost = 1;
         foreach (var (behavior, p) in Session.Behaviors.Bind<IMobBehavior>(Template.Behaviors, "turn"))
@@ -47,21 +67,96 @@ public sealed class Mob : Character
         return ActorActResult.Acted;
     }
 
-    internal void Walk(GridPoint to)
+    public bool CanSee(Character target) => target.IsAlive && target.Map == Map
+        && FieldOfView.Contains(target.Position) && !target.HasTag("invisible");
+
+    private bool Opposes(Character other) => Faction == Faction.Neutral
+        ? other == RecentlyAttackedBy
+        : other.Faction != Faction.Neutral && Faction != other.Faction;
+
+    public Character? ChooseEnemy() => Session.Mobs.Cast<Character>().Prepend(Session.Hero)
+        .Where(c => Opposes(c) && CanSee(c))
+        .MinBy(c => (Position.ChebyshevDistance(c.Position), c == RecentlyAttackedBy ? 0 : 1));
+
+    public void Beckon(GridPoint position)
     {
-        if (Session.TryStep(this, to)) ActionCost = 1 / Stat("move_speed");
+        if (State is not (MobState.Sleeping or MobState.Wandering)) return;
+        WanderTarget = position;
+        Alerted = true;
     }
 
-    internal void Pursue(GridPoint goal)
+    public void AlertOnDamage(Character attacker)
     {
-        // 英雄占据终点，寻路目标改为能近战的邻格；对齐原版允许斜向切角。
+        if (attacker == this || attacker.Map != Map) return;
+        RecentlyAttackedBy = attacker;
+        if (State == MobState.Passive || !Opposes(attacker)) return;
+        LastKnownTarget = attacker.Position;
+        if (State == MobState.Sleeping) Alerted = true;
+        else if (State != MobState.Fleeing) State = MobState.Hunting;
+        CurrentTarget = attacker;
+    }
+
+    internal Character? VisibleTarget => CurrentTarget is { } target && CanSee(target) ? target : null;
+
+    internal bool Notices(double distanceFactor)
+    {
+        if (VisibleTarget is not { } enemy) return false;
+        double stealth = Session.Database.Stats.TryGet("base:stealth", out _) ? enemy.Stat("stealth") : 0;
+        return Alerted || Session.Random.NextFloat() * (Position.ChebyshevDistance(enemy.Position) * distanceFactor + stealth) < 1;
+    }
+
+    internal void Notice()
+    {
+        if (VisibleTarget is { } target) LastKnownTarget = target.Position;
+        WanderTarget = null;
+        State = MobState.Hunting;
+        Session.Events.Publish(new MobNoticedEnemyEvent(Id, Position));
+    }
+
+    internal bool Walk(GridPoint to)
+    {
+        if (!Session.TryStep(this, to)) return false;
+        ActionCost = 1 / Stat("move_speed");
+        return true;
+    }
+
+    internal bool GetCloser(GridPoint goal)
+    {
         var map = Map!;
-        IEnumerable<GridPoint> goals = map.BlockingActorAt(goal) == null ? [goal]
-            : goal.Neighbors8().Where(map.Contains);
-        var path = goals.Select(p => AStarPathfinder.FindPath(map, Position, p))
-            .Where(route => route.Count > 0).OrderBy(route => route.Count)
-            .ThenBy(route => route[0].EuclideanDistanceSquared(goal)).FirstOrDefault();
-        if (path != null) Walk(path[0]);
-        else if (!SeesHero) { LastKnownHero = null; State = MobState.Wandering; }
+        bool occupied = map.BlockingActorAt(goal) != null;
+        IReadOnlyList<GridPoint> Route(bool avoidActors) => occupied
+            ? AStarPathfinder.FindPathToAdjacent(map, Position, goal, new(AvoidActors: avoidActors))
+            : AStarPathfinder.FindPath(map, Position, goal, new(AvoidActors: avoidActors));
+
+        var direct = Route(false);
+        if (direct.Count == 0) return false;
+        if (direct.All(p => map.BlockingActorAt(p) == null))
+            return Walk(direct[0]);
+        var detour = Route(true);
+        var route = detour.Count > 0 && detour.Count <= 2 * direct.Count ? detour : direct;
+        return Walk(route[0]);
+    }
+
+    internal GridPoint? ChooseWanderTarget()
+    {
+        var map = Map!;
+        var distances = AStarPathfinder.BuildDistanceMap(map, [Position], p => p == Position ||
+            ((map.IsPassable(p) || map.CanOpenDoor(p)) && map.BlockingActorAt(p) == null));
+        var cells = Enumerable.Range(0, distances.Length).Where(i => distances[i] is > 0 and < int.MaxValue).ToArray();
+        if (cells.Length == 0) return null;
+        int index = cells[Session.Random.NextInt(cells.Length)];
+        return new(index % map.Width, index / map.Width);
+    }
+
+    internal bool GetFurther(GridPoint threat)
+    {
+        var map = Map!;
+        var distances = AStarPathfinder.BuildDistanceMap(map, [threat], p => p == threat || p == Position ||
+            ((map.IsPassable(p) || map.CanOpenDoor(p)) && map.BlockingActorAt(p) == null));
+        var escape = Position.Neighbors8().Where(p => Session.CanStep(this, p)
+            && distances[map.Index(p)] != int.MaxValue && distances[map.Index(p)] > distances[map.Index(Position)])
+            .OrderByDescending(p => p.EuclideanDistanceSquared(threat));
+        foreach (var step in escape) return Walk(step);
+        return false;
     }
 }

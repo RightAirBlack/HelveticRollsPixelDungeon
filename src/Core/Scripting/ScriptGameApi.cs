@@ -24,10 +24,10 @@ internal sealed class ScriptGameApi(GameSession session, Action checkBudget)
         {
             if (i < args.Length && args[i].IsNumber() && args[i].AsNumber() is var n &&
                 n == Math.Truncate(n) && n is >= int.MinValue and <= int.MaxValue) return (int)n;
-            throw new ArgumentException($"{name} 的第 {i} 个参数需要整数。");
+            throw new ArgumentException($"Argument {i} to {name} must be an integer.");
         }
         string Str(int i) => i < args.Length && args[i].IsString() ? args[i].AsString()
-            : throw new ArgumentException($"{name} 的第 {i} 个参数需要字符串。");
+            : throw new ArgumentException($"Argument {i} to {name} must be a string.");
         GridPoint Point(int i) => new(Int(i), Int(i + 1));
         switch (name)
         {
@@ -65,7 +65,7 @@ internal sealed class ScriptGameApi(GameSession session, Action checkBudget)
             case "logKey":
                 var values = JsonSerializer.Deserialize<Dictionary<string, JsonElement>>(Str(2));
                 if (values?.Values.Any(v => v.ValueKind is JsonValueKind.Array or JsonValueKind.Object) == true)
-                    throw new ArgumentException("日志参数需为标量。");
+                    throw new ArgumentException("Log arguments must be scalar values.");
                 session.Events.Publish(new GameMessageEvent(session.Localization.T(Str(1), values)));
                 return JsValue.Undefined;
             case "getHero":
@@ -94,7 +94,7 @@ internal sealed class ScriptGameApi(GameSession session, Action checkBudget)
                 }
                 return Snapshot(facility is {} f ? new FacilitySnapshotDto(Ids.FacilityId(f), f.Definition.Id,
                     f.Position.X, f.Position.Y, f.State, f.IsBlockingMovement, f.IsBlockingVision) : null);
-            default: throw new ArgumentException($"未知 game API {name}。");
+            default: throw new ArgumentException($"Unknown game API: {name}.");
         }
     }
 

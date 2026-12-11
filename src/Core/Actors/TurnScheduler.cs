@@ -28,7 +28,7 @@ public sealed class TurnScheduler(IEventBus? events = null, int maxSteps = 10000
 
     public void Add(Actor actor)
     {
-        if (actor.Scheduler != null || !_ids.Add(actor.Id)) throw new InvalidOperationException("Actor 已注册。");
+        if (actor.Scheduler != null || !_ids.Add(actor.Id)) throw new InvalidOperationException("Actor is already registered.");
         actor.Time = Math.Max(Time, actor.Time);
         actor.Scheduler = this;
         _queue.Add(actor);
@@ -108,13 +108,13 @@ public sealed class TurnScheduler(IEventBus? events = null, int maxSteps = 10000
     public TurnState SubmitPlayerCommand(IGameCommand command)
     {
         ArgumentNullException.ThrowIfNull(command);
-        if (WaitingActor is not { IsAlive: true }) throw new InvalidOperationException("当前没有等待指令的 Actor。");
+        if (WaitingActor is not { IsAlive: true }) throw new InvalidOperationException("No actor is waiting for input.");
         return Run(command);
     }
 
     private TurnState Run(IGameCommand? command)
     {
-        if (_stepping) throw new InvalidOperationException("调度器不能重入。");
+        if (_stepping) throw new InvalidOperationException("Scheduler reentry is not allowed.");
         _stepping = true;
         try
         {
@@ -138,7 +138,7 @@ public sealed class TurnScheduler(IEventBus? events = null, int maxSteps = 10000
                 if (!actor.IsAlive) Remove(actor);
                 if (result == ActorActResult.WaitingForPlayerInput && actor.Scheduler == this && !IsGameOver)
                 {
-                    if (actor.Time != Time) throw new InvalidOperationException("等待输入不能消耗时间。");
+                    if (actor.Time != Time) throw new InvalidOperationException("Waiting for input must not consume time.");
                     WaitingActor = actor;
                     events?.Publish(new PlayerInputRequestedEvent(actor.Id, Time));
                     if (WaitingActor != null) return TurnState.WaitingForPlayerInput;

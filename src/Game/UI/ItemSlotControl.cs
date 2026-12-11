@@ -312,7 +312,7 @@ public partial class ItemSlotControl : Control
     {
         Item = null;
         _enabled = clickable;
-        _bg.Visible = true;
+        _bg.Visible = bgColor.A > 0f;
         _bg.Color = bgColor;
         _bg.Modulate = Colors.White;
 

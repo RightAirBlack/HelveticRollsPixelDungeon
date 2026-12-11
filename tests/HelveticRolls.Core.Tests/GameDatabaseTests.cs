@@ -1,3 +1,5 @@
+using System.Text.Json;
+using HelveticRolls.Core.Behaviors;
 using HelveticRolls.Core.Data;
 
 namespace HelveticRolls.Core.Tests;
@@ -58,11 +60,12 @@ public class GameDatabaseTests
         Assert.Equal(2, db.Sprites["mod:icons"].Frames["leaf"]);
         Assert.Equal(4, db.Sprites["mod:icons"].Animations["idle"].Fps);
         Assert.Equal(3, db.LootTables["mod:extra"].Entries[0].MaxDepth);
-        var registry = new BehaviorRegistry<List<int>>();
-        registry.Register("mod:heal", (received, args) => received.Add(args!.Value.GetProperty("amount").GetInt32()));
         var binding = Assert.Single(db.Items["mod:leaf"].Behaviors);
+        var registry = new BehaviorRegistry();
+        registry.Register<Action<List<int>, JsonElement?>>("mod:heal",
+            (received, args) => received.Add(args!.Value.GetProperty("amount").GetInt32()));
         List<int> received = [];
-        registry.Resolve(binding.BehaviorId)(received, binding.Params);
+        registry.Resolve<Action<List<int>, JsonElement?>>(binding.BehaviorId)(received, binding.Params);
         Assert.Equal("use", binding.Trigger);
         Assert.Equal(3, Assert.Single(received));
     }

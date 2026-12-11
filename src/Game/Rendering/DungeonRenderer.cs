@@ -202,6 +202,11 @@ public partial class DungeonRenderer : Node2D
             if (_actorNodes.TryGetValue(e.HeroId, out var vis))
                 _particles.EmitSpeck(vis.Root.Position + new Vector2(0f, -8f), SpeckType.Star, 12);
         }));
+        _subscriptions.Add(session.Events.Subscribe<MobNoticedEnemyEvent>(e =>
+        {
+            if (session.Hero.FieldOfView.Contains(e.Position))
+                SpawnFloatingText(e.MobId, "!", Colors.Yellow);
+        }));
         _subscriptions.Add(session.Events.Subscribe<BossChargeEvent>(UpdateChargeWarning));
 
         RebuildFloor();
@@ -715,7 +720,7 @@ public partial class DungeonRenderer : Node2D
                 }
 
                 bool isSidewaysDoor = IsSidewaysDoorCell(map, p);
-                bool isOpenDoor = isSidewaysDoor && string.Equals(f.State, "open", StringComparison.OrdinalIgnoreCase);
+                bool isOpenDoor = isSidewaysDoor && map[p] == TerrainType.OpenDoor;
 
                 // 横向夹墙门：开启时隐藏纯门板（仅留门垫与门框），关闭/上锁/水晶时显示解耦后的 16×32 纯侧门门板；可见度由顶层迷雾遮罩统一处理。
                 node.LowerRoot.Visible = !isOpenDoor;
@@ -807,7 +812,7 @@ public partial class DungeonRenderer : Node2D
             if (!_itemNodes.TryGetValue(gi.ItemInstanceId, out var node))
             {
                 var root = new Node2D { Name = $"Item_{gi.ItemInstanceId}" };
-                var sprite = new Sprite2D { Centered = true, TextureFilter = TextureFilterEnum.Nearest };
+                var sprite = new Sprite2D { Centered = false, TextureFilter = TextureFilterEnum.Nearest };
                 root.AddChild(sprite);
                 _ySortLayer.AddChild(root);
                 node = (root, sprite, null);
@@ -824,25 +829,18 @@ public partial class DungeonRenderer : Node2D
             node.Glow = glowSpec;
             _itemNodes[gi.ItemInstanceId] = node;
 
-            string sheetId = inst.Definition.SpriteSheetId ?? "base:items_sheet";
-            if (_app.Data.Database.Sprites.TryGet(sheetId, out var sheet))
-            {
-                var rawTex = _app.Textures.GetNamedFrame(sheet, inst.Definition.IconKey ?? "default");
-                var trimmed = (Texture2D?)PixelUiFactory.GetTrimmedTexture(rawTex) ?? rawTex;
-                node.Sprite.Texture = trimmed;
-                node.Root.Position = new Vector2((gi.Position.X + 0.5f) * TileSizePx, (gi.Position.Y + 0.5f) * TileSizePx);
-                node.Sprite.Position = Vector2.Zero;
-                if (trimmed != null)
-                {
-                    float maxDim = MathF.Max(trimmed.GetWidth(), trimmed.GetHeight());
-                    float s = maxDim > TileSizePx ? TileSizePx / maxDim : 1f;
-                    node.Sprite.Scale = new Vector2(s, s);
-                }
-                else
-                {
-                    node.Sprite.Scale = Vector2.One;
-                }
-            }
+            var rawTexture = ItemDisplayHelper.ResolveItemIcon(_app, inst);
+            var texture = (Texture2D?)PixelUiFactory.GetTrimmedTexture(rawTexture) ?? rawTexture;
+            node.Sprite.Texture = texture;
+            if (texture == null) continue;
+
+            float scale = Math.Min(1f, TileSizePx / (float)Math.Max(texture.GetWidth(), texture.GetHeight()));
+            float width = texture.GetWidth() * scale;
+            float height = texture.GetHeight() * scale;
+            float raise = TileSizePx * (5f / 16f) + Math.Max(0f, TileSizePx / 2f - height);
+            node.Root.Position = new Vector2(gi.Position.X * TileSizePx, (gi.Position.Y + 1) * TileSizePx);
+            node.Sprite.Scale = Vector2.One * scale;
+            node.Sprite.Position = new Vector2(MathF.Round((TileSizePx - width) / 2f), MathF.Round(-height - raise));
         }
 
         foreach (string stale in _itemNodes.Keys.Where(k => !seen.Contains(k)).ToArray())
@@ -1541,10 +1539,11 @@ public partial class DungeonRenderer : Node2D
         || f.Definition.Id.Contains("door", StringComparison.OrdinalIgnoreCase);
 
     private static bool IsSidewaysDoorCell(LevelMap map, GridPoint p) =>
-        GetDoorAt(map, p.X, p.Y) != null && IsWall(map, p.X, p.Y - 1) && IsWall(map, p.X, p.Y + 1);
+        GetDoorAt(map, p.X, p.Y) is { } door && (door.State.StartsWith("sideways_", StringComparison.Ordinal)
+            || IsWall(map, p.X, p.Y - 1) && IsWall(map, p.X, p.Y + 1));
 
     private static string ResolveSidewaysDoorSpriteId(string normalSpriteId) =>
-        normalSpriteId.Contains("_door_", StringComparison.OrdinalIgnoreCase)
+        !normalSpriteId.Contains("_door_sideways_", StringComparison.OrdinalIgnoreCase) && normalSpriteId.Contains("_door_", StringComparison.OrdinalIgnoreCase)
             ? normalSpriteId.Replace("_door_", "_door_sideways_", StringComparison.OrdinalIgnoreCase)
             : normalSpriteId;
 

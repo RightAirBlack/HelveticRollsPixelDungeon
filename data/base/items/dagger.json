@@ -13,7 +13,6 @@
   "sprite_sheet_id": "base:items_sheet",
   "icon_key": "dagger",
   "subcategory": "melee",
-  "default_action": "equip",
   "aspects": {
     "steel": 2
   },

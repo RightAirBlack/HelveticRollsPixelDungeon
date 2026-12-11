@@ -13,7 +13,6 @@
   "sprite_sheet_id": "base:items_sheet",
   "icon_key": "quarterstaff",
   "subcategory": "melee",
-  "default_action": "equip",
   "aspects": {
     "wood": 2
   },

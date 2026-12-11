@@ -28,7 +28,7 @@ public static class SpriteTransformMath
     internal static void Validate(SpriteSheetDefinition def)
     {
         if (!double.IsFinite(def.PixelsPerTile) || def.PixelsPerTile <= 0)
-            throw new ArgumentException("pixels_per_tile 必须为有限正数。");
+            throw new ArgumentException("pixels_per_tile must be finite and positive.");
         CheckPair(def.Scale, "scale", positive: true);
         CheckPair(def.Pivot, "pivot");
         CheckPair(def.OffsetTiles, "offset_tiles");
@@ -38,6 +38,6 @@ public static class SpriteTransformMath
     private static void CheckPair(double[] values, string field, bool positive = false)
     {
         if (values is not { Length: 2 } || values.Any(v => !double.IsFinite(v) || positive && v <= 0))
-            throw new ArgumentException($"{field} 需要两个有限{(positive ? "正" : "")}数。");
+            throw new ArgumentException($"{field} requires two finite{(positive ? " positive" : "")} numbers.");
     }
 }

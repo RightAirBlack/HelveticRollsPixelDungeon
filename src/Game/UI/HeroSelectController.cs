@@ -237,7 +237,7 @@ public partial class HeroSelectController : Control
 
             var infoBtn = new Button
             {
-                Icon = PixelUiFactory.GetIcon(UiIcon.Info, Math.Clamp(scale, 2, 2)),
+                Icon = PixelUiFactory.GetIcon(UiIcon.Info, Math.Clamp(scale, 2, 3)),
                 Flat = true,
                 CustomMinimumSize = new Vector2(20f * scale, 20f * scale),
                 FocusMode = FocusModeEnum.None
@@ -289,7 +289,7 @@ public partial class HeroSelectController : Control
 
         var (startBtn, _) = PixelUiFactory.CreateStyledButton(
             _app.Text("ui.hero_select.start"),
-            PixelUiFactory.GetIcon(UiIcon.Enter, Math.Max(1, scale - 1)),
+            PixelUiFactory.GetIcon(UiIcon.Enter, Math.Clamp(scale, 2, 3)),
             ChromeType.RedButton,
             scale,
             StartSelectedHero,
@@ -347,7 +347,7 @@ public partial class HeroSelectController : Control
 
             var (startBtn, _) = PixelUiFactory.CreateStyledButton(
                 _app.Text("ui.hero_select.start"),
-                PixelUiFactory.GetIcon(UiIcon.Enter, Math.Max(1, scale - 1)),
+                PixelUiFactory.GetIcon(UiIcon.Enter, Math.Clamp(scale, 2, 3)),
                 ChromeType.RedButton,
                 scale,
                 StartSelectedHero,
@@ -396,7 +396,7 @@ public partial class HeroSelectController : Control
         PixelUiFactory.ApplyButtonChrome(btn, ChromeType.GreyButtonTr, chromeScale, 4, 4);
         var iconRect = new TextureRect
         {
-            Texture = PixelUiFactory.GetIcon(icon, Math.Max(1, scale - 1)),
+            Texture = PixelUiFactory.GetIcon(icon, Math.Clamp(scale, 2, 3)),
             StretchMode = TextureRect.StretchModeEnum.KeepCentered,
             TextureFilter = TextureFilterEnum.Nearest,
             MouseFilter = MouseFilterEnum.Ignore

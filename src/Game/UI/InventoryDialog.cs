@@ -399,7 +399,9 @@ public partial class InventoryDialog : Control
         if (_customSelectFilter != null)
             return _customSelectFilter(item);
         if (_pendingTargetSource != null)
-            return _pendingTargetSource.Id != item.Id;
+            return _session != null && _session.CanSelectTargetItem(_pendingTargetSource, item);
+        if (_quickSlotSelectIndex != null)
+            return item.Definition.CanQuickSlot;
         return true;
     }
 
@@ -435,7 +437,7 @@ public partial class InventoryDialog : Control
         }
 
         // 1. 卷轴/铁笔/符石等需要选择目标物品的模式
-        if (_pendingTargetSource != null && _pendingTargetSource.Id != item.Id)
+        if (_pendingTargetSource != null && _session.CanSelectTargetItem(_pendingTargetSource, item))
         {
             var source = _pendingTargetSource;
             _pendingTargetSource = null;
@@ -454,7 +456,8 @@ public partial class InventoryDialog : Control
         // 2. 点击底部空快捷栏触发的快速绑定模式
         if (_quickSlotSelectIndex is int qs)
         {
-            _session.Hero.Inventory.Bind(qs, item.Id);
+            if (!_session.Hero.Inventory.Bind(qs, item.Id))
+                return;
             _quickSlotSelectIndex = null;
             ActionExecuted?.Invoke();
             Close();
@@ -473,6 +476,8 @@ public partial class InventoryDialog : Control
             OnSlotClicked(item);
             return;
         }
+        if (!item.Definition.CanQuickSlot)
+            return;
 
         // 原版便捷右键绑定：寻找第一个空闲快捷栏，若已全部占用则绑定至第 1 格
         var inv = _session.Hero.Inventory;
@@ -486,7 +491,8 @@ public partial class InventoryDialog : Control
         }
 
         int targetSlot = existing >= 0 ? existing : (freeSlot >= 0 ? freeSlot : 0);
-        inv.Bind(targetSlot, item.Id);
+        if (!inv.Bind(targetSlot, item.Id))
+            return;
         StatusMessage?.Invoke(_app.Text("ui.bag.bound_quick_msg", new Dictionary<string, object?>
         {
             ["item"] = ItemDisplayHelper.ResolveDisplayName(_app, item, includeCount: false),
@@ -532,6 +538,7 @@ public partial class InventoryDialog : Control
         foreach (Node child in _useActionsContainer.GetChildren()) child.QueueFree();
 
         var actionButtons = new List<Button>();
+        string? defaultAction = item.Definition.DefaultAction?.ToLowerInvariant();
         bool canEquip = !string.IsNullOrWhiteSpace(item.Definition.EquipSlot);
         bool isWand = item.Definition.Category == "wand" || item.Definition.Subcategory == "wand";
         bool isArtifact = item.Definition.Category == "artifact";
@@ -545,7 +552,7 @@ public partial class InventoryDialog : Control
             {
                 actionButtons.Add(CreateUseActionButton(
                     _app.Text(item.Charges <= 0 ? "ui.reload" : "ui.shoot"),
-                    isDefault: true,
+                    isDefault: defaultAction is "shoot" or null,
                     chromeScale,
                     () =>
                     {
@@ -577,7 +584,7 @@ public partial class InventoryDialog : Control
 
             actionButtons.Add(CreateUseActionButton(
                 _app.Text(isEquipped ? "ui.unequip" : "ui.equip"),
-                isDefault: !isEquipped,
+                isDefault: !isEquipped || defaultAction == "equip",
                 chromeScale,
                 () =>
                 {
@@ -599,7 +606,7 @@ public partial class InventoryDialog : Control
         {
             var zapBtn = CreateUseActionButton(
                 _app.Text("ui.zap"),
-                isDefault: true,
+                isDefault: defaultAction is "zap" or null,
                 chromeScale,
                 () =>
                 {
@@ -616,7 +623,7 @@ public partial class InventoryDialog : Control
                 bool needsTarget = item.Definition.Behaviors.Any(b => b.BehaviorId == "chains_pull");
                 var actBtn = CreateUseActionButton(
                     _app.Text("ui.activate"),
-                    isDefault: true,
+                    isDefault: defaultAction is "activate" or null,
                     chromeScale,
                     () =>
                     {
@@ -636,7 +643,7 @@ public partial class InventoryDialog : Control
 
             actionButtons.Add(CreateUseActionButton(
                 _app.Text(isEquipped ? "ui.unequip" : "ui.equip"),
-                isDefault: !isEquipped,
+                isDefault: !isEquipped || defaultAction == "equip",
                 chromeScale,
                 () =>
                 {
@@ -658,7 +665,7 @@ public partial class InventoryDialog : Control
         {
             actionButtons.Add(CreateUseActionButton(
                 _app.Text(isEquipped ? "ui.unequip" : "ui.equip"),
-                isDefault: true,
+                isDefault: defaultAction is "equip" or null,
                 chromeScale,
                 () =>
                 {
@@ -680,12 +687,21 @@ public partial class InventoryDialog : Control
         if (canUse)
         {
             string useVerb = ResolveUseVerb(item);
+            bool useIsDefault = defaultAction is "use" or "drink" or "read" or "eat" or "plant"
+                || (defaultAction == null && !canEquip && !item.IsGun && !isArtifact);
             actionButtons.Add(CreateUseActionButton(
                 useVerb,
-                isDefault: !canEquip && !item.IsGun && !isArtifact,
+                isDefault: useIsDefault,
                 chromeScale,
                 () =>
                 {
+                    if (item.Definition.TargetFilter != null)
+                    {
+                        _pendingTargetSource = item;
+                        _useOverlay.Visible = false;
+                        Refresh();
+                        return;
+                    }
                     if (_session.Execute(new UseItemCommand(item.Id)))
                     {
                         ActionExecuted?.Invoke();
@@ -702,9 +718,11 @@ public partial class InventoryDialog : Control
 
         if (canThrow)
         {
+            bool throwIsDefault = defaultAction == "throw"
+                || (defaultAction == null && !canEquip && !canUse && !item.IsGun && !isWand && !isArtifact);
             actionButtons.Add(CreateUseActionButton(
                 _app.Text("ui.throw"),
-                isDefault: !canEquip && !canUse && !item.IsGun && !isWand && !isArtifact,
+                isDefault: throwIsDefault,
                 chromeScale,
                 () =>
                 {

@@ -4,7 +4,6 @@
   "description_key": "items.gold.description",
   "category": "misc_consumable",
   "subcategory": "misc_consumable",
-  "default_action": "use",
   "aspects": {
     "gold": 1
   },

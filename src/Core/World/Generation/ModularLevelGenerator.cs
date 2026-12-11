@@ -20,6 +20,9 @@ public sealed class ModularLevelGenerator(
         var context = new LevelGenerationContext(map, region, random);
         _layout.GenerateLayout(context);
         _decoration.Decorate(context);
+        if (_layout is GridRoomsLayoutStrategy && _decoration is StandardDecorationStrategy &&
+            !MapConnectivityValidator.IsConnected(map))
+            throw new InvalidDataException($"{region.Id}: The decorated room graph contains unreachable tiles.");
         _placement.PopulatePlacements(context);
     }
 }

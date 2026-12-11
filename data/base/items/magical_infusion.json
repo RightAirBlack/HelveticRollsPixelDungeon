@@ -20,5 +20,6 @@
         "amount": 1
       }
     }
-  ]
+  ],
+  "target_filter": "upgradable"
 }

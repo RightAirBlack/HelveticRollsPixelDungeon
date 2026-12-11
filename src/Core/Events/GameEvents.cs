@@ -16,3 +16,5 @@ public sealed record SearchPerformedEvent(GridPoint Origin, IReadOnlyList<GridPo
 
 /// <summary>通过状态标识描述切换，允许后续阶段扩展状态集合。</summary>
 public sealed record GameStateChangedEvent(string PreviousState, string CurrentState) : IGameEvent;
+
+public sealed record PlayerInputRequestedEvent(string ActorId, double Time) : IGameEvent;

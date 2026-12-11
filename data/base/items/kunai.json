@@ -3,6 +3,7 @@
   "name_key": "items.kunai.name",
   "description_key": "items.kunai.description",
   "category": "missile",
+  "identified": true,
   "subcategory": "thrown",
   "default_action": "throw",
   "aspects": {
@@ -19,8 +20,12 @@
       "trigger": "throw_hit",
       "params": {
         "min": 6,
-        "max": 12
+        "max": 15
       }
     }
-  ]
+  ],
+  "strength_requirement": 14,
+  "extra": {
+    "surprise_min_ratio": 0.6
+  }
 }

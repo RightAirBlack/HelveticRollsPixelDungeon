@@ -26,7 +26,7 @@ internal static class ScriptEvents
             nameof(EntityMovedEvent) => On<EntityMovedEvent>(e => new { entityId = Id(e.EntityId), e.From, e.To }),
             nameof(GameStateChangedEvent) => On<GameStateChangedEvent>(e => new { e.PreviousState, e.CurrentState }),
             nameof(PlayerInputRequestedEvent) => On<PlayerInputRequestedEvent>(e => new { actorId = Id(e.ActorId), e.Time }),
-            _ => throw new ArgumentException($"未知核心事件 {name}。")
+            _ => throw new ArgumentException($"Unknown core event: {name}.")
         };
     }
 }

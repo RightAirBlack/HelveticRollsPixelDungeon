@@ -52,12 +52,12 @@ public sealed record SaveLoadResult(bool Success, GameSession? Session, SaveGame
 
 public sealed record SavedStatModifier(string SourceId, string StatId, StatOperation Operation, double Value, int Priority);
 
-public sealed record SavedBuff(string DefinitionId, int Remaining, int Age);
+public sealed record SavedBuff(string DefinitionId, int Remaining, int Age, float? BleedLevel = null);
 
 public sealed record SavedItem(string Id, string DefinitionId, int Quantity, int UpgradeLevel, bool IsIdentified,
     EquipmentSlot? EquippedSlot = null, BlessedType BlessedType = BlessedType.Normal, bool BlessedTypeKnown = false,
     string? EnchantmentId = null, int Charges = 0, int MaxCharges = 0, double PartialCharge = 0,
-    int Durability = 0, int MaxDurability = 0, Dictionary<string, int>? Aspects = null,
+    float Durability = 0, float MaxDurability = 0, Dictionary<string, int>? Aspects = null,
     string? Augment = null, int FuseRemaining = 0);
 
 public sealed record SavedBlobCell(int Cell, int Volume);
@@ -65,7 +65,7 @@ public sealed record SavedBlob(string BlobTypeId, List<SavedBlobCell> Cells);
 
 public sealed record SavedIdentificationState(Dictionary<string, string> Appearances, HashSet<string> IdentifiedTypes);
 
-public sealed record SavedInventory(List<SavedItem> Items, string?[] QuickSlots);
+public sealed record SavedInventory(List<SavedItem> Items, string?[] QuickSlots, string?[]? QuickSlotPlaceholders = null);
 
 public sealed record SavedHero
 {
@@ -73,6 +73,7 @@ public sealed record SavedHero
     public required GridPoint Position { get; init; }
     public double Time { get; init; }
     public double TickRemainder { get; init; }
+    public bool JustMoved { get; init; }
     public HungerStage HungerStage { get; init; }
     public Dictionary<string, double> BaseStats { get; init; } = new(StringComparer.Ordinal);
     public List<SavedStatModifier> Modifiers { get; init; } = [];
@@ -97,7 +98,9 @@ public sealed record SavedMob
     public required GridPoint Position { get; init; }
     public double Time { get; init; }
     public double TickRemainder { get; init; }
+    public List<SavedItem> AttachedMissiles { get; init; } = [];
     public MobState State { get; init; }
+    public GridPoint? WanderTarget { get; init; }
     public GridPoint? LastKnownHero { get; init; }
     public bool SeesHero { get; init; }
     public bool DoorAmbush { get; init; }
@@ -111,6 +114,8 @@ public sealed record SavedMob
 }
 
 public sealed record SavedGroundItem(string ItemInstanceId, GridPoint Position, SavedItem Item);
+
+public sealed record SavedBoomerang(SavedItem Item, GridPoint From, double TurnsLeft);
 
 public sealed record SavedFloor
 {
@@ -131,6 +136,7 @@ public sealed record SavedFloor
     public List<GridPoint> ItemPlacementCandidates { get; init; } = [];
     public List<SavedFacility> Facilities { get; init; } = [];
     public List<SavedGroundItem> GroundItems { get; init; } = [];
+    public List<SavedBoomerang> PendingBoomerangs { get; init; } = [];
     public List<SavedMob> Mobs { get; init; } = [];
     public List<SavedBlob> Blobs { get; init; } = [];
 }

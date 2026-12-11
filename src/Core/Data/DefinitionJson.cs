@@ -32,11 +32,11 @@ internal static class DefinitionJson
             bool checkElements = element?.ReadState == NullabilityState.NotNull && !element.Type.IsValueType;
             type.OnDeserialized += instance =>
             {
-                object value = get(instance) ?? throw new JsonException($"字段 {property.Name} 不可为 null。");
+                object value = get(instance) ?? throw new JsonException($"Field {property.Name} cannot be null.");
                 if (!checkElements) return;
                 var entries = value is IDictionary dictionary ? dictionary.Values : (IEnumerable)value;
                 foreach (var entry in entries)
-                    if (entry is null) throw new JsonException($"字段 {property.Name} 不允许空元素。");
+                    if (entry is null) throw new JsonException($"Field {property.Name} cannot contain null elements.");
             };
         }
     }

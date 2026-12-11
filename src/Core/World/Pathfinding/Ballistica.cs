@@ -135,7 +135,9 @@ public sealed class Ballistica
             {
                 if (!hitFound)
                 {
-                    // Aligns with vanilla Ballistica: solid collision lands on the previous passable tile if available.
+                    // Thrown items land in an ordinary doorway, but stop before a wall or locked door.
+                    if (flags == BallisticaFlags.Projectile && map.CanOpenDoor(cell))
+                        _path.Add(cell);
                     CollisionPos = _path[^1];
                     Dist = _path.Count - 1;
                     hitFound = true;

@@ -9,8 +9,8 @@ public sealed class StandardDecorationStrategy : IDecorationStrategy
         var (map, region, random) = (context.Map, context.Region, context.Random);
         if (map.Rooms.Count >= 2)
         {
-            var entrance = map.Rooms[random.NextInt(map.Rooms.Count)];
-            var exit = map.Rooms.MaxBy(room => room.Center.ManhattanDistance(entrance.Center));
+            var entrance = context.EntranceRoom ?? map.Rooms[random.NextInt(map.Rooms.Count)];
+            var exit = context.ExitRoom ?? map.Rooms.MaxBy(room => room.Center.ManhattanDistance(entrance.Center));
             context.EntranceRoom = entrance;
             context.ExitRoom = exit;
             map.PlaceStairs(entrance.Center, exit.Center);
@@ -33,7 +33,7 @@ public sealed class StandardDecorationStrategy : IDecorationStrategy
             var traps = floors.Where(p => !entrance.Contains(p) && map[p] == TerrainType.Floor).ToList();
             random.Shuffle(traps);
             foreach (var p in traps.Take(Math.Max(1, map.Rooms.Count / 3))) map[p] = TerrainType.TrapHidden;
-            LevelFeatures.Decorate(map, region, random, floors, 0.12, 0.16, pools, thickets);
+            LevelFeatures.Decorate(map, region, random, floors, context.DefaultWaterDensity, 0.16, pools, thickets);
             return;
         }
 
@@ -41,7 +41,7 @@ public sealed class StandardDecorationStrategy : IDecorationStrategy
         var allFloors = new GridRect(1, 1, map.Width - 2, map.Height - 2).Points()
             .Where(p => map[p] == TerrainType.Floor).ToList();
         if (allFloors.Count < 2)
-            throw new InvalidDataException($"{region.Id}: 有效地板数量不足，无法放置楼梯。");
+            throw new InvalidDataException($"{region.Id}: At least two floor tiles are required to place stairs.");
 
         var entrancePos = allFloors[random.NextInt(allFloors.Count)];
         var exitPos = FindFarthestReachableFloor(map, entrancePos, allFloors);

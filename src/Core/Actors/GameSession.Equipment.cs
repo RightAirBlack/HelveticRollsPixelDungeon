@@ -14,7 +14,6 @@ public sealed partial class GameSession
     private int Equip(ItemInstance item, EquipmentSlot? slot)
     {
         if (!Hero.Inventory.Equip(item, slot)) return 0;
-        _heroJustMoved = false;
         if (item.Definition.Category == "ring") RecordUse(item);
         return 1;
     }
@@ -62,7 +61,6 @@ public sealed partial class GameSession
         if (Hero.Inventory.Find(id) is not { IsGun: true } gun || gun.Charges >= gun.MaxCharges) return 0;
         double delay = gun.ExtraNumber("load_delay", 1);
         if (!double.IsFinite(delay) || delay <= 0 || ItemUseCancelled(gun, null)) return 0;
-        _heroJustMoved = false;
         gun.Charges = gun.MaxCharges;
         RunItemHooks(new(this, gun, null, null), "on_reload");
         Events.Publish(new ItemVisualActionEvent(Hero.Id, gun.Definition.Id, "reload", Hero.Position, "item"));
@@ -80,7 +78,6 @@ public sealed partial class GameSession
         var flags = gun ? BallisticaFlags.Projectile : BallisticaFlags.MagicBolt;
         var (end, enemy) = Trace(target, flags);
         if (ItemUseCancelled(item, enemy)) return 0;
-        _heroJustMoved = false;
 
         if (gun)
         {
@@ -182,7 +179,6 @@ public sealed partial class GameSession
         if (!Map.Contains(pos)) return 0;
         var enemy = Map.BlockingActorAt(pos) as Mob;
         if (ItemUseCancelled(item, enemy) || !RunItemHooks(new(this, item, null, enemy) { TargetPosition = pos }, "activate")) return 0;
-        _heroJustMoved = false;
         if (item.MaxCharges > 0) item.Charges--;
         Events.Publish(new ItemVisualActionEvent(Hero.Id, item.Definition.Id, "operate", pos, "item"));
         RecordUse(item);
@@ -191,6 +187,7 @@ public sealed partial class GameSession
 
     internal void Recharge(double elapsed)
     {
+        TickPendingBoomerangs(elapsed);
         double speed = Hero.Buffs.Any(b => b.Definition.Id == "base:recharging") ? 2 : 1;
         foreach (var ring in Hero.Inventory.AllEquipped.Values.Where(i => i.Definition.Id is "base:ring_energy" or "base:ring_of_energy" || i.Definition.Tags.Contains("energy_ring")))
             speed += Math.Max(1, 1 + ring.UpgradeLevel);

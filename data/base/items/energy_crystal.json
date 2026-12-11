@@ -4,7 +4,6 @@
   "description_key": "items.energy_crystal.description",
   "category": "misc_consumable",
   "subcategory": "misc_consumable",
-  "default_action": "use",
   "aspects": {
     "inorganic": 2
   },

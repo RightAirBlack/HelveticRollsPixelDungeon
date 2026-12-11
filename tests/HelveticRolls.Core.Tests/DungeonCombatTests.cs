@@ -84,7 +84,7 @@ public class DungeonCombatTests
             patch: files => files["mods/test/mobs/swarm.json"] = """
                 {"id":"base:swarm_of_flies","merge_mode":"patch","behaviors":[
                   {"behavior_id":"split_on_hit","trigger":"damaged","params":{"min_hp":4,"chance":1}},
-                  {"behavior_id":"standard_ai","trigger":"turn","params":{"flee_fraction":0}}]}
+                  {"behavior_id":"ai_sleeping","trigger":"turn"},{"behavior_id":"ai_wandering","trigger":"turn"},{"behavior_id":"ai_hunting","trigger":"turn"}]}
                 """);
         var swarm = Assert.Single(game.Mobs);
         int before = swarm.Hp;

@@ -580,6 +580,21 @@ public static class PixelUiFactory
         return (btn, label);
     }
 
+    public static ImageTexture? ScaleTexture(Texture2D? source, int scale)
+    {
+        if (source == null) return null;
+        scale = Math.Max(1, scale);
+        if (scale == 1 && source is ImageTexture directImg)
+            return directImg;
+
+        var img = source.GetImage();
+        if (img == null || img.IsEmpty()) return source as ImageTexture;
+        if (img.IsCompressed()) img.Decompress();
+        if (scale > 1)
+            img.Resize(img.GetWidth() * scale, img.GetHeight() * scale, Image.Interpolation.Nearest);
+        return ImageTexture.CreateFromImage(img);
+    }
+
     public static ImageTexture? GetBanner(BannerType banner, int scale = 3)
     {
         var rect = banner switch
