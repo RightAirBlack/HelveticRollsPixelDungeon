@@ -20,7 +20,7 @@ public sealed class RunIdentificationState
         {
             var keys = colors.Split(' ');
             int index = 0;
-            foreach (var item in database.Items.Where(i => i.Category == category).OrderBy(i => i.Id, StringComparer.Ordinal))
+            foreach (var item in database.Items.Where(i => !i.IsDeveloper && i.Category == category).OrderBy(i => i.Id, StringComparer.Ordinal))
             {
                 if (item.Identified || item.Identifiable == false) { _known.Add(item.Id); continue; }
                 if (index % keys.Length == 0) random.Shuffle(keys);

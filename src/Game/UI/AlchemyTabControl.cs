@@ -91,7 +91,8 @@ public partial class AlchemyTabControl : VBoxContainer
         if (pageIdx < 0 || pageIdx >= Pages.Length) return false;
         string cat = Pages[pageIdx].CategoryKey;
         return _app.Data.Database.AlchemyRecipes.Any(r =>
-            string.Equals(r.Category, cat, StringComparison.OrdinalIgnoreCase));
+            string.Equals(r.Category, cat, StringComparison.OrdinalIgnoreCase)
+            && AlchemyRecipeMatcher.IsRegularRecipe(_app.Data.Database, r));
     }
 
     private void Rebuild()
@@ -163,6 +164,7 @@ public partial class AlchemyTabControl : VBoxContainer
         string catKey = Pages[_currentPage].CategoryKey;
         var recipes = _app.Data.Database.AlchemyRecipes
             .Where(r => string.Equals(r.Category, catKey, StringComparison.OrdinalIgnoreCase))
+            .Where(r => AlchemyRecipeMatcher.IsRegularRecipe(_app.Data.Database, r))
             .OrderBy(r => r.EnergyCost)
             .ThenBy(r => r.Id, StringComparer.Ordinal)
             .ToList();

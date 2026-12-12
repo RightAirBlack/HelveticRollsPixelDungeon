@@ -73,7 +73,7 @@ public sealed class RankingsManager(string directory, ISaveStorage? storage = nu
         int deepest = Math.Max(1, Math.Max(session.RunStats.DeepestFloor, session.Map.Depth));
         int progress = Math.Min(Math.Max(1, session.Hero.Level) * deepest * 65, 50_000);
 
-        int heldValue = session.Hero.Inventory.Items.Sum(EstimateItemValue);
+        int heldValue = session.Hero.Inventory.Items.Where(i => !i.Def.IsDeveloper).Sum(EstimateItemValue);
         int treasure = Math.Min(Math.Max(0, session.RunStats.GoldCollected) + heldValue, 20_000);
 
         var ratios = session.GetFloorExploreRatios();
@@ -118,7 +118,7 @@ public sealed class RankingsManager(string directory, ISaveStorage? storage = nu
         {
             if (!string.IsNullOrEmpty(itemId)
                 && quickSeenIds.Add(itemId)
-                && session.Hero.Inventory.Find(itemId) is { } item)
+                && session.Hero.Inventory.Find(itemId) is { } item && !item.Def.IsDeveloper)
             {
                 quickSlots.Add(ToSnapshot(item, session.Hero.Inventory.EquippedSlotOf(item)));
             }

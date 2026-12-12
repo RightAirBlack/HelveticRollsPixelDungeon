@@ -1,5 +1,6 @@
 {
   "id": "base:waterskin",
+  "tags": ["potion_supply"],
   "name_key": "items.waterskin.name",
   "description_key": "items.waterskin.description",
   "category": "misc_equipment",

@@ -3,6 +3,10 @@ namespace HelveticRolls.Core.Data;
 /// <summary>定义和行为使用的实体标签。</summary>
 public static class DefTags
 {
+    public const string Developer = "developer";
+    public const string PouchMaterial = "pouch_material";
+    public const string ScrollSupply = "scroll_supply";
+    public const string PotionSupply = "potion_supply";
     public const string Alchemy = "alchemy";
     public const string Ally = "ally";
     public const string ArcanaRing = "arcana_ring";

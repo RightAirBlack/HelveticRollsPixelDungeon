@@ -32,7 +32,7 @@ public sealed partial class GameSession
             Modifiers = [.. Hero.Stats.ExportModifiers().Select(m => new SavedStatModifier(m.SourceId, m.StatId, m.Operation, m.Value, m.Priority))],
             Buffs = [.. Hero.Buffs.Select(b => new SavedBuff(b.Def.Id, b.Remaining, b.Age, MissileBleeding.GetLevel(b)))],
             Inventory = new SavedInventory(
-                [.. Hero.Inventory.Items.Select(i => SaveItem(i, Hero.Inventory.EquippedSlotOf(i)))],
+                Hero.Inventory.Backpack.Capacity, SaveContents(Hero.Inventory.Backpack),
                 [.. Hero.Inventory.QuickSlots], [.. Hero.Inventory.QuickSlotPlaceholders])
         };
 
@@ -40,6 +40,10 @@ public sealed partial class GameSession
 
         return new SaveGameData
         {
+            IsDeveloperMode = IsDeveloperMode,
+            IsInvincible = IsInvincible,
+            DeveloperMobId = DeveloperMobId,
+            DeveloperTerrain = DeveloperTerrain,
             SaveVersion = SaveConstants.CurrentSaveVersion,
             SavedAt = timestamp ?? DateTimeOffset.UtcNow,
             HeroId = Hero.Def.Id,
@@ -76,11 +80,35 @@ public sealed partial class GameSession
         };
     }
 
-    private static SavedItem SaveItem(ItemInstance item, EquipmentSlot? slot = null) =>
+    /// <summary>每层仅写直接成员；装备槽随实例保存，不再额外序列化跨袋查询视图。</summary>
+    /// <param name="bag">当前要保存的容器。</param>
+    /// <returns>保留格位顺序的物品快照。</returns>
+    private List<SavedItem> SaveContents(Bag bag) =>
+        [.. bag.Items.Select(i => SaveItem(i, Hero.Inventory.EquippedSlotOf(i)))];
+
+    private SavedItem SaveItem(ItemInstance item, EquipmentSlot? slot = null) =>
         new(item.Id, item.Def.Id, item.Quantity, item.UpgradeLevel, item.IsIdentified, slot,
             item.BlessedType, item.BlessedTypeKnown, item.EnchantmentId, item.Charges, item.MaxCharges,
             item.PartialCharge, item.Durability, item.MaxDurability, item.Aspects.ToDictionary(p => p.Key.ToString(), p => p.Value),
-            item.Augment, item.FuseRemaining);
+            item.Augment, item.FuseRemaining, item.Bag is { } bag ? new SavedBag(bag.Rules, SaveContents(bag)) : null);
+
+    /// <summary>绕过自动归类和堆叠，按原顺序挂接容器和装备；快捷栏在整棵树恢复后绑定。</summary>
+    /// <param name="inventory">英雄背包。地面容器没有英雄归属，不恢复装备或快捷栏。</param>
+    /// <param name="destination">本层所属容器。</param>
+    /// <param name="items">本层直接成员。</param>
+    /// <param name="version">存档版本。</param>
+    private void RestoreContents(Inventory? inventory, Bag destination, List<SavedItem> items, int version)
+    {
+        foreach (var saved in items)
+        {
+            if (Database.Items[saved.DefId].IsDeveloper) continue;
+            var item = RestoreItem(saved, version);
+            if (inventory == null) destination.Insert(item);
+            else inventory.RestoreItem(destination, item, saved.EquippedSlot);
+            if (saved.Bag != null)
+                RestoreContents(inventory, item.Bag!, saved.Bag.Items, version);
+        }
+    }
 
     private ItemInstance RestoreItem(SavedItem saved, int version)
     {
@@ -88,6 +116,11 @@ public sealed partial class GameSession
         {
             UpgradeLevel = saved.UpgradeLevel, IsIdentified = saved.IsIdentified, Identification = IdentificationState
         };
+        if (saved.Bag != null)
+        {
+            if (item.Bag == null) throw new InvalidDataException($"Missing bag definition for {saved.DefId}.");
+            item.Bag = new Bag(saved.Bag.Rules, item);
+        }
         if (version < 2 && saved.IsIdentified) IdentificationState.IdentifyType(saved.DefId);
         if (version >= 2)
         {
@@ -182,7 +215,7 @@ public sealed partial class GameSession
         var rawTerrain = new List<TerrainType>(map.Width * map.Height);
         for (int y = 0; y < map.Height; y++)
             for (int x = 0; x < map.Width; x++)
-                rawTerrain.Add(map.GroundAt(new GridPoint(x, y)));
+                rawTerrain.Add(map.SavedGroundAt(new GridPoint(x, y)));
 
         var blobs = new List<SavedBlob>();
         foreach (var (blobTypeId, blob) in floor.Blobs)
@@ -241,7 +274,13 @@ public sealed partial class GameSession
         ArgumentNullException.ThrowIfNull(localization);
 
         var session = new GameSession(true, database, localization, save.Seed, save.RegionId,
-            behaviors, events, generators, scriptHooks);
+            behaviors, events, generators, scriptHooks, save.IsDeveloperMode)
+        {
+            IsInvincible = save.IsDeveloperMode && save.IsInvincible,
+            // 工具实例按固定编号重新发放，单独恢复仍在注册表中的选择，兼容旧档和卸载的 Mod。
+            DeveloperMobId = save.IsDeveloperMode && save.DeveloperMobId is { } id && database.Mobs.TryGet(id, out _) ? id : null,
+            DeveloperTerrain = save.IsDeveloperMode && save.DeveloperTerrain is { } tile && Enum.IsDefined(tile) ? tile : null
+        };
         try
         {
             if (session.ScriptHooks is ModScriptHost host) host.Attach(session);
@@ -280,19 +319,19 @@ public sealed partial class GameSession
             hero.RestoreHungerStage(save.Hero.HungerStage);
             RestoreStatsAndBuffs(hero, save.Hero.BaseStats, save.Hero.Modifiers, save.Hero.Buffs, database);
 
-            foreach (var savedItem in save.Hero.Inventory.Items)
-            {
-                var item = session.RestoreItem(savedItem, save.SaveVersion);
-                hero.Inventory.RestoreItem(item, savedItem.EquippedSlot);
-            }
+            if (save.Hero.Inventory.Capacity <= 0)
+                throw new InvalidDataException("Missing backpack capacity. Start a new game with the current save format.");
+            hero.Inventory.RestoreBackpack(save.Hero.Inventory.Capacity);
+            session.RestoreContents(hero.Inventory, hero.Inventory.Backpack, save.Hero.Inventory.Items, save.SaveVersion);
+            session.Hero = hero;
+            if (session.IsDeveloperMode) session.GrantDeveloperTools();
             for (int i = 0; i < save.Hero.Inventory.QuickSlots.Length; i++)
             {
                 var placeholder = save.Hero.Inventory.QuickSlotPlaceholders?.ElementAtOrDefault(i);
                 hero.Inventory.RestoreQuickSlot(i, save.Hero.Inventory.QuickSlots[i],
-                    placeholder != null && database.Items.TryGet(placeholder, out var def) && def.CanQuickSlot ? placeholder : null);
+                    placeholder != null && database.Items.TryGet(placeholder, out var def) && !def.IsDeveloper && def.CanQuickSlot ? placeholder : null);
             }
             hero.MarkDeadForRestore();
-            session.Hero = hero;
 
             // 2. 逐层恢复地图、设施、地面物品与怪物。
             foreach (var sf in save.Floors)
@@ -318,13 +357,16 @@ public sealed partial class GameSession
 
                 foreach (var gi in sf.GroundItems)
                 {
+                    if (database.Items[gi.Item.DefId].IsDeveloper) continue;
                     var item = session.RestoreItem(gi.Item, save.SaveVersion);
+                    if (gi.Item.Bag != null)
+                        session.RestoreContents(null, item.Bag!, gi.Item.Bag.Items, save.SaveVersion);
                     session._ground[gi.ItemInstanceId] = item;
                     map.GroundItems.Add(new GroundItem(gi.ItemInstanceId, gi.Position));
                 }
 
                 var floor = new Floor(map) { PausedAt = sf.PausedAt };
-                foreach (var b in sf.PendingBoomerangs)
+                foreach (var b in sf.PendingBoomerangs.Where(b => !database.Items[b.Item.DefId].IsDeveloper))
                     floor.PendingBoomerangs.Add((session.RestoreItem(b.Item, save.SaveVersion), b.From, b.TurnsLeft));
                 foreach (var sm in sf.Mobs)
                 {
@@ -348,7 +390,8 @@ public sealed partial class GameSession
                     mob.MarkDeadForRestore();
                     if (!map.TryPlaceActor(mob, sm.Position))
                         throw new InvalidOperationException($"Could not restore mob {sm.Id} at {sm.Position}.");
-                    mob.AttachedMissiles.AddRange(sm.AttachedMissiles.Select(i => session.RestoreItem(i, save.SaveVersion)));
+                    mob.AttachedMissiles.AddRange(sm.AttachedMissiles.Where(i => !database.Items[i.DefId].IsDeveloper)
+                        .Select(i => session.RestoreItem(i, save.SaveVersion)));
                     floor.Mobs.Add(mob);
                 }
                 if (sf.Blobs != null)
@@ -369,7 +412,8 @@ public sealed partial class GameSession
                 throw new InvalidDataException($"Missing floor data for current depth {save.Depth}.");
 
             session._floor = currentFloor;
-            if (!session.Map.TryPlaceActor(hero, save.Hero.Position))
+            if (!session.Map.TryPlaceActor(hero, save.Hero.Position)
+                && !(session.IsDeveloperMode && session.Map.TryRelocateDeveloper(hero, save.Hero.Position)))
                 throw new InvalidOperationException($"Could not restore hero at {save.Hero.Position}.");
 
             // 3. 重新挂载当前层所有演员进调度器；若尚处于游玩状态，重算当前视野并推进至玩家待输入状态。

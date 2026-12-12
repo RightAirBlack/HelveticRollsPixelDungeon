@@ -15,6 +15,11 @@ public sealed class ModularLevelGenerator(
     private readonly IDecorationStrategy _decoration = decoration ?? throw new ArgumentNullException(nameof(decoration));
     private readonly IPlacementStrategy _placement = placement ?? throw new ArgumentNullException(nameof(placement));
 
+    // 自定义装饰或投放策略仍由原组合管线执行，保留 Mod 的调用顺序。
+    internal RoomLayout? RegionalLayout =>
+        _layout is GridRoomsLayoutStrategy { Kind: RoomLayout.Sewer or RoomLayout.Prison or RoomLayout.Cave } grid
+        && _decoration is StandardDecorationStrategy && _placement is StandardPlacementStrategy ? grid.Kind : null;
+
     public void Generate(LevelMap map, RegionDef region, IRandomSource random)
     {
         var context = new LevelGenerationContext(map, region, random);

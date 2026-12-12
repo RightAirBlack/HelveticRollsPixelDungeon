@@ -1,5 +1,6 @@
 {
   "id": "base:grass_seed",
+  "tags": ["pouch_material"],
   "name_key": "items.grass_seed.name",
   "description_key": "items.grass_seed.description",
   "category": "misc_consumable",

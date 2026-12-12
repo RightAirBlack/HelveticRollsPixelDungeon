@@ -37,6 +37,10 @@ public sealed record GameDatabase(
         foreach (var region in Regions)
         {
             var source = Regions.SourceModId(region.Id);
+            if (region.Generation is {} generation)
+                foreach (var (role, facility) in generation.SpecialRoomFacilities)
+                    Check(DataCategories.Regions, region, source, $"generation.special_room_facilities.{role}",
+                        DataCategories.Facilities, Facilities, facility);
             if (region.BossMobId is {} boss)
                 Check(DataCategories.Regions, region, source, "boss_mob_id", DataCategories.Mobs, Mobs, boss);
             if (region.LootTableId is {} loot)

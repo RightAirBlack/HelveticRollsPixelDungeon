@@ -600,7 +600,7 @@ public partial class JournalDialog : Control
                 ItemCategories.Weapon, ItemCategories.Gun, ItemCategories.Armor, ItemCategories.Ring,
                 ItemCategories.Artifact, ItemCategories.Trinket, ItemCategories.MiscEquipment
             ];
-            var allEquip = _app.Data.Database.Items.Where(i => cats.Contains(i.Category)).ToArray();
+            var allEquip = _app.Data.Database.Items.Where(i => !i.IsDeveloper && cats.Contains(i.Category)).ToArray();
             AddCatalogTotalHeader(body, _app.Text(subKeys[0]), allEquip.Count(i => unlockAll || progress.SeenItems.ContainsKey(i.Id)), allEquip.Length);
 
             foreach (string cat in cats)
@@ -620,7 +620,7 @@ public partial class JournalDialog : Control
                 ItemCategories.Potion, ItemCategories.Scroll, ItemCategories.Stone, ItemCategories.Food,
                 ItemCategories.Missile, ItemCategories.Wand, ItemCategories.Spell, ItemCategories.Bomb, ItemCategories.MiscConsumable
             ];
-            var allCons = _app.Data.Database.Items.Where(i => cats.Contains(i.Category)).ToArray();
+            var allCons = _app.Data.Database.Items.Where(i => !i.IsDeveloper && cats.Contains(i.Category)).ToArray();
             AddCatalogTotalHeader(body, _app.Text(subKeys[1]), allCons.Count(i => unlockAll || progress.SeenItems.ContainsKey(i.Id)), allCons.Length);
 
             var basePotions = allCons

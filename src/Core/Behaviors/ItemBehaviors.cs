@@ -25,20 +25,17 @@ internal static class ItemBehaviors
     {
         var target = use.TargetItem!;
         var def = target.Def;
-        bool gear = def.Category is ItemCategories.Weapon or ItemCategories.Gun or ItemCategories.Missile or ItemCategories.Armor;
+        bool gear = def.IsGear;
         return use.Item.Def.TargetFilter switch
         {
-            ItemTargetFilters.Upgradable => (gear || def.Category is ItemCategories.Wand or ItemCategories.Ring)
-                && !def.Tags.Contains(DefTags.NonUpgradable),
+            ItemTargetFilters.Upgradable => def.CanUpgrade,
             ItemTargetFilters.Unidentified => !target.IsIdentified,
-            ItemTargetFilters.CursedOrUncertain => (gear || def.Category is
-                    ItemCategories.Wand or ItemCategories.Ring or ItemCategories.Artifact or ItemCategories.MiscEquipment)
+            ItemTargetFilters.CursedOrUncertain => def.CanBeCursed
                 && (target.IsCursed || !target.BlessedTypeKnown || !target.IsIdentified ||
                     target.EnchantmentId is {} id && use.Session.Database.Enchantments.TryGet(id, out var e) && e.IsCurse),
             ItemTargetFilters.Transmutable => HasLooseTarget(use)
                 && (gear || def.Category is ItemCategories.Ring or ItemCategories.Wand
                     or ItemCategories.Scroll or ItemCategories.Potion or ItemCategories.Artifact)
-                && (target.Quantity == 1 || use.Session.Hero.Inventory.Items.Count < use.Session.Hero.Inventory.Capacity)
                 && Transmutations(use).Length > 0,
             ItemTargetFilters.Enchantable => gear && Candidates(use, EnchantKind(target)).Length > 0,
             ItemTargetFilters.StylusTarget => def.Category == ItemCategories.Armor && target.IsIdentified && !target.IsCursed
@@ -240,7 +237,7 @@ internal static class ItemBehaviors
             inventory.Consume(u.TargetItem!);
             inventory.Add(replacement);
             u.Session.Events.Publish(new ItemVisualActionEvent(u.Session.Hero.Id, replacement.Def.Id, "transmute", u.Session.Hero.Position, "meld"));
-        }, u => HasLooseTarget(u) && (u.TargetItem!.Quantity == 1 || u.Session.Hero.Inventory.Items.Count < u.Session.Hero.Inventory.Capacity)
+        }, u => HasLooseTarget(u)
             && Transmutations(u).Length > 0);
         Add(BehaviorIds.Summon, (u, p) =>
         {
@@ -867,11 +864,16 @@ internal static class ItemBehaviors
         else mob.ApplyBuff(id, effect.Int(ItemValueKeys.Duration));
     }
 
-    private static bool HasLooseTarget(ItemUse use) => use.TargetItem is { } item && item != use.Item
+    private static bool HasLooseTarget(ItemUse use) => use.TargetItem is { Bag: null } item && item != use.Item
         && use.Session.Hero.Inventory.EquippedSlotOf(item) == null;
 
+    /// <summary>仅保留消耗目标后确实能入包的候选，预览不分配正式实例编号或消耗随机数。</summary>
+    /// <param name="use">当前物品使用上下文。</param>
+    /// <returns>按定义编号排序的可入包结果。</returns>
     private static string[] Transmutations(ItemUse use) => use.Session.Database.Items
         .Where(d => d.Category == use.TargetItem!.Def.Category && d.Subcategory == use.TargetItem.Def.Subcategory && d.Id != use.TargetItem.Def.Id)
+        .Where(d => !d.IsDeveloper && d.Bag == null && use.Session.Hero.Inventory.CanAdd(
+            new ItemInstance(string.Empty, d) { Identification = use.Session.IdentificationState }, use.TargetItem))
         .Select(d => d.Id).Order(StringComparer.Ordinal).ToArray();
 
     private static string[] CursePool(ItemUse use)

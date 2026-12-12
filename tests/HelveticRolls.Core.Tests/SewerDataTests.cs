@@ -15,7 +15,7 @@ public class SewerDataTests
         var registry = BehaviorRegistry.CreateDefault();
         Assert.Empty(db.ValidateReferences());
         var hero = Assert.Single(db.Heroes);
-        var region = Assert.Single(db.Regions);
+        var region = db.Regions[BaseRegionIds.Sewers];
         Assert.Equal("base:warrior", hero.Id);
         Assert.Equal("sewer_boss", region.Extra["boss_generator_id"].GetString());
         Assert.Equal("base:goo", region.BossMobId);

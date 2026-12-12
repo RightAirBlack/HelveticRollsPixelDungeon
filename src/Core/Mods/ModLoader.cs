@@ -202,7 +202,8 @@ public sealed class ModLoader(IDataFileProvider files)
                 });
         }
 
-        return new DefRegistry<T>(entries.Select(pair =>
+        var templates = ResolveInheritance(entries);
+        return new DefRegistry<T>(entries.Where(pair => !templates.Contains(pair.Key)).Select(pair =>
         {
             var entry = pair.Value;
             var def = Decode<T>(entry.Json, $"{entry.Path} ({pair.Key})");
@@ -229,6 +230,55 @@ public sealed class ModLoader(IDataFileProvider files)
             }
             return (def, entry.Source);
         }));
+    }
+
+    /// <summary>同类定义完成同 ID 合并后，沿父链自底向上展开。模板标记只作用于声明它的记录。</summary>
+    /// <param name="entries">当前注册表的最终原始记录，就地替换为展开后的独立副本。</param>
+    /// <returns>仅供继承、不参与注册的模板 ID。</returns>
+    private static HashSet<string> ResolveInheritance(Dictionary<string, Entry> entries)
+    {
+        HashSet<string> templates = new(StringComparer.Ordinal);
+        Dictionary<string, string> parents = new(StringComparer.Ordinal);
+        foreach (var (id, entry) in entries)
+        {
+            if (entry.Json.Remove("abstract", out var marker))
+            {
+                if (marker is not JsonValue value || !value.TryGetValue<bool>(out var isTemplate))
+                    throw new InvalidDataException($"{entry.Path} ({id}): Expected a boolean for abstract.");
+                if (isTemplate) templates.Add(id);
+            }
+            if (!entry.Json.Remove("copy_from", out var node) || node == null) continue;
+            if (node is not JsonValue parent || !parent.TryGetValue<string>(out var parentId)
+                || string.IsNullOrWhiteSpace(parentId) || !entries.ContainsKey(parentId))
+                throw new InvalidDataException($"{entry.Path} ({id}): Invalid or missing copy_from parent '{node}'.");
+            parents.Add(id, parentId);
+        }
+
+        // 移除已展开的边，保证共享父项只解析一次，长继承链也不占用调用栈。
+        foreach (var start in parents.Keys.ToArray())
+        {
+            if (!parents.ContainsKey(start)) continue;
+            List<string> chain = [];
+            HashSet<string> visited = new(StringComparer.Ordinal);
+            var current = start;
+            while (parents.TryGetValue(current, out var next))
+            {
+                if (!visited.Add(current))
+                    throw new InvalidDataException($"{entries[current].Path}: Circular copy_from: {string.Join(" -> ", chain.Append(current))}.");
+                chain.Add(current);
+                current = next;
+            }
+            for (int i = chain.Count - 1; i >= 0; i--)
+            {
+                var id = chain[i];
+                var entry = entries[id];
+                var inherited = entries[current].Json.DeepClone().AsObject();
+                entries[id] = entry with { Json = Patch(inherited, entry.Json) };
+                parents.Remove(id);
+                current = id;
+            }
+        }
+        return templates;
     }
 
     private static JsonObject Patch(JsonObject target, JsonObject patch)

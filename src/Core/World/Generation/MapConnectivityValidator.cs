@@ -16,6 +16,6 @@ public static class MapConnectivityValidator
                 if (map.Contains(p) && Traversable(p) && reached.Add(p)) frontier.Enqueue(p);
         return reached.Count == new GridRect(0, 0, map.Width, map.Height).Points().Count(Traversable);
 
-        bool Traversable(GridPoint p) => map.IsPassable(p) || map.CanOpenDoor(p);
+        bool Traversable(GridPoint p) => map.IsPassable(p) || map.CanOpenDoor(p) || map[p] == TerrainType.SecretDoor;
     }
 }

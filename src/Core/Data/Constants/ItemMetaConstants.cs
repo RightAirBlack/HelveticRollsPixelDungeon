@@ -3,6 +3,8 @@ namespace HelveticRolls.Core.Data;
 /// <summary>物品快捷栏和背包使用的默认动作。</summary>
 public static class ItemActions
 {
+    public const string Spawn = "spawn";
+    public const string Paint = "paint";
     public const string Activate = "activate";
     public const string Drink = "drink";
     public const string Eat = "eat";

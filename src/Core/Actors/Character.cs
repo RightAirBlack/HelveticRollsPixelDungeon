@@ -187,7 +187,8 @@ public abstract class Character : Actor
 
     internal void ApplyDamage(int amount, string cause, Character? source)
     {
-        if (!IsAlive || amount <= 0) return;
+        // 直接扣血也必须经过此处，覆盖饥饿、持续伤害及绕过战斗结算的致死效果。
+        if (!IsAlive || amount <= 0 || this is Hero && Session.IsInvincible) return;
         int delta = Math.Min(Hp, amount);
         Stats.SetBase(BaseStatIds.Hp, Hp - delta);
         IsAlive = Hp > 0;

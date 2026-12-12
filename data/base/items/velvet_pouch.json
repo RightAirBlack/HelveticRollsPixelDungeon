@@ -1,17 +1,22 @@
 {
   "id": "base:velvet_pouch",
+  "copy_from": "base:standard_bag",
   "name_key": "items.velvet_pouch.name",
   "description_key": "items.velvet_pouch.description",
-  "category": "misc_equipment",
-  "subcategory": "misc_equipment",
-  "aspects": {
-    "fabric": 1
-  },
-  "sprite_sheet_id": "base:items_sheet",
   "icon_key": "velvet_pouch",
-  "equip_slot": "Misc",
-  "identified": true,
-  "stat_bonuses": {
-    "base:evasion": 1
+  "bag": {
+    "tab_order": 10,
+    "categories": [
+      "seed",
+      "stone",
+      "runestone"
+    ],
+    "subcategories": [
+      "seed",
+      "runestone"
+    ],
+    "tags": [
+      "pouch_material"
+    ]
   }
 }

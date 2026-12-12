@@ -128,7 +128,11 @@ public sealed partial class LevelMap
         }
     }
 
+    /// <summary>暗门在搜索前呈现为墙，存档保留其真实地形。</summary>
     public TerrainType GroundAt(GridPoint pos) =>
+        this[pos] == TerrainType.SecretDoor ? TerrainType.Wall : SavedGroundAt(pos);
+
+    internal TerrainType SavedGroundAt(GridPoint pos) =>
         _facilities.TryGetValue(pos, out var p) ? p.Ground : this[pos];
     public bool IsPassable(GridPoint pos) => _facilities.TryGetValue(pos, out var p)
         ? p.Ground.IsPassable() && !p.Facility.IsBlockingMovement : this[pos].IsPassable();
@@ -147,11 +151,11 @@ public sealed partial class LevelMap
         _ => p.Ground
     };
 
-    private void SetTerrain(GridPoint pos, TerrainType tile)
-    {
-        int index = Index(pos);
-        // 旧生成器按格写地形。将设施格建立在地板/草地上，保留既有地形读法和实例身份。
-        (string? id, string? state) = tile switch
+    /// <summary>地图写入和笔刷预览共用地形对应的设施定义与初始状态。</summary>
+    /// <param name="tile">待放置的地形。</param>
+    /// <returns>裸地面没有设施编号，空状态表示使用设施默认值。</returns>
+    public static (string? Id, string? State) TerrainFacility(TerrainType tile) =>
+        tile switch
         {
             TerrainType.ClosedDoor => (BaseFacilityIds.Door, FacilityStates.Closed),
             TerrainType.OpenDoor => (BaseFacilityIds.Door, FacilityStates.Open),
@@ -161,6 +165,12 @@ public sealed partial class LevelMap
             TerrainType.Barricade => (BaseFacilityIds.Barricade, null),
             _ => (null, null)
         };
+
+    private void SetTerrain(GridPoint pos, TerrainType tile)
+    {
+        int index = Index(pos);
+        // 旧生成器按格写地形。将设施格建立在地板/草地上，保留既有地形读法和实例身份。
+        var (id, state) = TerrainFacility(tile);
         bool wasOpaque = BlocksVision(pos);
         if (_facilities.TryGetValue(pos, out var prior))
         {

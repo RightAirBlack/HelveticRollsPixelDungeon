@@ -1,0 +1,20 @@
+{
+  "id": "base:scroll_holder",
+  "copy_from": "base:standard_bag",
+  "name_key": "items.scroll_holder.name",
+  "description_key": "items.scroll_holder.description",
+  "icon_key": "scroll_holder",
+  "bag": {
+    "tab_order": 20,
+    "categories": [
+      "scroll",
+      "spell"
+    ],
+    "subcategories": [
+      "exotic_scroll"
+    ],
+    "tags": [
+      "scroll_supply"
+    ]
+  }
+}

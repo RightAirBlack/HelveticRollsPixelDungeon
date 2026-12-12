@@ -5,6 +5,7 @@ public static class ItemCategories
 {
     public const string Armor = "armor";
     public const string Artifact = "artifact";
+    public const string Bag = "bag";
     public const string Bomb = "bomb";
     public const string Brew = "brew";
     public const string BrewElixir = "brew_elixir";
@@ -13,6 +14,7 @@ public static class ItemCategories
     public const string ExoticPotion = "exotic_potion";
     public const string ExoticScroll = "exotic_scroll";
     public const string Food = "food";
+    public const string DeveloperTool = "developer_tool";
     public const string Gold = "gold";
     public const string Gun = "gun";
     public const string Melee = "melee";

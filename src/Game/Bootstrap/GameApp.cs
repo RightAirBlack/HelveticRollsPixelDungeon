@@ -110,12 +110,12 @@ public sealed class GameApp : IDisposable
         Data.RichText.Parse(source, Data.Localization, args);
 
     /// <summary>在指定槽位开启一局新游戏并绑定 Permadeath 与自动换层存档。</summary>
-    public GameSession StartNewGame(int slot, long? seed = null, string heroId = BaseActorIds.Warrior, string regionId = BaseRegionIds.Sewers)
+    public GameSession StartNewGame(int slot, long? seed = null, string heroId = BaseActorIds.Warrior, string regionId = BaseRegionIds.Sewers, bool isDeveloperMode = false)
     {
         DisposeCurrentSession();
         long actualSeed = seed ?? DungeonSeed.RandomSeed();
         var session = new GameSession(Data, actualSeed, heroId, regionId,
-            behaviors: BehaviorRegistry.CreateDefault(),
+            behaviors: BehaviorRegistry.CreateDefault(), isDeveloperMode: isDeveloperMode,
             sandbox: new ScriptSandboxOptions { StrictThrowOnError = false });
         AttachSessionLifecycle(session, slot, []);
         Saves.Save(slot, session, Data.LoadedMods);
@@ -249,6 +249,7 @@ public sealed class GameApp : IDisposable
         Journal.RecordDepthReached(session.Map.Depth);
         foreach (var item in session.Hero.Inventory.Items)
         {
+            if (item.Def.IsDeveloper) continue;
             if (item.IsIdentified)
                 Journal.RecordItemSeen(item.Def.Id);
             if (item.IsIdentified && !string.IsNullOrEmpty(item.EnchantmentId))

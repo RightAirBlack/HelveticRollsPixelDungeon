@@ -41,6 +41,11 @@ public enum UiIcon
     Checked,
     Close,
     BackpackLrg,
+    Backpack,
+    SeedPouch,
+    ScrollHolder,
+    WandHolster,
+    PotionBandolier,
     Magnify,
     Buffs,
     Sleep,
@@ -251,6 +256,69 @@ public static class PixelUiFactory
         return style;
     }
 
+    /// <summary>让底部页签压住窗口下边框，左右各留一个逻辑像素，等宽分配剩余空间。</summary>
+    /// <param name="shell">依次容纳窗口与页签的纵向布局。</param>
+    /// <param name="inset">页签行的外边距。</param>
+    /// <param name="row">图标页签行。</param>
+    /// <param name="scale">窗口边框的整倍缩放。</param>
+    public static void LayoutBottomTabs(VBoxContainer shell, MarginContainer inset, HBoxContainer row, int scale)
+    {
+        shell.AddThemeConstantOverride("separation", -6 * scale);
+        inset.AddThemeConstantOverride("margin_left", scale);
+        inset.AddThemeConstantOverride("margin_right", scale);
+        row.AddThemeConstantOverride("separation", scale);
+    }
+
+    /// <summary>选中图标与窗口连成一体，未选中图标上移并裁去伸入窗口的部分。</summary>
+    /// <param name="texture">页签图标。</param>
+    /// <param name="title">悬停时显示的本地化名称。</param>
+    /// <param name="active">是否为当前页。</param>
+    /// <param name="scale">窗口边框的整倍缩放。</param>
+    /// <param name="height">页签逻辑高度。</param>
+    /// <param name="iconSize">图标的逻辑尺寸。</param>
+    /// <returns>可绑定点击事件的等宽页签。</returns>
+    public static Button CreateBottomTab(Texture2D? texture, string title, bool active, int scale,
+        int height, Vector2I iconSize)
+    {
+        var tab = new Button
+        {
+            SizeFlagsHorizontal = Control.SizeFlags.ExpandFill,
+            CustomMinimumSize = new Vector2(iconSize.X + 6, height) * scale,
+            FocusMode = Control.FocusModeEnum.None,
+            TooltipText = title,
+            MouseDefaultCursorShape = Control.CursorShape.PointingHand
+        };
+        var chrome = active ? ChromeType.TabSelected : ChromeType.TabUnselected;
+        var normal = GetChromeStyle(chrome, scale, Colors.White, 0, 0);
+        var highlight = GetChromeStyle(chrome, scale, new Color(1.2f, 1.2f, 1.2f), 0, 0);
+        tab.AddThemeStyleboxOverride("normal", normal);
+        tab.AddThemeStyleboxOverride("hover", highlight);
+        tab.AddThemeStyleboxOverride("pressed", highlight);
+        tab.AddThemeStyleboxOverride("focus", active ? normal : highlight);
+
+        int clipTop = active ? 0 : 5;
+        var cut = new Control { ClipContents = true, MouseFilter = Control.MouseFilterEnum.Ignore };
+        tab.AddChild(cut);
+        cut.SetAnchorsAndOffsetsPreset(Control.LayoutPreset.FullRect);
+        cut.OffsetTop = clipTop * scale;
+        var icon = new TextureRect
+        {
+            Texture = texture,
+            ExpandMode = TextureRect.ExpandModeEnum.IgnoreSize,
+            StretchMode = TextureRect.StretchModeEnum.KeepAspectCentered,
+            TextureFilter = CanvasItem.TextureFilterEnum.Nearest,
+            MouseFilter = Control.MouseFilterEnum.Ignore,
+            Modulate = new Color(1, 1, 1, active ? 1f : 0.6f)
+        };
+        cut.AddChild(icon);
+        icon.AnchorLeft = icon.AnchorRight = 0.5f;
+        icon.OffsetLeft = -MathF.Floor(iconSize.X * scale / 2f);
+        icon.OffsetRight = icon.OffsetLeft + iconSize.X * scale;
+        icon.OffsetTop = MathF.Round(((height - iconSize.Y) / 2f - (active ? 1 : 3) - clipTop) * scale);
+        icon.OffsetBottom = icon.OffsetTop + iconSize.Y * scale;
+        return tab;
+    }
+
     public static ImageTexture? GetIcon(UiIcon icon, int scale = 2)
     {
         var rect = icon switch
@@ -273,6 +341,11 @@ public static class PixelUiFactory
             UiIcon.Unchecked => new Rect2I(48, 32, 12, 12),
             UiIcon.Checked => new Rect2I(64, 32, 12, 12),
             UiIcon.Close => new Rect2I(80, 32, 11, 11),
+            UiIcon.Backpack => new Rect2I(176, 80, 10, 10),
+            UiIcon.ScrollHolder => new Rect2I(186, 80, 10, 10),
+            UiIcon.SeedPouch => new Rect2I(196, 80, 10, 10),
+            UiIcon.WandHolster => new Rect2I(206, 80, 10, 10),
+            UiIcon.PotionBandolier => new Rect2I(216, 80, 10, 10),
             UiIcon.BackpackLrg => new Rect2I(0, 48, 16, 16),
             UiIcon.Magnify => new Rect2I(32, 48, 14, 14),
             UiIcon.Buffs => new Rect2I(64, 48, 16, 15),

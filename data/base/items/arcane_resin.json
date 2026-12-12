@@ -1,5 +1,6 @@
 {
   "id": "base:arcane_resin",
+  "tags": ["scroll_supply"],
   "name_key": "items.arcane_resin.name",
   "description_key": "items.arcane_resin.description",
   "category": "misc_consumable",

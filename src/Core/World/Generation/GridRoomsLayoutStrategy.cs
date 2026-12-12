@@ -8,6 +8,7 @@ internal enum RoomLayout { Grid, Vanilla, Sewer, Prison, Cave, Hall }
 public sealed class GridRoomsLayoutStrategy : ILayoutStrategy
 {
     private readonly RoomLayout _layout;
+    internal RoomLayout Kind => _layout;
 
     public GridRoomsLayoutStrategy() : this(RoomLayout.Grid) { }
     internal GridRoomsLayoutStrategy(RoomLayout layout) => _layout = layout;

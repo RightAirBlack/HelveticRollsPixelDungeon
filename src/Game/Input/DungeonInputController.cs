@@ -528,7 +528,7 @@ public partial class DungeonInputController : Node
         if (!IsAutoExploring) return;
 
         _exploreVisited.Add(hero.Position);
-        bool bagFull = hero.Inventory.Items.Count >= hero.Inventory.Capacity && !HasStackableExploredGroundItem();
+        bool bagFull = hero.Inventory.Backpack.FreeSlots == 0 && !HasCollectibleExploredGroundItem();
         var plan = AutoExplorer.ComputeNextStep(Session.Map, hero.Position, bagFull, _exploreVisited, _exploreIgnoredItems);
         if (plan == null || plan.TargetKind == AutoExploreTargetKind.None)
         {
@@ -620,7 +620,7 @@ public partial class DungeonInputController : Node
         return false;
     }
 
-    private bool HasStackableExploredGroundItem()
+    private bool HasCollectibleExploredGroundItem()
     {
         if (Session == null) return false;
         var hero = Session.Hero;
@@ -629,11 +629,7 @@ public partial class DungeonInputController : Node
             if (_exploreIgnoredItems.Contains(ground.Position)) continue;
             if (!Session.Map.Explored[Session.Map.Index(ground.Position)]) continue;
             var item = Session.GroundItem(ground.ItemInstanceId);
-            if (!item.Def.Stackable) continue;
-            if (hero.Inventory.Items.Any(inv =>
-                    inv.Def.Id == item.Def.Id
-                    && inv.UpgradeLevel == item.UpgradeLevel
-                    && inv.IsIdentified == item.IsIdentified))
+            if (hero.Inventory.CanAdd(item))
                 return true;
         }
         return false;

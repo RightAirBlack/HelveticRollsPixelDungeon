@@ -10,6 +10,7 @@ public sealed class ItemInstance
         ArgumentOutOfRangeException.ThrowIfNegativeOrZero(quantity);
         if (!def.Stackable && quantity != 1) throw new ArgumentException("Non-stackable items require separate instances.");
         (Id, Def, Quantity) = (id, def, quantity);
+        if (def.Bag != null) Bag = new Bag(def.Bag, this);
         IsIdentified = def.Identified;
         EnchantmentId = string.IsNullOrWhiteSpace(def.DefaultEnchantmentId) ? null : def.DefaultEnchantmentId;
         MaxCharges = def.BaseCharges > 0 ? def.BaseCharges : (int)ExtraNumber(ItemValueKeys.BaseCap);
@@ -22,6 +23,7 @@ public sealed class ItemInstance
 
     public string Id { get; private set; }
     public ItemDef Def { get; }
+    public Bag? Bag { get; internal set; }
     public int Quantity { get; internal set; }
     private int _upgradeLevel;
     internal Action<ItemInstance>? RefreshBonuses { get; set; }
@@ -98,28 +100,28 @@ public sealed class ItemInstance
 
 public enum EquipmentSlot { Weapon, SecondaryWeapon, Armor, Artifact, Misc, Ring }
 
-public sealed class Inventory(int capacity, StatSet stats)
+public sealed class Inventory(int capacity, StatSet stats) : Belongings(capacity)
 {
-    private readonly List<ItemInstance> _items = [];
     private readonly Dictionary<EquipmentSlot, ItemInstance> _equipment = [];
     private readonly string?[] _quickSlots = new string?[4];
     private readonly string?[] _quickSlotPlaceholders = new string?[4];
     public IReadOnlyList<string?> QuickSlotPlaceholders => Array.AsReadOnly(_quickSlotPlaceholders);
-    public IReadOnlyList<ItemInstance> Items => _items.AsReadOnly();
     public IReadOnlyList<string?> QuickSlots => Array.AsReadOnly(_quickSlots);
-    public int Capacity { get; } = capacity;
     public ItemInstance? Equipped(EquipmentSlot slot) => _equipment.GetValueOrDefault(slot);
-    public ItemInstance? Find(string id) => _items.Find(i => i.Id == id);
 
-    // 装备仍占背包一格；兼容堆叠在满包时也可拾取，快捷栏始终绑定保留下来的实例。
+    /// <summary>合并时保留原堆叠的实例编号，拾取新袋时只移动整叠以保留所有绑定。</summary>
+    /// <param name="item">尚未持有的物品。</param>
+    /// <returns>没有可用位置时返回 false，原物品不变。</returns>
     internal bool Add(ItemInstance item)
     {
-        if (_items.Find(item.CanStackWith) is {} stack)
+        if (Find(item.Id) != null) return false;
+        var (destination, stack) = Locate(item);
+        if (destination == null) return false;
+        if (stack != null)
         {
-            if (stack.Quantity > int.MaxValue - item.Quantity) return false;
             if (stack.IsMissile)
             {
-                // Every missile below the top of a stack has full durability.
+                // 投掷武器仅栈顶可能磨损，合并时按总耐久折算件数。
                 double total = (stack.Quantity + item.Quantity - 2) * 100d + stack.Durability + item.Durability;
                 stack.Quantity = Math.Max(1, (int)Math.Ceiling((total - 0.001) / 100));
                 stack.Durability = (float)Math.Clamp(total - (stack.Quantity - 1) * 100d, 0.001, 100);
@@ -127,8 +129,19 @@ public sealed class Inventory(int capacity, StatSet stats)
             else stack.Quantity += item.Quantity;
             item = stack;
         }
-        else if (_items.Count < Capacity) _items.Add(item);
-        else return false;
+        else
+        {
+            destination.Insert(item);
+            if (item.Bag is { Rules.AutoCollect: true } bag)
+            {
+                var matches = Backpack.Items.Where(i => bag.Accepts(i.Def)).Take(bag.FreeSlots).ToArray();
+                foreach (var match in matches)
+                {
+                    bag.Insert(match);
+                    Backpack.Remove(match);
+                }
+            }
+        }
         if (item.Def.CanQuickSlot)
             for (int i = 0; i < _quickSlots.Length; i++)
                 if (_quickSlots[i] == null && _quickSlotPlaceholders[i] == item.Def.Id)
@@ -160,7 +173,7 @@ public sealed class Inventory(int capacity, StatSet stats)
 
     public bool Equip(ItemInstance item, EquipmentSlot? preferredSlot = null)
     {
-        if (!_items.Contains(item) || !TrySlot(item, out var natural)) return false;
+        if (Find(item.Id) != item || !TrySlot(item, out var natural)) return false;
         var current = EquippedSlotOf(item);
         if (current != null && preferredSlot == null) return false;
         var slot = preferredSlot ?? natural;
@@ -222,10 +235,38 @@ public sealed class Inventory(int capacity, StatSet stats)
         return _equipment.Remove(slot);
     }
 
+    /// <summary>整袋丢弃前先检查所有成员，防止部分卸装后才发现受保护的物品。</summary>
+    /// <param name="item">要丢弃的物品或容器。</param>
+    /// <returns>物品仍属于英雄，且没有禁止丢弃的成员或已装备的诅咒物品时返回真。</returns>
+    public bool CanDrop(ItemInstance item)
+    {
+        bool Removable(ItemInstance member) =>
+            !member.Def.IsDeveloper && member.Def.CanDrop && !(member.IsCursed && EquippedSlotOf(member) != null);
+        return Find(item.Id) == item && Removable(item) && (item.Bag == null || item.Bag.Items.All(Removable));
+    }
+
+    /// <summary>扔出同样会使物品离开背包，不能绕过放下限制或借袋子扔出受保护的成员。</summary>
+    /// <param name="item">要扔出的物品或容器。</param>
+    /// <returns>允许整件或整袋离开并且没有禁止投掷的成员时返回真。</returns>
+    public bool CanThrow(ItemInstance item) => item.Def.CanThrow && CanDrop(item)
+        && (item.Bag == null || item.Bag.Items.All(child => child.Def.CanThrow));
+
+    /// <summary>只从所属容器移除外层实例。袋内物品原样随袋离开，同时解除英雄对它们的引用。</summary>
+    /// <param name="item">离开背包的物品。</param>
+    /// <param name="preserveQuickSlotPlaceholder">消耗或投掷后是否保留类型占位。</param>
     internal void Remove(ItemInstance item, bool preserveQuickSlotPlaceholder = false)
     {
+        var source = Bags.First(b => b.Items.Contains(item));
+        if (item.Bag != null)
+            foreach (var child in item.Bag.Items)
+                ClearBindings(child, false);
+        ClearBindings(item, preserveQuickSlotPlaceholder);
+        source.Remove(item);
+    }
+
+    private void ClearBindings(ItemInstance item, bool preserveQuickSlotPlaceholder)
+    {
         Unequip(item);
-        _items.Remove(item);
         for (int i = 0; i < _quickSlots.Length; i++)
             if (_quickSlots[i] == item.Id)
             {
@@ -241,9 +282,13 @@ public sealed class Inventory(int capacity, StatSet stats)
     }
 
     /// <summary>读档还原：直接装入背包并绑定指定装备槽（属性修正已由 StatSet 快照一并恢复，不再重复叠加）。</summary>
-    internal void RestoreItem(ItemInstance item, EquipmentSlot? equippedSlot = null)
+    /// <param name="destination">存档指定的所属袋。</param>
+    /// <param name="item">按快照重建的物品实例。</param>
+    /// <param name="equippedSlot">原装备槽，未装备时为空。</param>
+    internal void RestoreItem(Bag destination, ItemInstance item, EquipmentSlot? equippedSlot = null)
     {
-        _items.Add(item);
+        if (Find(item.Id) != null) throw new InvalidDataException($"Duplicate inventory item {item.Id}.");
+        destination.Insert(item);
         if (equippedSlot is {} slot)
         {
             _equipment[slot] = item;
@@ -251,6 +296,10 @@ public sealed class Inventory(int capacity, StatSet stats)
         }
     }
 
+    /// <summary>所有袋子装载完毕后，按实例编号恢复绑定，耗尽物品只保留类型占位。</summary>
+    /// <param name="slot">快捷栏位置。</param>
+    /// <param name="itemInstanceId">仍持有的实例编号。</param>
+    /// <param name="placeholder">等待重新获得的物品定义编号。</param>
     internal void RestoreQuickSlot(int slot, string? itemInstanceId, string? placeholder)
     {
         if (itemInstanceId != null) Bind(slot, itemInstanceId);

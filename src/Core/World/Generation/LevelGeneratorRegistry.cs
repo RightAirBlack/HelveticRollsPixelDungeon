@@ -94,6 +94,9 @@ public sealed class LevelGeneratorRegistry
         var stream = source as SeededRandom ?? new SeededRandom(DrawSeed(source));
         long seed = stream.State;
         var random = new SeededRandom(unchecked(DrawSeed(stream) + depth * (long)0x9E3779B97F4A7C15UL));
+        if (!boss && strategy is ModularLevelGenerator modular && modular.RegionalLayout is {} layout)
+            return RegionalFloor.Generate(layout, region, depth, seed, random, facilities);
+
         var size = region.MapSize ?? new MapSize(36, 44, 30, 38);
         int width = RollDimension(size.MinWidth, size.MaxWidth);
         int height = RollDimension(size.MinHeight, size.MaxHeight);

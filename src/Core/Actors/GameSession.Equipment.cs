@@ -210,10 +210,10 @@ public sealed partial class GameSession
     {
         if (!Database.AlchemyRecipes.TryGet(command.RecipeId, out var recipe) || recipe.EnergyCost < 0
             || Hero.AlchemyEnergy < recipe.EnergyCost || recipe.OutputCount <= 0
-            || !Database.Items.TryGet(recipe.OutputItemId, out var output)
+            || !Database.Items.TryGet(recipe.OutputItemId, out var output) || output.IsDeveloper
             || command.IngredientItemIds == null || command.IngredientItemIds.Count != recipe.Ingredients.Count) return 0;
         var selected = command.IngredientItemIds.Select(Hero.Inventory.Find).ToArray();
-        if (selected.Any(i => i == null || Locked(i)) || selected.GroupBy(i => i).Any(g => g.Count() > g.Key!.Quantity)) return 0;
+        if (selected.Any(i => i == null || i.Def.IsDeveloper || i.Bag != null || Locked(i)) || selected.GroupBy(i => i).Any(g => g.Count() > g.Key!.Quantity)) return 0;
         if (!AlchemyRecipeMatcher.Matches(recipe, selected.Select(i => i!.Def).ToArray())) return 0;
         foreach (var material in selected) Hero.Inventory.Consume(material!);
         Hero.AlchemyEnergy -= recipe.EnergyCost;
@@ -238,7 +238,7 @@ public sealed partial class GameSession
     private int Energize(string itemInstanceId)
     {
         if (Hero.Inventory.Find(itemInstanceId) is not { } item) return 0;
-        if (Locked(item) || Hero.Inventory.EquippedSlotOf(item) != null) return 0;
+        if (item.Def.IsDeveloper || Locked(item) || Hero.Inventory.EquippedSlotOf(item) != null) return 0;
         int gained = AlchemyRecipeMatcher.GetEnergyValue(item.Def);
         if (gained <= 0) return 0;
         Hero.Inventory.Consume(item);

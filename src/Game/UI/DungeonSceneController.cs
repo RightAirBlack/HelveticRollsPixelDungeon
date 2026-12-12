@@ -285,6 +285,8 @@ public partial class DungeonSceneController : Control
 
     private void RebuildHudAndOverlays(bool reopenSettings)
     {
+        _developerDialog = null;
+        _selectionInfo = null;
         if (IsInstanceValid(_hudLayer))
         {
             RemoveChild(_hudLayer);
@@ -741,6 +743,14 @@ public partial class DungeonSceneController : Control
         _regionMiniLabel.AddThemeFontSizeOverride("font_size", 13);
         _regionMiniLabel.AddThemeColorOverride("font_color", new Color(0.86f, 0.86f, 0.82f, 0.85f));
         anchorBox.AddChild(_regionMiniLabel);
+        if (_session.IsDeveloperMode)
+        {
+            _developerBadge = new Label { HorizontalAlignment = HorizontalAlignment.Right, MouseFilter = MouseFilterEnum.Ignore };
+            _developerBadge.AddThemeColorOverride("font_color", Colors.Gold);
+            _developerBadge.AddThemeConstantOverride("outline_size", 3);
+            _developerBadge.AddThemeFontSizeOverride("font_size", Math.Clamp(5 * _uiScale, 13, 18));
+            anchorBox.AddChild(_developerBadge);
+        }
     }
 
     private void BuildBottomHud(Control root)
@@ -1112,6 +1122,8 @@ public partial class DungeonSceneController : Control
         _inventoryDialog.Closed += UpdateBlockingState;
         _inventoryDialog.StatusMessage += AppendLog;
         _inventoryDialog.TargetingRequested += BeginTargeting;
+        _inventoryDialog.DeveloperToolRequested += UseDeveloperTool;
+        _inventoryDialog.DeveloperSelectionRequested += OpenDeveloperSelection;
         _inventoryDialog.ActionExecuted += () =>
         {
             if (!_renderer.IsHeroAnimating && _session.HasPendingWorldTurns)
@@ -1367,6 +1379,8 @@ public partial class DungeonSceneController : Control
         // 2. 右上 MenuPane 与顶部按钮 Keybinding Tooltip
         _floorDepthText.Text = _session.Map.Depth.ToString();
         _regionMiniLabel.Text = _app.Text(_session.Region.NameKey);
+        if (_developerBadge != null)
+            _developerBadge.Text = _app.Text(_session.IsInvincible ? "dev.badge_safe" : "dev.badge");
         _avatarBtn.TooltipText = FormatActionTooltip(_app.Text("ui.hero_info.tab_stats"), "hero_info");
         _logBtn.TooltipText = FormatActionTooltip(_app.Text("ui.hud.log_toggle"), "journal");
         _menuBtn.TooltipText = FormatActionTooltip(_app.Text("ui.hud.menu"), "open_menu");
@@ -1555,6 +1569,7 @@ public partial class DungeonSceneController : Control
 
     private void CloseAllModalsExcept(Control? keep = null)
     {
+        if (_developerDialog != null) CloseDeveloperDialog();
         if (keep != _journalDialog) _journalDialog.Close();
         if (keep != _rankingsDialog) _rankingsDialog.Close();
         if (keep != _heroInfoDialog) _heroInfoDialog.Close();
@@ -1665,6 +1680,11 @@ public partial class DungeonSceneController : Control
         string? itemId = _session.Hero.Inventory.QuickSlots[index];
         if (itemId == null || _session.Hero.Inventory.Find(itemId) is not { } item) return;
 
+        if (item.Def.IsDeveloper)
+        {
+            UseDeveloperTool(item);
+            return;
+        }
         string? action = item.Def.DefaultAction?.ToLowerInvariant();
         if (string.IsNullOrWhiteSpace(action)) return;
 
@@ -1694,7 +1714,7 @@ public partial class DungeonSceneController : Control
                 return;
 
             case ItemActions.Throw:
-                BeginTargeting(item, TargetingActionKind.ThrowItem);
+                if (_session.Hero.Inventory.CanThrow(item)) BeginTargeting(item, TargetingActionKind.ThrowItem);
                 return;
         }
 
@@ -1715,7 +1735,7 @@ public partial class DungeonSceneController : Control
             _inventoryDialog.OpenForItemTarget(_session, item);
             UpdateBlockingState();
         }
-        else if (item.Def.Behaviors.Any(b => b.Trigger is BehaviorTriggers.ThrowHit or BehaviorTriggers.Shatter))
+        else if (_session.Hero.Inventory.CanThrow(item) && item.Def.Behaviors.Any(b => b.Trigger is BehaviorTriggers.ThrowHit or BehaviorTriggers.Shatter))
         {
             BeginTargeting(item, TargetingActionKind.ThrowItem);
         }
@@ -1869,8 +1889,14 @@ public partial class DungeonSceneController : Control
         _input.IsExamineMode = false;
         _input.IsTargetMode = true;
 
+        if (kind == TargetingActionKind.DeveloperPlacement && _session.ResolveDeveloperTool(item.Id) is { } tool)
+        {
+            ShowPlacementPrompt(tool);
+            return;
+        }
         string promptKey = kind switch
         {
+            TargetingActionKind.DeveloperCell => "dev.target",
             TargetingActionKind.ShootGun => "ui.target.shoot",
             TargetingActionKind.ZapWand => "ui.target.zap",
             TargetingActionKind.ActivateArtifact => "ui.target.activate",
@@ -1884,6 +1910,22 @@ public partial class DungeonSceneController : Control
     {
         var item = _pendingTargetItem;
         var kind = _pendingTargetKind;
+        if (kind == TargetingActionKind.DeveloperPlacement && item != null)
+        {
+            PlaceDeveloperSelection(item, cell);
+            return;
+        }
+        if (kind == TargetingActionKind.DeveloperCell && item != null)
+        {
+            if (!_session.TeleportDeveloper(item.Id, cell))
+            {
+                _examineLabel.Text = _app.Text("dev.invalid_cell");
+                return;
+            }
+            CancelCellSelection();
+            FinishDeveloperAction(relocated: true);
+            return;
+        }
         CancelCellSelection();
         if (item == null || _session.State != SessionState.Playing) return;
         if (cell == _session.Hero.Position && kind != TargetingActionKind.ActivateArtifact)
@@ -1963,6 +2005,8 @@ public partial class DungeonSceneController : Control
 
     private void HandleEscapePressed()
     {
+        if (_selectionInfo != null) { _selectionInfo.Close(); return; }
+        if (_developerDialog != null) { CloseDeveloperDialog(); return; }
         if (_rankingsDialog.Visible)
         {
             if (_rankingsDialog.TryHandleEscape()) UpdateBlockingState();
@@ -2055,6 +2099,7 @@ public partial class DungeonSceneController : Control
     private void UpdateBlockingState()
     {
         _input.IsUiBlocking =
+            _developerDialog != null ||
             _inventoryDialog.Visible ||
             _alchemyPotDialog.Visible ||
             _heroInfoDialog.Visible ||

@@ -1,12 +1,13 @@
 # 渲染、动画、粒子与贴图管线（`src/Game/Rendering/`）
 
-## 四层地图渲染器（`src/Game/Rendering/DungeonRenderer.cs`）
+## 地图渲染器（`src/Game/Rendering/DungeonRenderer.cs`）
 
 `TileSizePx = 16`，坐标转换使用 `GridToWorldCenter` / `WorldToGrid`：
 1. **`GroundLayer` (Z=0)**：地板、深渊拼合、流动水 Shader 与 16 向水岸边缘、南立面 `raised_wall`、侧向门底、陷阱。
-2. **`YSortLayer` (Z=2, `YSortEnabled=true`)**：16×32 设施下半截 `LowerRoot`、居中地面物品、英雄与怪物精灵（按 `DefaultPerspectiveRaise = 6f / 16f` 上抬，避免南墙遮檐遮挡）。
-3. **`UpperWallLayer` (Z=4)**：`wall_internal`、北侧遮檐 `wall_overhang`、16×32 设施上半截 `UpperRoot`、侧向门框与出口下沿（保证正面门/雕像上沿正确遮挡而非盖住前方单位）。
-4. **`_fogSprite` + `FxLayer` (Z=10)**：
+2. **`ItemLayer` (Z=1)** 统一绘制生成、丢弃及读档恢复的地面物品。同格物品中，拾取队首显示在最上方。
+3. **`YSortLayer` (Z=2, `YSortEnabled=true`)** 绘制英雄与怪物精灵，按 `DefaultPerspectiveRaise = 6f / 16f` 上抬，避免南墙遮檐遮挡。
+4. **`UpperWallLayer` (Z=4)**：`wall_internal`、北侧遮檐 `wall_overhang`、16×32 设施上半截 `UpperRoot`、侧向门框与出口下沿（保证正面门/雕像上沿正确遮挡而非盖住前方单位）。
+5. **`_fogSprite` + `FxLayer` (Z=10)**：
    - 迷雾使用 `2×2` 线性采样平滑黑边过渡，但墙外完全不可见区域保持纯黑不泄露地形。
    - `FxLayer` 承载 Boss 蓄力警示格、`PixelParticleSystem` 与悬停状态。
 

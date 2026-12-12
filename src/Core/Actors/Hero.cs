@@ -34,15 +34,16 @@ public sealed class Hero : Character
         if (Inventory == null) throw new InvalidDataException($"{def.Id}: Missing hero starting configuration.");
         foreach (string id in def.StartingEquipment.Concat(def.StartingInventory))
         {
+            if (session.Database.Items[id].IsDeveloper) continue;
             var item = session.CreateItem(id);
             item.IsIdentified = session.IdentificationState.GetAppearanceKey(id) == null;
             if (!Inventory.Add(item)) throw new InvalidDataException("Starting items exceed inventory capacity.");
         }
         foreach (string id in def.StartingEquipment)
-            if (!Inventory.Equip(Inventory.Items.First(i => i.Def.Id == id && Inventory.EquippedSlotOf(i) == null)))
+            if (!session.Database.Items[id].IsDeveloper && !Inventory.Equip(Inventory.Items.First(i => i.Def.Id == id && Inventory.EquippedSlotOf(i) == null)))
                 throw new InvalidDataException($"Invalid starting equipment: {id}.");
         for (int i = 0; i < def.QuickSlots.Count; i++)
-            if (def.QuickSlots[i] is {} id)
+            if (def.QuickSlots[i] is {} id && !session.Database.Items[id].IsDeveloper)
                 Inventory.Bind(i, Inventory.Items.First(item => item.Def.Id == id).Id);
         ChangeHunger(0);
     }

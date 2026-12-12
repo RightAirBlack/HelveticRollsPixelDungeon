@@ -39,7 +39,13 @@ public partial class RankingsDialog : Control
     private PanelContainer _detailPanel = null!;
     private VBoxContainer _detailBody = null!;
     private HBoxContainer _detailTabRow = null!;
-    private Button[] _detailTabButtons = [];
+    private MarginContainer _detailTabInset = null!;
+    private static readonly (UiIcon Icon, string Title)[] DetailTabs =
+    [
+        (UiIcon.Rankings, "ui.rankings.tab_stats"),
+        (UiIcon.BackpackLrg, "ui.rankings.tab_items"),
+        (UiIcon.Badges, "ui.rankings.tab_badges")
+    ];
 
     // 第二层叠层弹窗：独立得分详情 WndScoreBreakdown
     private Control _scoreOverlay = null!;
@@ -196,7 +202,7 @@ public partial class RankingsDialog : Control
 
     public override void _UnhandledInput(InputEvent @event)
     {
-        if (!Visible || !PixelUiFactory.IsEscapePressed(@event)) return;
+        if (!Visible || !_app.Settings.KeyBindings.IsActionPressed(@event, "open_menu")) return;
         if (TryHandleEscape())
             GetViewport().SetInputAsHandled();
     }
@@ -448,7 +454,6 @@ public partial class RankingsDialog : Control
 
         // 原版 WndTabbed 布局：Window 在上、Tab 按钮条以负边距紧贴底边凸出在外。
         _detailStack = new VBoxContainer { MouseFilter = MouseFilterEnum.Ignore };
-        _detailStack.AddThemeConstantOverride("separation", -10);
         center.AddChild(_detailStack);
 
         _detailPanel = new PanelContainer();
@@ -462,42 +467,35 @@ public partial class RankingsDialog : Control
         _detailBody.AddThemeConstantOverride("separation", 4);
         _detailPanel.AddChild(_detailBody);
 
-        var tabHost = new Control
-        {
-            CustomMinimumSize = new Vector2(0f, 44f),
-            MouseFilter = MouseFilterEnum.Ignore
-        };
-        _detailStack.AddChild(tabHost);
+        _detailTabInset = new MarginContainer();
+        _detailStack.AddChild(_detailTabInset);
+        _detailTabRow = new HBoxContainer();
+        _detailTabInset.AddChild(_detailTabRow);
+    }
 
-        _detailTabRow = new HBoxContainer
+    /// <summary>共用背包的底部页签边框与裁切规则，排行榜按原版使用较高的页签容纳大图标。</summary>
+    /// <param name="scale">窗口边框缩放倍数。</param>
+    private void RefreshDetailTabs(int scale)
+    {
+        PixelUiFactory.LayoutBottomTabs(_detailStack, _detailTabInset, _detailTabRow, scale);
+        foreach (Node child in _detailTabRow.GetChildren())
         {
-            Alignment = BoxContainer.AlignmentMode.Center,
-            MouseFilter = MouseFilterEnum.Ignore
-        };
-        _detailTabRow.SetAnchorsAndOffsetsPreset(LayoutPreset.FullRect);
-        _detailTabRow.AddThemeConstantOverride("separation", 6);
-        tabHost.AddChild(_detailTabRow);
-
-        UiIcon[] tabIcons = [UiIcon.Rankings, UiIcon.BackpackLrg, UiIcon.Badges];
-        _detailTabButtons = new Button[tabIcons.Length];
-        for (int i = 0; i < tabIcons.Length; i++)
+            _detailTabRow.RemoveChild(child);
+            child.QueueFree();
+        }
+        for (int i = 0; i < DetailTabs.Length; i++)
         {
-            int idx = i;
-            var btn = new Button
+            int index = i;
+            var (icon, title) = DetailTabs[i];
+            var tab = PixelUiFactory.CreateBottomTab(PixelUiFactory.GetIcon(icon, scale),
+                _app.Text(title), i == _detailTab, scale, 25, new(17, 16));
+            tab.Pressed += () =>
             {
-                Text = "",
-                Icon = PixelUiFactory.GetIcon(tabIcons[i], 2),
-                IconAlignment = HorizontalAlignment.Center,
-                CustomMinimumSize = new Vector2(58f, 42f),
-                FocusMode = FocusModeEnum.None
-            };
-            btn.Pressed += () =>
-            {
-                _detailTab = idx;
+                if (_detailTab == index) return;
+                _detailTab = index;
                 RefreshDetail();
             };
-            _detailTabRow.AddChild(btn);
-            _detailTabButtons[i] = btn;
+            _detailTabRow.AddChild(tab);
         }
     }
 
@@ -584,8 +582,8 @@ public partial class RankingsDialog : Control
         _copiedSeedId = null;
         _scoreOverlay.Visible = false;
         _itemInfoOverlay.Visible = false;
-        RefreshDetail();
         _detailOverlay.Visible = true;
+        RefreshDetail();
     }
 
     private void CloseDetail()
@@ -610,29 +608,14 @@ public partial class RankingsDialog : Control
         float panelH = Math.Clamp(viewSize.Y * 0.70f, 360f, 446f);
         _detailPanel.CustomMinimumSize = new Vector2(panelW, panelH);
         _detailPanel.AddThemeStyleboxOverride("panel",
-            PixelUiFactory.GetChromeStyle(ChromeType.Window, chromeScale, Colors.White, 14, 12));
-
-        _detailStack.AddThemeConstantOverride("separation", -(chromeScale * 5));
-
-        UiIcon[] tabIcons = [UiIcon.Rankings, UiIcon.BackpackLrg, UiIcon.Badges];
-        int tabIconScale = Math.Clamp(chromeScale, 2, 3);
-        float tabW = MathF.Max(52f, MathF.Floor((panelW - 44f) / 3.4f));
-        for (int i = 0; i < _detailTabButtons.Length; i++)
-        {
-            bool selected = i == _detailTab;
-            var btn = _detailTabButtons[i];
-            btn.Icon = PixelUiFactory.GetIcon(tabIcons[i], tabIconScale);
-            btn.CustomMinimumSize = new Vector2(tabW, selected ? 44f : 38f);
-            btn.ZIndex = selected ? 1 : 0;
-            btn.Modulate = selected ? Colors.White : new Color(0.84f, 0.84f, 0.84f);
-            PixelUiFactory.ApplyButtonChrome(
-                btn,
-                selected ? ChromeType.TabSelected : ChromeType.TabUnselected,
-                chromeScale, padX: 4, padY: 4);
-        }
+            PixelUiFactory.GetChromeStyle(ChromeType.TabSet, chromeScale, Colors.White, 14, 12));
+        RefreshDetailTabs(chromeScale);
 
         foreach (Node child in _detailBody.GetChildren())
+        {
+            _detailBody.RemoveChild(child);
             child.QueueFree();
+        }
 
         string heroName = _app.Data.Database.Heroes.TryGet(rec.HeroId, out var heroDef)
             ? _app.Text(heroDef.NameKey)

@@ -20,7 +20,8 @@ internal static class LevelFeatures
         // Trace the solid bank of a room or passage. Door jambs and the outer wall stay solid.
         var banks = new GridRect(1, 1, map.Width - 2, map.Height - 2).Points()
             .Where(p => map[p] == TerrainType.Wall && p.Neighbors4().Any(n => map[n] == TerrainType.Floor)
-                && !p.Neighbors4().Any(n => map[n].IsDoor())).ToList();
+                && !p.Neighbors4().Any(map.ReservedRoomCells.Contains)
+                && !p.Neighbors4().Any(n => map[n].IsDoor() || map[n] == TerrainType.SecretDoor)).ToList();
         random.Shuffle(banks);
         var available = banks.ToHashSet();
         int budget = (int)Math.Ceiling(banks.Count * density);

@@ -12,7 +12,9 @@ public enum TargetingActionKind
     ShootGun,
     ZapWand,
     ThrowItem,
-    ActivateArtifact
+    ActivateArtifact,
+    DeveloperCell,
+    DeveloperPlacement
 }
 
 /// <summary>
@@ -38,7 +40,12 @@ public partial class InventoryDialog : Control
     private Label _goldLabel = null!;
     private TextureRect _goldIcon = null!;
     private HBoxContainer _headerRow = null!;
-    private CenterContainer _gridCenter = null!;
+    private Bag? _activeBag;
+    private VBoxContainer _shell = null!;
+    private MarginContainer _tabInset = null!;
+    private ScrollContainer _tabScroll = null!;
+    private HBoxContainer _tabs = null!;
+    private ScrollContainer _gridScroll = null!;
     private GridContainer _grid = null!;
 
     // 原版 WndUseItem 叠层子窗
@@ -51,6 +58,8 @@ public partial class InventoryDialog : Control
     private Control? _choiceModal;
 
     public event Action? Closed;
+    public event Action<ItemInstance>? DeveloperToolRequested;
+    public event Action<ItemInstance>? DeveloperSelectionRequested;
     public event Action? ActionExecuted;
     public event Action<string, object?>? StatusMessage;
     public event Action<ItemInstance, TargetingActionKind>? TargetingRequested;
@@ -75,7 +84,9 @@ public partial class InventoryDialog : Control
         center.SetAnchorsAndOffsetsPreset(LayoutPreset.FullRect);
 
         _panel = new PanelContainer();
-        center.AddChild(_panel);
+        _shell = new VBoxContainer();
+        center.AddChild(_shell);
+        _shell.AddChild(_panel);
 
         var root = new VBoxContainer();
         root.AddThemeConstantOverride("separation", 6);
@@ -109,11 +120,26 @@ public partial class InventoryDialog : Control
         };
         _headerRow.AddChild(_goldIcon);
 
-        _gridCenter = new CenterContainer();
-        root.AddChild(_gridCenter);
+        _tabScroll = new ScrollContainer
+        {
+            FollowFocus = true,
+            VerticalScrollMode = ScrollContainer.ScrollMode.Disabled
+        };
+        _tabInset = new MarginContainer();
+        _shell.AddChild(_tabInset);
+        _tabInset.AddChild(_tabScroll);
+        _tabs = new HBoxContainer { SizeFlagsHorizontal = SizeFlags.ExpandFill, Alignment = BoxContainer.AlignmentMode.Center };
+        _tabScroll.AddChild(_tabs);
 
-        _grid = new GridContainer { Columns = 7 };
-        _gridCenter.AddChild(_grid);
+        _gridScroll = new ScrollContainer
+        {
+            FollowFocus = true,
+            HorizontalScrollMode = ScrollContainer.ScrollMode.Disabled,
+            SizeFlagsVertical = SizeFlags.ExpandFill
+        };
+        root.AddChild(_gridScroll);
+        _grid = new GridContainer { Columns = 7, SizeFlagsHorizontal = SizeFlags.ShrinkCenter };
+        _gridScroll.AddChild(_grid);
 
         BuildUseItemOverlay();
 
@@ -200,6 +226,7 @@ public partial class InventoryDialog : Control
 
     public void Open(GameSession session)
     {
+        if (session != _session) _activeBag = null;
         _session = session;
         _pendingTargetSource = null;
         _quickSlotSelectIndex = null;
@@ -207,8 +234,8 @@ public partial class InventoryDialog : Control
         _customSelectFilter = null;
         _customSelectCallback = null;
         _useOverlay.Visible = false;
-        Refresh();
         Visible = true;
+        Refresh();
     }
 
     public void OpenForQuickSlot(GameSession session, int slotIndex)
@@ -220,8 +247,8 @@ public partial class InventoryDialog : Control
         _customSelectFilter = null;
         _customSelectCallback = null;
         _useOverlay.Visible = false;
-        Refresh();
         Visible = true;
+        Refresh();
     }
 
     public void OpenForItemTarget(GameSession session, ItemInstance sourceItem)
@@ -233,8 +260,8 @@ public partial class InventoryDialog : Control
         _customSelectFilter = null;
         _customSelectCallback = null;
         _useOverlay.Visible = false;
-        Refresh();
         Visible = true;
+        Refresh();
     }
 
     public void OpenForItemSelect(GameSession session, string title, Func<ItemInstance, bool> filter, Action<ItemInstance> onPicked)
@@ -246,8 +273,8 @@ public partial class InventoryDialog : Control
         _customSelectFilter = filter;
         _customSelectCallback = onPicked;
         _useOverlay.Visible = false;
-        Refresh();
         Visible = true;
+        Refresh();
     }
 
     public void Close()
@@ -273,6 +300,7 @@ public partial class InventoryDialog : Control
         }
         if (!_useOverlay.Visible) return false;
         _useOverlay.Visible = false;
+        Refresh();
         return true;
     }
 
@@ -285,12 +313,62 @@ public partial class InventoryDialog : Control
         }
     }
 
-    public override void _UnhandledInput(InputEvent @event)
+    private string BagTitle(Bag bag) =>
+        _app.Text(bag.Owner == null ? "ui.bag.title" : "ui.bag.container", new Dictionary<string, object?>
+        {
+            ["name"] = bag.Owner == null ? "" : FormatItemName(bag.Owner),
+            ["used"] = bag.Items.Count,
+            ["cap"] = bag.Capacity
+        });
+
+    /// <summary>按容器实例切页，保留选材、使用目标或快捷栏绑定模式。</summary>
+    /// <param name="bag">要显示的主包或子袋。</param>
+    private void SelectBag(Bag bag)
     {
-        if (!Visible || !PixelUiFactory.IsEscapePressed(@event)) return;
-        if (!TryCloseSubModal())
-            Close();
-        GetViewport().SetInputAsHandled();
+        _useOverlay.Visible = false;
+        _activeBag = bag;
+        _gridScroll.ScrollVertical = 0;
+        Refresh();
+    }
+
+    /// <summary>标准袋使用界面图集的独立小图标，自定义袋沿用自己的物品图标。</summary>
+    /// <param name="bag">页签对应的袋子。</param>
+    /// <param name="scale">整倍像素缩放。</param>
+    /// <returns>页签图标。</returns>
+    private Texture2D? TabIcon(Bag bag, int scale) => bag.Owner?.Def.Id switch
+    {
+        null => PixelUiFactory.GetIcon(UiIcon.Backpack, scale),
+        BaseItemIds.VelvetPouch => PixelUiFactory.GetIcon(UiIcon.SeedPouch, scale),
+        BaseItemIds.ScrollHolder => PixelUiFactory.GetIcon(UiIcon.ScrollHolder, scale),
+        BaseItemIds.PotionBandolier => PixelUiFactory.GetIcon(UiIcon.PotionBandolier, scale),
+        BaseItemIds.MagicalHolster => PixelUiFactory.GetIcon(UiIcon.WandHolster, scale),
+        _ => ItemDisplayHelper.ResolveItemIcon(_app, bag.Owner)
+    };
+
+    /// <summary>页签压住窗口下边框，左右各留一像素。未选中的图标上移两像素并裁去伸入窗口的部分。</summary>
+    /// <param name="bags">主包在首位的容器列表。</param>
+    /// <param name="scale">窗口边框与页签共用的缩放倍数。</param>
+    private void BuildTabs(Bag[] bags, int scale)
+    {
+        foreach (Node child in _tabs.GetChildren())
+        {
+            _tabs.RemoveChild(child);
+            child.QueueFree();
+        }
+        _tabInset.Visible = bags.Length > 1;
+        if (!_tabInset.Visible) return;
+        PixelUiFactory.LayoutBottomTabs(_shell, _tabInset, _tabs, scale);
+        _tabScroll.CustomMinimumSize = new Vector2(0, 20 * scale);
+        foreach (var bag in bags)
+        {
+            bool active = bag == _activeBag;
+            var tab = PixelUiFactory.CreateBottomTab(TabIcon(bag, scale), BagTitle(bag), active, scale, 20, new(10, 10));
+            _tabs.AddChild(tab);
+            tab.Pressed += () =>
+            {
+                if (bag != _activeBag) SelectBag(bag);
+            };
+        }
     }
 
     public void Refresh()
@@ -308,20 +386,25 @@ public partial class InventoryDialog : Control
         // 按原版 WndBag：横屏 9 列（SLOT 25），竖屏/移动紧凑模式 6 列（SLOT 20），且保持首行 6 装备槽后换行。
         int nCols = landscape ? 9 : 6;
         int slotMargin = Math.Max(1, scale);
-        int bagCapacity = Math.Max(20, inv.Capacity);
+        var bags = inv.Bags.ToArray();
+        if (_activeBag == null || !bags.Contains(_activeBag)) _activeBag = inv.Backpack;
+        // 各页共用同一窗口尺寸，切换时页签保持在原鼠标位置。
+        int bagCapacity = bags.Max(b => b.Capacity + (b.Owner == null ? 0 : 1));
         int equipCellCount = landscape ? 9 : 6; // 横屏第一行末尾 3 格透明占位，让背包物品从第 2 行第 0 列齐整开始
         int totalCells = equipCellCount + bagCapacity;
         int nRows = (int)MathF.Ceiling(totalCells / (float)nCols);
 
         // 动态计算绝对不越界的 slotSize（对照 WndBag.java 自适应循环收缩）
         int chromeScale = Math.Clamp(scale, 2, 3);
-        const int padX = 12;
-        const int padY = 10;
-        int headerH = Math.Max(28, 14 * scale);
+        int padX = 6 * chromeScale;
+        int padY = 6 * chromeScale;
+        BuildTabs(bags, chromeScale);
+        int headerH = 14 * scale;
+        int tabExtension = bags.Length > 1 ? 14 * chromeScale : 0;
 
         float slotSize = (landscape ? 25f : 20f) * scale;
         float maxW = viewSize.X * 0.92f;
-        float maxH = viewSize.Y * 0.88f;
+        float maxH = viewSize.Y * 0.92f - tabExtension;
 
         while (slotSize > 32f)
         {
@@ -337,9 +420,12 @@ public partial class InventoryDialog : Control
 
         float finalGridW = nCols * slotSize + (nCols - 1) * slotMargin;
         float finalGridH = nRows * slotSize + (nRows - 1) * slotMargin;
-        _panel.CustomMinimumSize = new Vector2(finalGridW + padX * 2 + 12f, headerH + finalGridH + padY * 2 + 16f);
+        float visibleGridH = Math.Min(finalGridH, Math.Max(slotSize, maxH - headerH - padY * 2 - 28f));
+        float scrollbarW = visibleGridH < finalGridH ? 20f : 0f;
+        _gridScroll.CustomMinimumSize = new Vector2(finalGridW + scrollbarW, visibleGridH);
+        _panel.CustomMinimumSize = new Vector2(finalGridW + scrollbarW + padX * 2, headerH + visibleGridH + padY * 2 + 6f);
         _panel.AddThemeStyleboxOverride("panel",
-            PixelUiFactory.GetChromeStyle(ChromeType.Window, chromeScale, Colors.White, padX, padY));
+            PixelUiFactory.GetChromeStyle(bags.Length > 1 ? ChromeType.TabSet : ChromeType.Window, chromeScale, Colors.White, padX, padY));
 
         // 顶部标题与金币图标
         if (_customSelectTitle != null)
@@ -349,7 +435,10 @@ public partial class InventoryDialog : Control
         else if (_quickSlotSelectIndex is int qs)
             _titleLabel.Text = _app.Text("ui.bag.select_quickslot", new Dictionary<string, object?> { ["slot"] = qs + 1 });
         else
-            _titleLabel.Text = _app.Text("ui.bag.title", new Dictionary<string, object?> { ["used"] = inv.Items.Count, ["cap"] = inv.Capacity });
+            _titleLabel.Text = BagTitle(_activeBag);
+        if (_customSelectTitle != null || _pendingTargetSource != null || _quickSlotSelectIndex != null)
+            _titleLabel.Text += " · " + BagTitle(_activeBag);
+        _titleLabel.TooltipText = _titleLabel.Text;
 
         int titleFontSize = Math.Clamp(scale * 5 + 4, 15, 22);
         _titleLabel.AddThemeFontSizeOverride("font_size", titleFontSize);
@@ -362,7 +451,11 @@ public partial class InventoryDialog : Control
         _goldIcon.Texture = PixelUiFactory.GetItemSheetFrame(ItemSlotControl.FrameGold, Math.Max(1, scale - 1));
 
         // 重建统一像素格阵
-        foreach (Node child in _grid.GetChildren()) child.QueueFree();
+        foreach (Node child in _grid.GetChildren())
+        {
+            _grid.RemoveChild(child);
+            child.QueueFree();
+        }
         _grid.Columns = nCols;
         _grid.AddThemeConstantOverride("h_separation", slotMargin);
         _grid.AddThemeConstantOverride("v_separation", slotMargin);
@@ -394,8 +487,10 @@ public partial class InventoryDialog : Control
         }
 
         // 2. 背包物品槽（未装备物品依次排布，剩余容量补满暗槽）
-        var unequipped = inv.Items.Where(i => inv.EquippedSlotOf(i) == null).ToList();
-        for (int i = 0; i < bagCapacity; i++)
+        var unequipped = _activeBag.Items.Where(i => i.Bag == null && inv.EquippedSlotOf(i) == null).ToList();
+        // 首格复用主包中的袋子实例，仅加入显示列表，不占子袋容量或改变物品归属。
+        if (_activeBag.Owner is { } owner) unequipped.Insert(0, owner);
+        for (int i = 0; i < unequipped.Count + _activeBag.FreeSlots; i++)
         {
             var slotCtrl = new ItemSlotControl(slotSize, scale);
             var item = i < unequipped.Count ? unequipped[i] : null;
@@ -559,9 +654,31 @@ public partial class InventoryDialog : Control
         bool canEquip = !string.IsNullOrWhiteSpace(item.Def.EquipSlot);
         bool isWand = item.Def.Category == ItemCategories.Wand || item.Def.Subcategory == ItemCategories.Wand;
         bool isArtifact = item.Def.Category == ItemCategories.Artifact;
-        bool canUse = !item.IsGun && !isWand && !isArtifact && item.Def.Behaviors.Any(b => b.Trigger is null or BehaviorTriggers.Use);
-        bool canThrow = item.Def.Category is ItemCategories.Missile or ItemCategories.Bomb
-                     || item.Def.Behaviors.Any(b => b.Trigger is BehaviorTriggers.ThrowHit or BehaviorTriggers.Shatter);
+        bool canUse = item.Bag == null && !item.IsGun && !isWand && !isArtifact && item.Def.Behaviors.Any(b => b.Trigger is null or BehaviorTriggers.Use);
+
+        // 对齐原版 Item.actions，先放通用动作，再追加各类物品的专属动作。
+        if (item.Def.CanDrop)
+        {
+            var dropButton = CreateUseActionButton(_app.Text("ui.drop"), isDefault: false, () =>
+            {
+                if (_session.BeginHeroAction(new DropItemCommand(item.Id)))
+                    ActionExecuted?.Invoke();
+                Close();
+            });
+            dropButton.Disabled = !_session.Hero.Inventory.CanDrop(item);
+            actionButtons.Add(dropButton);
+
+            if (item.Def.CanThrow)
+            {
+                var throwButton = CreateUseActionButton(_app.Text("ui.throw"), defaultAction == ItemActions.Throw, () =>
+                {
+                    Close();
+                    TargetingRequested?.Invoke(item, TargetingActionKind.ThrowItem);
+                });
+                throwButton.Disabled = !_session.Hero.Inventory.CanThrow(item);
+                actionButtons.Add(throwButton);
+            }
+        }
 
         if (item.IsGun)
         {
@@ -694,7 +811,30 @@ public partial class InventoryDialog : Control
                 }));
         }
 
-        if (canUse)
+        if (_session.ResolveDeveloperTool(item.Id) is { } tool)
+        {
+            if (tool is DeveloperTool.MobSpawner or DeveloperTool.TerrainEditor)
+            {
+                var choose = tool == DeveloperTool.MobSpawner ? DeveloperUi.ChooseMob : DeveloperUi.ChooseTerrain;
+                actionButtons.Add(CreateUseActionButton(_app.Text(choose), false, () =>
+                {
+                    Close();
+                    DeveloperSelectionRequested?.Invoke(item);
+                }));
+            }
+            string verb = defaultAction switch
+            {
+                ItemActions.Spawn => DeveloperUi.Spawn,
+                ItemActions.Paint => DeveloperUi.Paint,
+                _ => "ui.use"
+            };
+            actionButtons.Add(CreateUseActionButton(_app.Text(verb), true, () =>
+            {
+                Close();
+                DeveloperToolRequested?.Invoke(item);
+            }));
+        }
+        else if (canUse)
         {
             string useVerb = ResolveUseVerb(item);
             bool useIsDefault = defaultAction is ItemActions.Use or ItemActions.Drink or ItemActions.Read or ItemActions.Eat or ItemActions.Plant
@@ -724,37 +864,6 @@ public partial class InventoryDialog : Control
                     }
                 }));
         }
-
-        if (canThrow)
-        {
-            bool throwIsDefault = defaultAction == ItemActions.Throw
-                || (defaultAction == null && !canEquip && !canUse && !item.IsGun && !isWand && !isArtifact);
-            actionButtons.Add(CreateUseActionButton(
-                _app.Text("ui.throw"),
-                isDefault: throwIsDefault,
-                () =>
-                {
-                    Close();
-                    TargetingRequested?.Invoke(item, TargetingActionKind.ThrowItem);
-                }));
-        }
-
-        actionButtons.Add(CreateUseActionButton(
-            _app.Text("ui.drop"),
-            isDefault: false,
-            () =>
-            {
-                if (isEquipped && item.IsCursed)
-                {
-                    StatusMessage?.Invoke("$ui.bag.cursed_locked", null);
-                    _useOverlay.Visible = false;
-                    return;
-                }
-                if (_session.BeginHeroAction(new DropItemCommand(item.Id)))
-                    ActionExecuted?.Invoke();
-                _useOverlay.Visible = false;
-                Refresh();
-            }));
 
         const int maxPerRow = 3;
         for (int i = 0; i < actionButtons.Count; i += maxPerRow)
@@ -864,7 +973,7 @@ public partial class InventoryDialog : Control
 
             string cat = target.Def.Category;
             var candidates = _session.Database.Items
-                .Where(d => d.Category == cat && !_session.IdentificationState.IsTypeIdentified(d.Id))
+                .Where(d => !d.IsDeveloper && d.Category == cat && !_session.IdentificationState.IsTypeIdentified(d.Id))
                 .OrderBy(d => d.Id, StringComparer.Ordinal)
                 .Take(6)
                 .ToList();
@@ -935,6 +1044,8 @@ public partial class InventoryDialog : Control
         }
 
         yield return ($"${item.Def.DescriptionKey}", null);
+        if (_session?.ResolveDeveloperTool(item.Id) is { } tool && _session.DeveloperSelectionKey(tool) is { } key)
+            yield return ($"\n${DeveloperUi.Current}", new { name = $"${key}" });
 
         if (item.Def.BaseValues.TryGetValue(ItemValueKeys.AttackMin, out double amin)
             && item.Def.BaseValues.TryGetValue(ItemValueKeys.AttackMax, out double amax))

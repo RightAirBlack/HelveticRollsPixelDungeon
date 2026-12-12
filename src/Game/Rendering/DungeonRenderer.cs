@@ -12,9 +12,9 @@ using HelveticRollsPixelDungeon.UI;
 namespace HelveticRollsPixelDungeon.Rendering;
 
 /// <summary>
-/// 严格复刻原版透视的四层像素地牢渲染器：
+/// 像素地牢渲染层级：
 /// 1. GroundLayer (Z=0)：地板、深渊拼合、流动水波与16向水岸边缘、墙体南立面 raised_wall、侧向门地板、陷阱；
-/// 2. YSortLayer (Z=2, YSortEnabled=true)：立体设施 Facility (16×32)、地面物品、英雄与怪物（含脚底阴影）；
+/// 2. ItemLayer (Z=1) 统一承载地面物品；YSortLayer (Z=2) 负责英雄与怪物的前后遮挡；
 /// 3. UpperWallLayer (Z=4)：墙顶 wall_internal（仅当南邻也是墙时）、墙北侧遮檐 wall_overhang（位于墙北格顶部，可遮挡墙后角色）、侧向门框与出口下沿；
 /// 4. FxLayer (Z=10)：悬停光标、Boss 蓄力警告、像素粒子与飘血数字。
 /// </summary>
@@ -34,6 +34,7 @@ public partial class DungeonRenderer : Node2D
     private int _loadedDepth = -1;
 
     private Node2D _groundLayer = null!;
+    private Node2D _itemLayer = null!;
     private Node2D _ySortLayer = null!;
     private Node2D _upperWallLayer = null!;
     private Sprite2D _fogSprite = null!;
@@ -102,6 +103,7 @@ public partial class DungeonRenderer : Node2D
         TextureFilter = TextureFilterEnum.Nearest;
 
         _groundLayer = new Node2D { Name = "GroundLayer", ZIndex = 0 };
+        _itemLayer = new Node2D { Name = "ItemLayer", YSortEnabled = true, ZIndex = 1 };
         _ySortLayer = new Node2D { Name = "YSortLayer", YSortEnabled = true, ZIndex = 2 };
         _upperWallLayer = new Node2D { Name = "UpperWallLayer", ZIndex = 4 };
         _fogSprite = new Sprite2D
@@ -116,6 +118,7 @@ public partial class DungeonRenderer : Node2D
         _particles = new PixelParticleSystem { Name = "PixelParticles" };
 
         AddChild(_groundLayer);
+        AddChild(_itemLayer);
         AddChild(_ySortLayer);
         AddChild(_upperWallLayer);
         AddChild(_fogSprite);
@@ -168,14 +171,6 @@ public partial class DungeonRenderer : Node2D
         _session = session;
         _loadedDepth = -1;
         _lastHeroStrength = (int)session.Hero.Stats.GetFinal(BaseStatIds.Strength);
-
-        string terrainId = session.Region.TerrainThemeId ?? BaseVisualIds.SewersTerrain;
-        _terrainSheet = _app.Data.Database.Sprites[terrainId];
-        if (session.Region.Extra.TryGetValue(RegionKeys.WaterTexture, out var waterPathEl)
-            && waterPathEl.GetString() is { } waterPath)
-        {
-            _waterTexture = _app.Textures.LoadTexture(waterPath);
-        }
 
         _subscriptions.Add(session.Events.Subscribe<FloorChangedEvent>(_ => RebuildFloor()));
         _subscriptions.Add(session.Events.Subscribe<TurnAdvancedEvent>(_ => OnTurnAdvanced()));
@@ -334,7 +329,16 @@ public partial class DungeonRenderer : Node2D
 
     public void RebuildFloor()
     {
-        if (_session == null || _terrainSheet == null) return;
+        if (_session == null) return;
+        _waterTexture = null;
+        string terrainId = _session.Region.TerrainThemeId ?? BaseVisualIds.SewersTerrain;
+        _terrainSheet = _app.Data.Database.Sprites[terrainId];
+        if (_session.Region.Extra.TryGetValue(RegionKeys.WaterTexture, out var waterPathEl)
+            && waterPathEl.GetString() is { } waterPath)
+        {
+            _waterTexture = _app.Textures.LoadTexture(waterPath);
+        }
+
         ClearLayers();
         var map = _session.Map;
         _loadedDepth = map.Depth;
@@ -819,6 +823,8 @@ public partial class DungeonRenderer : Node2D
         };
     }
 
+    /// <summary>生成、丢弃和读档的物品共用独立地面层。新物品追加到拾取队尾，绘制在同格已有物品下方。</summary>
+    /// <param name="map">当前楼层，地面物品按拾取顺序排列。</param>
     private void SyncGroundItems(LevelMap map)
     {
         var seen = new HashSet<string>(StringComparer.Ordinal);
@@ -831,7 +837,8 @@ public partial class DungeonRenderer : Node2D
                 var root = new Node2D { Name = $"Item_{gi.ItemInstanceId}" };
                 var sprite = new Sprite2D { Centered = false, TextureFilter = TextureFilterEnum.Nearest };
                 root.AddChild(sprite);
-                _ySortLayer.AddChild(root);
+                _itemLayer.AddChild(root);
+                _itemLayer.MoveChild(root, 0);
                 node = (root, sprite, null);
             }
 
@@ -855,13 +862,14 @@ public partial class DungeonRenderer : Node2D
             float width = texture.GetWidth() * scale;
             float height = texture.GetHeight() * scale;
             float raise = TileSizePx * (5f / 16f) + Math.Max(0f, TileSizePx / 2f - height);
-            node.Root.Position = new Vector2(gi.Position.X * TileSizePx, (gi.Position.Y + 1) * TileSizePx);
+            node.Root.Position = GridToWorldCenter(gi.Position);
             node.Sprite.Scale = Vector2.One * scale;
-            node.Sprite.Position = new Vector2(MathF.Round((TileSizePx - width) / 2f), MathF.Round(-height - raise));
+            node.Sprite.Position = new Vector2(MathF.Round(-width / 2f), MathF.Round(TileSizePx / 2f - height - raise));
         }
 
         foreach (string stale in _itemNodes.Keys.Where(k => !seen.Contains(k)).ToArray())
         {
+            _itemNodes[stale].Root.Hide();
             _itemNodes[stale].Root.QueueFree();
             _itemNodes.Remove(stale);
         }
@@ -1233,6 +1241,9 @@ public partial class DungeonRenderer : Node2D
 
     private void OnSearchPerformed(SearchPerformedEvent ev)
     {
+        // 暗门显形会改变相邻墙面的拼接和遮挡层，须同步重建静态地形。
+        if (_session is {} session && ev.DiscoveredCells.Any(p => session.Map[p].IsDoor()))
+            RebuildFloor();
         PlayHeroAnim(SpriteKeys.Operate);
         _sequenceQueue.BeginHeroAnimation(0.22f);
         ShowHeroStatus("ui.search.status");
@@ -1624,6 +1635,7 @@ public partial class DungeonRenderer : Node2D
     private void ClearLayers()
     {
         foreach (Node child in _groundLayer.GetChildren()) child.QueueFree();
+        foreach (Node child in _itemLayer.GetChildren()) child.QueueFree();
         foreach (Node child in _ySortLayer.GetChildren()) child.QueueFree();
         foreach (Node child in _upperWallLayer.GetChildren()) child.QueueFree();
         ClearChargeOverlays();

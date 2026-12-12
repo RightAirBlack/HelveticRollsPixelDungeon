@@ -1,5 +1,6 @@
 {
   "id": "base:stylus",
+  "tags": ["scroll_supply"],
   "name_key": "items.stylus.name",
   "description_key": "items.stylus.description",
   "category": "misc_consumable",

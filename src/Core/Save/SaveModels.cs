@@ -3,6 +3,7 @@ using System.Text.Json;
 using System.Text.Json.Serialization;
 using HelveticRolls.Core.Actors;
 using HelveticRolls.Core.Common;
+using HelveticRolls.Core.Data;
 using HelveticRolls.Core.Items;
 using HelveticRolls.Core.Stats;
 using HelveticRolls.Core.World;
@@ -12,7 +13,7 @@ namespace HelveticRolls.Core.Save;
 /// <summary>当前存档数据格式版本号。结构发生不兼容变更时递增此常量。</summary>
 public static class SaveConstants
 {
-    public const int CurrentSaveVersion = 2;
+    public const int CurrentSaveVersion = 3;
     public const int MaxSlots = 4;
 }
 
@@ -58,14 +59,29 @@ public sealed record SavedItem(string Id, string DefId, int Quantity, int Upgrad
     EquipmentSlot? EquippedSlot = null, BlessedType BlessedType = BlessedType.Normal, bool BlessedTypeKnown = false,
     string? EnchantmentId = null, int Charges = 0, int MaxCharges = 0, double PartialCharge = 0,
     float Durability = 0, float MaxDurability = 0, Dictionary<string, int>? Aspects = null,
-    string? Augment = null, int FuseRemaining = 0);
+    string? Augment = null, int FuseRemaining = 0, SavedBag? Bag = null);
+
+public sealed record SavedBag(BagDef Rules, List<SavedItem> Items);
 
 public sealed record SavedBlobCell(int Cell, int Volume);
 public sealed record SavedBlob(string BlobTypeId, List<SavedBlobCell> Cells);
 
 public sealed record SavedIdentificationState(Dictionary<string, string> Appearances, HashSet<string> IdentifiedTypes);
 
-public sealed record SavedInventory(List<SavedItem> Items, string?[] QuickSlots, string?[]? QuickSlotPlaceholders = null);
+public sealed record SavedInventory(int Capacity, List<SavedItem> Items, string?[] QuickSlots, string?[]? QuickSlotPlaceholders = null)
+{
+    /// <summary>槽位预览可跨袋查找装备，无须创建游戏会话。</summary>
+    /// <returns>主包及子袋内的全部物品快照。</returns>
+    public IEnumerable<SavedItem> AllItems()
+    {
+        foreach (var item in Items)
+        {
+            yield return item;
+            if (item.Bag != null)
+                foreach (var child in item.Bag.Items) yield return child;
+        }
+    }
+}
 
 public sealed record SavedHero
 {
@@ -154,6 +170,10 @@ public sealed record SavedRunStatistics(
 /// <summary>完整的一局游戏 JSON 存档模型。</summary>
 public sealed record SaveGameData
 {
+    public bool IsDeveloperMode { get; init; }
+    public bool IsInvincible { get; init; }
+    public string? DeveloperMobId { get; init; }
+    public TerrainType? DeveloperTerrain { get; init; }
     [JsonPropertyName("save_version")]
     public int SaveVersion { get; init; } = SaveConstants.CurrentSaveVersion;
 

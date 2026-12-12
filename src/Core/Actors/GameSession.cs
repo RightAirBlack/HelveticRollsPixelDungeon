@@ -45,7 +45,9 @@ public sealed partial class GameSession : IDisposable
     public TurnScheduler Scheduler { get; }
     public CombatResolver Combat { get; }
     public Hero Hero { get; private set; } = null!;
-    public RegionDef Region { get; }
+    public RegionDef Region { get; private set; }
+    public bool IsDeveloperMode { get; }
+    public bool IsInvincible { get; private set; }
     public LevelMap Map => _floor.Map;
     public IReadOnlyList<Mob> Mobs => _floor.Mobs.AsReadOnly();
     public IReadOnlyDictionary<string, Blob> Blobs => _floor.Blobs;
@@ -62,20 +64,23 @@ public sealed partial class GameSession : IDisposable
 
     public GameSession(LoadedGameData data, long seed, string heroId = BaseActorIds.Warrior, string regionId = BaseRegionIds.Sewers,
         IBehaviorRegistry? behaviors = null, IEventBus? events = null, LevelGeneratorRegistry? generators = null,
-        ScriptSandboxOptions? sandbox = null)
+        ScriptSandboxOptions? sandbox = null, bool isDeveloperMode = false)
         : this(data.Database, data.Localization, seed, heroId, regionId, behaviors, events, generators,
-            data.ScriptFiles.Count == 0 ? null : new ModScriptHost(data, sandbox)) { }
+            data.ScriptFiles.Count == 0 ? null : new ModScriptHost(data, sandbox), isDeveloperMode) { }
 
     public GameSession(GameDatabase database, ILocalizationService localization, long seed,
         string heroId = BaseActorIds.Warrior, string regionId = BaseRegionIds.Sewers, IBehaviorRegistry? behaviors = null,
-        IEventBus? events = null, LevelGeneratorRegistry? generators = null, IScriptHookDispatcher? scriptHooks = null)
-        : this(restoreMode: false, database, localization, seed, regionId, behaviors, events, generators, scriptHooks)
+        IEventBus? events = null, LevelGeneratorRegistry? generators = null, IScriptHookDispatcher? scriptHooks = null,
+        bool isDeveloperMode = false)
+        : this(restoreMode: false, database, localization, seed, regionId, behaviors, events, generators, scriptHooks, isDeveloperMode)
     {
         try
         {
             if (ScriptHooks is ModScriptHost host) host.Attach(this);
             Hero = new(this, database.Heroes[heroId]);
-            EnterFloor(Region.MinDepth, descending: true);
+            if (IsDeveloperMode) GrantDeveloperTools();
+            if (!EnterFloor(Region.MinDepth, descending: true))
+                throw new InvalidOperationException("Missing initial landing.");
             Scheduler.Add(Hero);
             Scheduler.StepUntilPlayerTurn();
         }
@@ -87,9 +92,10 @@ public sealed partial class GameSession : IDisposable
     }
 
     private GameSession(bool restoreMode, GameDatabase database, ILocalizationService localization, long seed, string regionId,
-        IBehaviorRegistry? behaviors, IEventBus? events, LevelGeneratorRegistry? generators, IScriptHookDispatcher? scriptHooks)
+        IBehaviorRegistry? behaviors, IEventBus? events, LevelGeneratorRegistry? generators, IScriptHookDispatcher? scriptHooks, bool isDeveloperMode)
     {
         _ = restoreMode;
+        IsDeveloperMode = isDeveloperMode;
         Database = database;
         IdentificationState = new(database, seed);
         Localization = localization;
@@ -196,8 +202,9 @@ public sealed partial class GameSession : IDisposable
                 {
                     if (!Map.Contains(q) || !Hero.FieldOfView.Contains(q)) continue;
                     checkedCells.Add(q);
-                    if (Map[q] != TerrainType.TrapHidden) continue;
-                    Map[q] = TerrainType.TrapVisible;
+                    if (Map[q] == TerrainType.SecretDoor) Map[q] = TerrainType.ClosedDoor;
+                    else if (Map[q] == TerrainType.TrapHidden) Map[q] = TerrainType.TrapVisible;
+                    else continue;
                     discoveredCells.Add(q);
                 }
                 Events.Publish(new SearchPerformedEvent(Hero.Position, checkedCells, discoveredCells));
@@ -235,17 +242,16 @@ public sealed partial class GameSession : IDisposable
             case UnequipItemCommand unequip when Hero.Inventory.Find(unequip.ItemInstanceId) is {} gear:
                 return Hero.Inventory.Unequip(gear) ? 1 : 0;
             case DropItemCommand drop when Hero.Inventory.Find(drop.ItemInstanceId) is {} item:
-                if (Locked(item)) return 0;
+                if (!Hero.Inventory.CanDrop(item)) return 0;
                 Hero.Inventory.Remove(item);
                 Drop(item, Hero.Position);
                 return 1;
             case ThrowItemCommand toss: return Throw(toss);
             case AscendCommand when Hero.Position == Map.EntrancePos && Map.Depth > Region.MinDepth:
-                EnterFloor(Map.Depth - 1, descending: false);
-                return 1;
+                return EnterFloor(Map.Depth - 1, descending: false) ? 1 : 0;
             case DescendCommand when Hero.Position == Map.ExitPos && !Map.IsExitLocked:
                 if (Map.Depth == Region.MaxDepth) Finish(SessionState.Victory);
-                else EnterFloor(Map.Depth + 1, descending: true);
+                else if (!EnterFloor(Map.Depth + 1, descending: true)) return 0;
                 return 1;
             default: return 0;
         }
@@ -330,8 +336,19 @@ public sealed partial class GameSession : IDisposable
         Events.Publish(new TurnAdvancedEvent(++Actions));
     }
 
-    private void EnterFloor(int depth, bool descending)
+    /// <summary>先确定目标地图与落点，再卸载当前层。缓存层沿用原区域、怪物和环境时钟。</summary>
+    /// <param name="depth">绝对楼层编号。</param>
+    /// <param name="descending">下行优先落在入口，上行优先落在出口。</param>
+    /// <param name="region">跨区跳转指定的生成配置。</param>
+    /// <returns>无可用落点时保留原层并返回 false。</returns>
+    private bool EnterFloor(int depth, bool descending, RegionDef? region = null)
     {
+        _floors.TryGetValue(depth, out var floor);
+        region = floor == null ? region ?? Region : Database.Regions[floor.Map.RegionId];
+        var map = floor?.Map ?? _generators.Generate(region, depth, _seed, Database.Facilities);
+        var stair = descending ? map.EntrancePos : map.ExitPos;
+        var landing = FindLanding(map, stair);
+        if (landing == null) return false;
         RunStats.DeepestFloor = Math.Max(RunStats.DeepestFloor, depth);
         if (_floor != null)
         {
@@ -340,9 +357,10 @@ public sealed partial class GameSession : IDisposable
             foreach (var blob in _floor.Blobs.Values) Scheduler.Remove(blob);
             Map.RemoveActor(Hero);
         }
-        if (!_floors.TryGetValue(depth, out var floor))
+        Region = region;
+        if (floor == null)
         {
-            _floor = new(_generators.Generate(Region, depth, _seed, Database.Facilities));
+            _floor = new(map);
             _floors.Add(depth, _floor);
             Populate();
         }
@@ -364,10 +382,25 @@ public sealed partial class GameSession : IDisposable
                 Scheduler.Add(blob);
             }
         }
-        if (!Map.TryPlaceActor(Hero, descending ? Map.EntrancePos : Map.ExitPos))
+        if (!Map.TryPlaceActor(Hero, FindLanding(map, landing.Value) ?? landing.Value))
             throw new InvalidOperationException("Stair landing is unavailable.");
         Hero.RefreshVision();
         Events.Publish(new FloorChangedEvent(depth));
+        return true;
+    }
+
+    /// <summary>楼梯被占时寻找最近的无陷阱空格，不挪动缓存层的怪物。</summary>
+    /// <param name="map">待进入的地图。</param>
+    /// <param name="stair">首选落点。</param>
+    /// <returns>安全落点，整层无空位时为空。</returns>
+    private static GridPoint? FindLanding(LevelMap map, GridPoint stair)
+    {
+        bool Safe(GridPoint p) => map.Contains(p) && map.IsPassable(p) && !map[p].IsTrap()
+            && map.BlockingActorAt(p) == null;
+        if (Safe(stair)) return stair;
+        return Enumerable.Range(0, map.Terrain.Count).Select(i => new GridPoint(i % map.Width, i / map.Width))
+            .Where(Safe).OrderBy(p => Math.Abs(p.X - stair.X) + Math.Abs(p.Y - stair.Y))
+            .Select(p => (GridPoint?)p).FirstOrDefault();
     }
 
     private void Populate()
@@ -382,15 +415,20 @@ public sealed partial class GameSession : IDisposable
             var pool = Region.SpawnTable.Where(e => depth >= e.MinDepth && depth <= e.MaxDepth)
                 .Select(e => (e.MobId, e.Weight)).ToArray();
             int count = Region.Extra[RegionKeys.MobCounts][depth - Region.MinDepth].GetInt32();
-            foreach (var q in positions.Take(count)) SpawnMob(Random.PickWeighted(pool), q);
+            foreach (var q in positions.Take(Scale(count))) SpawnMob(Random.PickWeighted(pool), q);
         }
         if (Region.LootTableId is {} loot)
         {
             var cells = Map.ItemPlacementCandidates.ToList();
             Random.Shuffle(cells);
-            foreach (var q in cells.Take(Region.Extra[RegionKeys.ItemCounts][depth - Region.MinDepth].GetInt32())) RollLoot(loot, q);
+            if (Map.ReservedRoomCells.Count > 0)
+                cells = cells.OrderByDescending(Map.ReservedRoomCells.Contains)
+                    .ThenByDescending(p => Map[p] == TerrainType.Pedestal).ToList();
+            foreach (var q in cells.Take(Scale(Region.Extra[RegionKeys.ItemCounts][depth - Region.MinDepth].GetInt32()))) RollLoot(loot, q);
         }
         PlaceGuaranteedAlchemyPot(depth);
+
+        int Scale(int count) => (int)Math.Min(int.MaxValue, Math.Round(count * Map.PopulationMultiplier));
     }
 
     private void PlaceGuaranteedAlchemyPot(int depth)
@@ -408,7 +446,8 @@ public sealed partial class GameSession : IDisposable
             .SelectMany(r => r.Points())
             .Concat(Map.ItemPlacementCandidates)
             .Distinct()
-            .Where(p => Map.IsPassable(p) && !Map.HasFacilityAt(p) && Map.BlockingActorAt(p) == null
+            .Where(p => !Map.ReservedRoomCells.Contains(p) && Map.IsPassable(p) && !Map.HasFacilityAt(p) && Map.BlockingActorAt(p) == null
+                && (Map.ReservedRoomCells.Count == 0 || p.Neighbors8().All(n => Map.IsPassable(n)))
                 && !Map[p].IsTrap() && p != Map.EntrancePos && p != Map.ExitPos
                 && !p.Neighbors8().Any(IsDoorAt)
                 && p.Neighbors4().Count(n => Map.IsPassable(n) && !IsDoorAt(n)) >= 2)

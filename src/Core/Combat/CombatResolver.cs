@@ -12,6 +12,8 @@ public sealed class CombatResolver(GameSession session, IScriptHookDispatcher? s
 {
     internal int? FinalDamage(Character? attacker, Character target, int amount, string kind)
     {
+        // 只拦截指向英雄的结算，攻击方的命中、伤害与装备公式保持原样。
+        if (target is Hero && session.IsInvincible) return 0;
         var dispatcher = scriptHooks ?? session.ScriptHooks;
         if (dispatcher is NullScriptHookDispatcher) return Math.Min(target.Hp, amount);
         var ids = session.ScriptEntities;

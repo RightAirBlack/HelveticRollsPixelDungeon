@@ -1,0 +1,13 @@
+{
+  "id": "base:deep_loot",
+  "entries": [
+    { "item_id": "base:ration", "weight": 9 },
+    { "item_id": "base:pasty", "weight": 3 },
+    { "item_id": "base:potion_healing", "weight": 8 },
+    { "item_id": "base:potion_strength", "weight": 3 },
+    { "item_id": "base:potion_invisibility", "weight": 2 },
+    { "item_id": "base:scroll_identify", "weight": 3 },
+    { "item_id": "base:scroll_upgrade", "weight": 4 },
+    { "item_id": "base:quarterstaff", "weight": 3 }
+  ]
+}

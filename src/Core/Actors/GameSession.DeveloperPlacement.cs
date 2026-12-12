@@ -1,0 +1,105 @@
+using HelveticRolls.Core.Common;
+using HelveticRolls.Core.Data;
+using HelveticRolls.Core.Items;
+using HelveticRolls.Core.World;
+
+namespace HelveticRolls.Core.Actors;
+
+public sealed partial class GameSession
+{
+    public string? DeveloperMobId { get; private set; }
+    public TerrainType? DeveloperTerrain { get; private set; }
+
+    public string? DeveloperSelectionKey(DeveloperTool tool) => tool switch
+    {
+        DeveloperTool.MobSpawner when DeveloperMobId is { } id => Database.Mobs[id].NameKey,
+        DeveloperTool.TerrainEditor when DeveloperTerrain is { } tile => DeveloperUi.TerrainName(tile),
+        _ => null
+    };
+
+    public static bool CanGenerate(ItemDef def) => !def.IsDeveloper && def.Category != ItemCategories.DeveloperTool
+        && (def.Category != ItemCategories.Bag || def.Bag != null);
+
+    public bool CanChooseIdentification(ItemDef def) =>
+        def.Identifiable != false && !IdentificationState.IsTypeIdentified(def.Id);
+
+    /// <summary>按定义复核面板参数。只设置实例鉴定状态，避免改变同类物品的全局认知；整叠无法收纳时走普通掉落流程。</summary>
+    /// <param name="id">生成器实例编号。</param>
+    /// <param name="defId">目标定义编号。</param>
+    /// <param name="count">生成数量。</param>
+    /// <param name="level">强化等级。</param>
+    /// <param name="identified">实例是否已鉴定。</param>
+    /// <param name="cursed">是否施加诅咒。</param>
+    /// <param name="dropped">是否回退到脚下掉落。</param>
+    /// <returns>是否成功生成。</returns>
+    public bool GenerateDeveloperItem(string id, string defId, int count, int level, bool identified, bool cursed, out bool dropped)
+    {
+        dropped = false;
+        if (ResolveDeveloperTool(id) != DeveloperTool.ItemSpawner || !Database.Items.TryGet(defId, out var def)
+            || !CanGenerate(def) || count is < 1 or > 9999 || !def.Stackable && count != 1
+            || level is < 0 or > 30 || !def.CanUpgrade && level != 0 || cursed && !def.CanBeCursed) return false;
+
+        var item = CreateItem(defId, count);
+        item.UpgradeLevel = level;
+        if (CanChooseIdentification(def)) item.IsIdentified = identified;
+        if (cursed) item.BlessedType = BlessedType.Cursed;
+        if (def.CanBeCursed) item.BlessedTypeKnown = item.IsIdentified;
+        dropped = !Hero.Inventory.Add(item);
+        if (dropped) Drop(item, Hero.Position);
+        return true;
+    }
+
+    public bool SelectDeveloperMob(string id, string mobId)
+    {
+        if (ResolveDeveloperTool(id) != DeveloperTool.MobSpawner || !Database.Mobs.TryGet(mobId, out _)) return false;
+        DeveloperMobId = mobId;
+        return true;
+    }
+
+    public bool SelectDeveloperTerrain(string id, TerrainType tile)
+    {
+        if (ResolveDeveloperTool(id) != DeveloperTool.TerrainEditor || !Enum.IsDefined(tile)) return false;
+        DeveloperTerrain = tile;
+        return true;
+    }
+
+    /// <summary>在消耗实体编号前校验占位，复用正常楼层的生成与调度流程。</summary>
+    /// <param name="id">怪物生成器实例编号。</param>
+    /// <param name="cell">目标格，允许位于迷雾内。</param>
+    /// <returns>怪物是否已加入当前层。</returns>
+    public bool SpawnDeveloperMob(string id, GridPoint cell)
+    {
+        if (ResolveDeveloperTool(id) != DeveloperTool.MobSpawner || DeveloperMobId is not { } mobId
+            || !Map.Contains(cell) || !Map.IsPassable(cell) || Map.BlockingActorAt(cell) != null
+            || Map.ActorsAt(cell).Any(a => a is Character)) return false;
+        SpawnMob(mobId, cell).RefreshVision();
+        Hero.RefreshVision();
+        return true;
+    }
+
+    /// <summary>保护外圈、楼梯及占位。楼梯笔刷迁移唯一出入口；其余写入经地图索引器同步设施和陷阱，通行、遮挡、水体与可燃性均从最新投影读取。</summary>
+    /// <param name="id">地块修改器实例编号。</param>
+    /// <param name="cell">目标格。</param>
+    /// <returns>是否完成修改并更新场内视野。</returns>
+    public bool PaintDeveloperTerrain(string id, GridPoint cell)
+    {
+        if (ResolveDeveloperTool(id) != DeveloperTool.TerrainEditor || DeveloperTerrain is not { } tile
+            || cell.X <= 0 || cell.Y <= 0 || cell.X >= Map.Width - 1 || cell.Y >= Map.Height - 1
+            || cell == Map.EntrancePos || cell == Map.ExitPos) return false;
+
+        bool stairs = tile is TerrainType.Entrance or TerrainType.Exit;
+        if ((stairs || !tile.IsPassable()) && (Map.BlockingActorAt(cell) != null
+            || Map.ActorsAt(cell).Any(a => a is Character) || Map.GroundItems.Any(i => i.Position == cell))) return false;
+        if (stairs)
+        {
+            if (Map[cell] != TerrainType.Floor || Map.HasFacilityAt(cell)) return false;
+            Map.PlaceStairs(tile == TerrainType.Entrance ? cell : Map.EntrancePos,
+                tile == TerrainType.Exit ? cell : Map.ExitPos);
+        }
+        else Map[cell] = tile;
+
+        foreach (var mob in Mobs) mob.RefreshVision();
+        Hero.RefreshVision();
+        return true;
+    }
+}

@@ -144,7 +144,7 @@ public sealed class SaveManager
                     Level = data.Level,
                     Seed = data.Seed,
                     ArmorTier = data.SavedArmorTier ?? ArmorTierResolver.ResolveById(
-                        data.Hero.Inventory.Items.FirstOrDefault(i => i.EquippedSlot == EquipmentSlot.Armor)?.DefId),
+                        data.Hero.Inventory.AllItems().FirstOrDefault(i => i.EquippedSlot == EquipmentSlot.Armor)?.DefId),
                     Hp = legacyStats ? (int)stats.GetValueOrDefault(BaseStatIds.Hp) : data.Hp,
                     MaxHp = legacyStats ? (int)stats.GetValueOrDefault(BaseStatIds.MaxHp) : data.MaxHp,
                     Strength = legacyStats ? (int)stats.GetValueOrDefault(BaseStatIds.Strength) : data.Strength,

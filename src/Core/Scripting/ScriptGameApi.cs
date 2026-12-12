@@ -103,11 +103,11 @@ internal sealed class ScriptGameApi(GameSession session, Action checkBudget)
 
     private bool GiveItem(int actorId, string itemId, int count)
     {
-        if (count <= 0 || Living(actorId) is not Hero hero || !session.Database.Items.TryGet(itemId, out var def))
+        if (count <= 0 || Living(actorId) is not Hero hero || !session.Database.Items.TryGet(itemId, out var def) || def.IsDeveloper)
             return false;
         var inventory = hero.Inventory;
         if (def.Stackable) return inventory.Add(session.CreateItem(itemId, count));
-        if (count > inventory.Capacity - inventory.Items.Count) return false;
+        if (count > inventory.FreeSlotsFor(def)) return false;
         // 背包容量也可由数据包扩展。批量创建期间检查脚本预算，整批准备完成后才写入背包。
         List<ItemInstance> batch = [];
         for (int i = 0; i < count; i++)

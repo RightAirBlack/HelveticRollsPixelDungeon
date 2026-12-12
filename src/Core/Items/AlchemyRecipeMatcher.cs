@@ -14,6 +14,7 @@ public static class AlchemyRecipeMatcher
     public static int GetEnergyValue(ItemDef def)
     {
         ArgumentNullException.ThrowIfNull(def);
+        if (def.IsDeveloper || def.Bag != null) return 0;
         if (def.Extra.TryGetValue(ItemValueKeys.AlchemyEnergy, out var raw)
             && raw.ValueKind == JsonValueKind.Number
             && raw.TryGetInt32(out int custom))
@@ -53,6 +54,7 @@ public static class AlchemyRecipeMatcher
     /// <returns>物品是否满足这项要求。</returns>
     public static bool MatchesIngredient(string requirement, ItemDef item)
     {
+        if (item.IsDeveloper || item.Bag != null) return false;
         if (requirement.StartsWith(AlchemyIngredients.CategoryPrefix, StringComparison.Ordinal))
             return item.Category == requirement[AlchemyIngredients.CategoryPrefix.Length..];
         if (requirement.StartsWith(AlchemyIngredients.TagPrefix, StringComparison.Ordinal))
@@ -92,13 +94,21 @@ public static class AlchemyRecipeMatcher
         return true;
     }
 
+    /// <summary>配方预览与图鉴共用过滤，防止外部配方泄漏开发者道具。</summary>
+    /// <param name="database">当前数据包注册表。</param>
+    /// <param name="recipe">待检查的配方。</param>
+    /// <returns>产物和指定的材料均为常规物品时返回真。</returns>
+    public static bool IsRegularRecipe(GameDatabase database, AlchemyRecipeDef recipe) =>
+        !database.Items[recipe.OutputItemId].IsDeveloper
+        && !recipe.Ingredients.Any(key => database.Items.TryGet(key, out var item) && item.IsDeveloper);
+
     public static IReadOnlyList<AlchemyRecipeDef> FindMatches(
         GameDatabase database,
         IReadOnlyList<ItemDef> ingredients)
     {
         if (ingredients.Count == 0) return [];
         return database.AlchemyRecipes
-            .Where(r => Matches(r, ingredients))
+            .Where(r => Matches(r, ingredients) && IsRegularRecipe(database, r))
             .ToArray();
     }
 }

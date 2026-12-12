@@ -1,5 +1,6 @@
 {
   "id": "base:liquid_metal",
+  "tags": ["potion_supply"],
   "name_key": "items.liquid_metal.name",
   "description_key": "items.liquid_metal.description",
   "category": "misc_consumable",

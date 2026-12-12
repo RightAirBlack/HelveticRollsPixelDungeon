@@ -16,6 +16,7 @@ public partial class HeroSelectController : Control
     private readonly GameApp _app = GameApp.Instance;
     private readonly List<HeroDef> _heroes = [];
     private int _selectedIndex;
+    private bool _developerMode;
     private long? _customSeed;
     private string _customSeedRawText = "";
 
@@ -285,7 +286,7 @@ public partial class HeroSelectController : Control
         leftCol.AddChild(actionRow);
 
         var (startBtn, _) = PixelUiFactory.CreateStyledButton(
-            _app.Text("ui.hero_select.start"),
+            _app.Text("ui.hero_select.start") + (_developerMode ? " · " + _app.Text("dev.badge") : ""),
             PixelUiFactory.GetIcon(UiIcon.Enter, Math.Clamp(scale, 2, 3)),
             ChromeType.RedButton,
             scale,
@@ -296,7 +297,7 @@ public partial class HeroSelectController : Control
         actionRow.AddChild(startBtn);
 
         var optBtn = CreateIconChromeButton(UiIcon.Prefs, scale, chromeScale, OpenGameOptions);
-        if (_customSeed.HasValue)
+        if (_customSeed.HasValue || _developerMode)
             optBtn.Modulate = new Color(1f, 0.94f, 0.45f);
         actionRow.AddChild(optBtn);
     }
@@ -338,12 +339,12 @@ public partial class HeroSelectController : Control
             bottomWrap.AddChild(actionRow);
 
             var optBtn = CreateIconChromeButton(UiIcon.Prefs, scale, chromeScale, OpenGameOptions);
-            if (_customSeed.HasValue)
+            if (_customSeed.HasValue || _developerMode)
                 optBtn.Modulate = new Color(1f, 0.94f, 0.45f);
             actionRow.AddChild(optBtn);
 
             var (startBtn, _) = PixelUiFactory.CreateStyledButton(
-                _app.Text("ui.hero_select.start"),
+                _app.Text("ui.hero_select.start") + (_developerMode ? " · " + _app.Text("dev.badge") : ""),
                 PixelUiFactory.GetIcon(UiIcon.Enter, Math.Clamp(scale, 2, 3)),
                 ChromeType.RedButton,
                 scale,
@@ -427,7 +428,9 @@ public partial class HeroSelectController : Control
     private string FormatHeroGear(HeroDef hero)
     {
         var gearNames = hero.StartingEquipment
-            .Select(id => _app.Data.Database.Items.TryGet(id, out var def) ? _app.Text(def.NameKey) : id);
+            .Select(id => _app.Data.Database.Items[id])
+            .Where(def => !def.IsDeveloper)
+            .Select(def => _app.Text(def.NameKey));
         return _app.Text("ui.hero_select.equipment", new Dictionary<string, object?> { ["items"] = string.Join("、", gearNames) });
     }
 
@@ -580,6 +583,13 @@ public partial class HeroSelectController : Control
         UpdatePreview(_customSeedRawText);
         input.TextChanged += UpdatePreview;
 
+        var developer = new Button { ToggleMode = true, ButtonPressed = _developerMode };
+        PixelUiFactory.ApplyButtonChrome(developer, ChromeType.GreyButton, btnScale, 6, 3);
+        void ShowMode(bool enabled) => developer.Text = _app.Text(enabled ? "dev.mode_on" : "dev.mode_off");
+        developer.Toggled += ShowMode;
+        ShowMode(_developerMode);
+        box.AddChild(developer);
+
         var actions = new HBoxContainer();
         actions.AddThemeConstantOverride("separation", Math.Max(4, 2 * scale));
         box.AddChild(actions);
@@ -594,6 +604,7 @@ public partial class HeroSelectController : Control
         PixelUiFactory.ApplyButtonChrome(clearBtn, ChromeType.GreyButton, btnScale, 6, 3);
         clearBtn.Pressed += () =>
         {
+            _developerMode = developer.ButtonPressed;
             _customSeed = null;
             _customSeedRawText = "";
             CloseOverlay(ref _optionsOverlay);
@@ -611,6 +622,7 @@ public partial class HeroSelectController : Control
         PixelUiFactory.ApplyButtonChrome(confirmBtn, ChromeType.RedButton, btnScale, 6, 3);
         confirmBtn.Pressed += () =>
         {
+            _developerMode = developer.ButtonPressed;
             string raw = input.Text.Trim();
             _customSeedRawText = raw;
             if (string.IsNullOrEmpty(raw))
@@ -648,7 +660,7 @@ public partial class HeroSelectController : Control
         if (_heroes.Count == 0) return;
         var hero = _heroes[Math.Clamp(_selectedIndex, 0, _heroes.Count - 1)];
         int slot = Math.Clamp(_app.PendingNewGameSlot, 1, 4);
-        _app.StartNewGame(slot, seed: _customSeed, heroId: hero.Id);
+        _app.StartNewGame(slot, seed: _customSeed, heroId: hero.Id, isDeveloperMode: _developerMode);
         GetTree().ChangeSceneToFile("res://scenes/DungeonScene.tscn");
     }
 }

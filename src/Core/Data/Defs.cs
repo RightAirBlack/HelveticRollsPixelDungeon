@@ -20,8 +20,26 @@ public abstract record NamedDef : Def
 public sealed record MapSize(int MinWidth, int MaxWidth, int MinHeight, int MaxHeight);
 public sealed record SpawnEntry(string MobId, int Weight, int MinDepth, int MaxDepth);
 
+/// <summary>区域普通层参数。未指定的尺寸和数量按布局选取，旧版地图尺寸仍供其他生成器使用。</summary>
+public sealed record RegionGenerationDef
+{
+    public int? BaseWidth { get; init; }
+    public int? BaseHeight { get; init; }
+    public int Growth { get; init; } = 2;
+    public int? CorridorWidth { get; init; }
+    public int MinChannels { get; init; } = 2;
+    public int MaxChannels { get; init; } = 4;
+    public int? RoomCount { get; init; }
+    public int? HallCount { get; init; }
+    public int? Loops { get; init; }
+    public double DensityScale { get; init; } = 0.35;
+    public ImmutableDictionary<string, string> SpecialRoomFacilities { get; init; }
+        = ImmutableDictionary<string, string>.Empty;
+}
+
 public sealed record RegionDef : NamedDef
 {
+    public RegionGenerationDef? Generation { get; init; }
     public int MinDepth { get; init; }
     public int MaxDepth { get; init; }
     public int? BossDepth { get; init; }
@@ -61,8 +79,29 @@ public sealed record MobDef : ActorDef
     public string? LootTableId { get; init; }
 }
 
+/// <summary>任一白名单命中即可收纳，三项皆空表示不限普通物品。</summary>
+public sealed record BagDef
+{
+    public required int Capacity { get; init; }
+    public bool AutoCollect { get; init; } = true;
+    public int TabOrder { get; init; }
+    public ImmutableList<string> Categories { get; init; } = [];
+    public ImmutableList<string> Subcategories { get; init; } = [];
+    public ImmutableList<string> Tags { get; init; } = [];
+}
+
 public sealed record ItemDef : NamedDef
 {
+    public BagDef? Bag { get; init; }
+    public bool IsGear => Category is ItemCategories.Weapon or ItemCategories.Gun or ItemCategories.Missile or ItemCategories.Armor;
+    public bool CanUpgrade => (IsGear || Category is ItemCategories.Wand or ItemCategories.Ring)
+        && !Tags.Contains(DefTags.NonUpgradable);
+    public bool CanBeCursed => IsGear || Category is ItemCategories.Wand or ItemCategories.Ring
+        or ItemCategories.Artifact or ItemCategories.MiscEquipment;
+    public bool IsDeveloper => Tags.Contains(DefTags.Developer);
+    public bool CanDrop { get; init; } = true;
+    public bool CanThrow { get; init; } = true;
+    public bool CanSell { get; init; } = true;
     public string Category { get; init; } = string.Empty;
     public string? Subcategory { get; init; }
     public string? DefaultAction { get; init; }

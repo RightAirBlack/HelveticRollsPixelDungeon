@@ -1,0 +1,7 @@
+{
+  "id": "base:deep_grass",
+  "entries": [
+    { "item_id": "base:dewdrop", "weight": 3 },
+    { "item_id": "base:grass_seed", "weight": 1 }
+  ]
+}

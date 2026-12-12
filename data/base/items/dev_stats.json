@@ -1,0 +1,16 @@
+{
+  "id": "base:dev_stats",
+  "name_key": "items.dev_stats.name",
+  "description_key": "items.dev_stats.description",
+  "category": "developer_tool",
+  "tags": [
+    "developer"
+  ],
+  "sprite_sheet_id": "base:items_sheet",
+  "icon_key": "dev_stats",
+  "identified": true,
+  "can_drop": false,
+  "can_throw": false,
+  "can_sell": false,
+  "default_action": "use"
+}

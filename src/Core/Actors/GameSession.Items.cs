@@ -26,6 +26,7 @@ public sealed partial class GameSession
 
     private void Drop(ItemInstance item, GridPoint position)
     {
+        if (item.Def.IsDeveloper) return;
         OpenDoorAt(position);
         _ground.Add(item.Id, item);
         Map.GroundItems.Add(new(item.Id, position));
@@ -59,12 +60,12 @@ public sealed partial class GameSession
 
     public bool CanSelectTargetItem(ItemInstance source, ItemInstance target) =>
         Hero.Inventory.Find(source.Id) == source && Hero.Inventory.Find(target.Id) == target && source != target
-        && !Locked(source) && ItemBehaviors.CanSelectTarget(new(this, source, target, null));
+        && !source.Def.IsDeveloper && !target.Def.IsDeveloper && !Locked(source) && ItemBehaviors.CanSelectTarget(new(this, source, target, null));
 
     private int Use(string id, string? targetId, string? choiceParam = null)
     {
         if (Hero.Inventory.Find(id) is not { } item) return 0;
-        if (Locked(item)) return 0;
+        if (item.Def.IsDeveloper || Locked(item) || item.Bag != null) return 0;
         var target = targetId == null ? null : Hero.Inventory.Find(targetId);
         if (targetId != null && (target == null || !CanSelectTargetItem(item, target))) return 0;
         if (target == null && item.Def.TargetFilter != null) return 0;
@@ -113,7 +114,7 @@ public sealed partial class GameSession
         if (!Map.Contains(command.Target) || command.Target == Hero.Position
             || Hero.Inventory.Find(command.ItemInstanceId) is not { } item) return 0;
 
-        if (Locked(item)) return 0;
+        if (!Hero.Inventory.CanThrow(item)) return 0;
 
         var ray = new Ballistica(Map, Hero.Position, command.Target, BallisticaFlags.Projectile);
         var position = ray.CollisionPos;
@@ -131,11 +132,18 @@ public sealed partial class GameSession
                 && item.Def.Behaviors.Any(b => b.Trigger == BehaviorTriggers.ThrowHit)));
 
         var projectile = item;
-        if (item.Quantity > 1) projectile = item.SplitOne($"item-{++_serial:D8}");
+        if (item.Bag == null && item.Quantity > 1) projectile = item.SplitOne($"item-{++_serial:D8}");
         else Hero.Inventory.Remove(item, preserveQuickSlotPlaceholder: true);
 
         OpenDoorAt(position);
         Events.Publish(new ProjectileFiredEvent(Hero.Id, item.Def.Id, Hero.Position, position, "throw"));
+
+        // 容器始终以原实例整体落地，不能进入消耗或碎裂分支。
+        if (projectile.Bag != null)
+        {
+            Drop(projectile, position);
+            return 1;
+        }
 
         bool instant = item.ExtraFlag(ItemValueKeys.InstantAfterMove) && _heroJustMoved;
 

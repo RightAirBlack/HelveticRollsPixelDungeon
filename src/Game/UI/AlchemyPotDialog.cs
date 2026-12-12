@@ -541,7 +541,7 @@ public partial class AlchemyPotDialog : Control
 
         ItemPickRequested?.Invoke(
             _app.Text("ui.alchemy.title"),
-            item => inv.EquippedSlotOf(item) == null
+            item => item.Bag == null && inv.EquippedSlotOf(item) == null
                     && !item.IsCursed
                     && usedCounts.GetValueOrDefault(item.Id) < item.Quantity,
             picked =>
@@ -557,7 +557,7 @@ public partial class AlchemyPotDialog : Control
         var inv = _session.Hero.Inventory;
         ItemPickRequested?.Invoke(
             _app.Text("ui.alchemy.energize_pick"),
-            item => inv.EquippedSlotOf(item) == null
+            item => item.Bag == null && inv.EquippedSlotOf(item) == null
                     && !item.IsCursed
                     && AlchemyRecipeMatcher.GetEnergyValue(item.Def) > 0,
             picked =>

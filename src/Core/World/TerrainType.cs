@@ -3,7 +3,7 @@ namespace HelveticRolls.Core.World;
 public enum TerrainType
 {
     Wall, Chasm, Floor, ClosedDoor, OpenDoor, HighGrass, Grass, Water,
-    Entrance, Exit, Barricade, TrapHidden, TrapVisible, Pedestal, Statue
+    Entrance, Exit, Barricade, TrapHidden, TrapVisible, Pedestal, Statue, SecretDoor
 }
 
 public static class TerrainProperties
@@ -12,7 +12,7 @@ public static class TerrainProperties
         or TerrainType.HighGrass or TerrainType.Grass or TerrainType.Water or TerrainType.Entrance
         or TerrainType.Exit or TerrainType.TrapHidden or TerrainType.TrapVisible or TerrainType.Pedestal;
     public static bool BlocksVision(this TerrainType tile) => tile is TerrainType.Wall or TerrainType.ClosedDoor
-        or TerrainType.HighGrass or TerrainType.Barricade or TerrainType.Statue;
+        or TerrainType.HighGrass or TerrainType.Barricade or TerrainType.Statue or TerrainType.SecretDoor;
     public static bool IsFlammable(this TerrainType tile) => tile.IsDoor()
         || tile is TerrainType.HighGrass or TerrainType.Grass or TerrainType.Barricade;
     public static bool IsWater(this TerrainType tile) => tile == TerrainType.Water;

@@ -24,6 +24,8 @@ public sealed partial class LevelMap
     // 锁约束下楼指令，出口格本身仍可站立。
     public bool IsExitLocked { get; set; }
     public List<GridRect> Rooms { get; } = [];
+    internal double PopulationMultiplier { get; set; } = 1;
+    internal HashSet<GridPoint> ReservedRoomCells { get; } = [];
     public List<GridPoint> MonsterSpawnCandidates { get; } = [];
     public List<GridPoint> ItemPlacementCandidates { get; } = [];
     public List<GroundItem> GroundItems { get; } = [];
@@ -87,11 +89,30 @@ public sealed partial class LevelMap
     public bool TryPlaceActor(Actor actor, GridPoint p)
     {
         if (actor.Map != null || !CanOccupy(actor, p)) return false;
+        PlaceActor(actor, p);
+        return true;
+    }
+
+    /// <summary>开发者传送允许停在深渊等不可行走地形。先验证占位，再原子更新索引，读档复用同一规则。</summary>
+    /// <param name="hero">当前层或尚未落位的英雄。</param>
+    /// <param name="p">不受视野限制的目标格。</param>
+    /// <returns>越界、实墙或阻塞实体均拒绝，原位置不变。</returns>
+    internal bool TryRelocateDeveloper(Hero hero, GridPoint p)
+    {
+        if (!Contains(p) || this[p] == TerrainType.Wall || hero.Map != null && hero.Map != this
+            || BlockingActorAt(p) is { } other && other != hero
+            || TryGetFacilityAt(p, out var facility) && facility.IsBlockingMovement) return false;
+        if (hero.Map == this) RemoveActor(hero);
+        PlaceActor(hero, p);
+        return true;
+    }
+
+    private void PlaceActor(Actor actor, GridPoint p)
+    {
         if (!_occupants.TryGetValue(p, out var actors)) _occupants[p] = actors = [];
         actors.Add(actor);
         actor.Map = this;
         actor.Position = p;
-        return true;
     }
 
     public bool TryMoveActor(Actor actor, GridPoint p)

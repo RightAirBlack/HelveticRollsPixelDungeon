@@ -18,6 +18,9 @@ public static class GenerationIds
     public const string StandardPlacement = "standard_placement";
     public const string StandardRooms = "standard_rooms";
     public const string Treasure = "treasure";
+    public const string Shop = "shop";
+    public const string Secret = "secret";
+    public const string Trap = "trap";
     public const string Vanilla = "vanilla";
     public const string Water = "water";
 }

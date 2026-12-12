@@ -15,7 +15,8 @@ internal static class LootRoller
         {
             if (!active.Add(id)) throw new InvalidDataException($"Loot table cycle at {id}.");
             var candidates = db.LootTables[id].Entries.Where(e => depth >= (e.MinDepth ?? depth)
-                && depth <= (e.MaxDepth ?? depth) && e.Weight > 0).Select(e => (e, e.Weight)).ToArray();
+                && depth <= (e.MaxDepth ?? depth) && e.Weight > 0
+                && (e.ItemId == null || !db.Items[e.ItemId].IsDeveloper)).Select(e => (e, e.Weight)).ToArray();
             if (candidates.Length > 0)
             {
                 var entry = random.PickWeighted(candidates);

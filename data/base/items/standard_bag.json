@@ -1,0 +1,14 @@
+{
+  "id": "base:standard_bag",
+  "abstract": true,
+  "category": "bag",
+  "sprite_sheet_id": "base:items_sheet",
+  "identified": true,
+  "can_drop": true,
+  "can_throw": true,
+  "can_sell": false,
+  "bag": {
+    "capacity": 35,
+    "auto_collect": true
+  }
+}

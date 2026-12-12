@@ -3,6 +3,18 @@ namespace HelveticRolls.Core.Data;
 /// <summary>基础包的物品（含兼容别名）标识。</summary>
 public static class BaseItemIds
 {
+    public const string DeveloperBag = DataCategories.BasePrefix + "developer_bag";
+    public const string DevInvincibility = DataCategories.BasePrefix + "dev_invincibility";
+    public const string DevStats = DataCategories.BasePrefix + "dev_stats";
+    public const string DevCell = DataCategories.BasePrefix + "dev_cell";
+    public const string DevItemSpawner = DataCategories.BasePrefix + "dev_item_spawner";
+    public const string DevMobSpawner = DataCategories.BasePrefix + "dev_mob_spawner";
+    public const string DevTerrainEditor = DataCategories.BasePrefix + "dev_terrain_editor";
+    public const string DevDepth = DataCategories.BasePrefix + "dev_depth";
+    public const string VelvetPouch = DataCategories.BasePrefix + "velvet_pouch";
+    public const string ScrollHolder = DataCategories.BasePrefix + "scroll_holder";
+    public const string PotionBandolier = DataCategories.BasePrefix + "potion_bandolier";
+    public const string MagicalHolster = DataCategories.BasePrefix + "magical_holster";
     public const string AquaBrew = DataCategories.BasePrefix + "aqua_brew";
     public const string ArcaneResin = DataCategories.BasePrefix + "arcane_resin";
     public const string BlizzardBrew = DataCategories.BasePrefix + "blizzard_brew";
