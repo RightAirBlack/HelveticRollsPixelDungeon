@@ -119,7 +119,7 @@ public sealed class SaveSystemTests
         Assert.True(savedDepth >= 1);
 
         // 吃一口干粮让饥饿值与行动数发生变化，再存档到槽位 2。
-        var ration = original.Hero.Inventory.Items.First(i => i.Definition.Id == "base:ration");
+        var ration = original.Hero.Inventory.Items.First(i => i.Def.Id == "base:ration");
         original.Execute(new UseItemCommand(ration.Id));
         original.Hero.Stats.SetBase("base:hp", original.Hero.MaxHp - 4);
 
@@ -133,7 +133,7 @@ public sealed class SaveSystemTests
 
         int expectedNextRollAfterSave = original.Random.NextInt(10000);
         int exploredCount = original.Map.Explored.Count(b => b);
-        var expectedMobs = original.Mobs.Select(m => (Id: m.Id, DefId: m.Definition.Id, m.Position, m.Hp)).OrderBy(x => x.Id).ToList();
+        var expectedMobs = original.Mobs.Select(m => (Id: m.Id, DefId: m.Def.Id, m.Position, m.Hp)).OrderBy(x => x.Id).ToList();
 
         var loaded = manager.Load(2, data);
         Assert.True(loaded.Success, loaded.ErrorMessage);
@@ -149,7 +149,7 @@ public sealed class SaveSystemTests
         Assert.Equal(exploredCount, restored.Map.Explored.Count(b => b));
         Assert.Equal(expectedNextRollAfterSave, restored.Random.NextInt(10000));
 
-        var actualMobs = restored.Mobs.Select(m => (Id: m.Id, DefId: m.Definition.Id, m.Position, m.Hp)).OrderBy(x => x.Id).ToList();
+        var actualMobs = restored.Mobs.Select(m => (Id: m.Id, DefId: m.Def.Id, m.Position, m.Hp)).OrderBy(x => x.Id).ToList();
         Assert.Equal(expectedMobs, actualMobs);
         Assert.NotNull(restored.Hero.Inventory.Equipped(EquipmentSlot.Weapon));
         Assert.NotNull(restored.Hero.Inventory.Equipped(EquipmentSlot.Armor));

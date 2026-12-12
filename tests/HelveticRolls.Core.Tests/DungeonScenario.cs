@@ -16,7 +16,7 @@ internal static class DungeonScenario
 
     private sealed class Arena(Action<LevelMap>? layout, GridPoint spawn) : ILevelGenerator
     {
-        public void Generate(LevelMap map, RegionDefinition region, IRandomSource random)
+        public void Generate(LevelMap map, RegionDef region, IRandomSource random)
         {
             foreach (var p in new GridRect(1, 1, map.Width - 2, map.Height - 2).Points()) map[p] = TerrainType.Floor;
             map.PlaceStairs(new(2, 4), new(2, 5));
@@ -56,5 +56,5 @@ internal static class DungeonScenario
     }
 
     internal static ItemInstance Item(this GameSession game, string id) =>
-        game.Hero.Inventory.Items.Single(i => i.Definition.Id == "base:" + id);
+        game.Hero.Inventory.Items.Single(i => i.Def.Id == "base:" + id);
 }

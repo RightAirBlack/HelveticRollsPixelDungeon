@@ -15,7 +15,7 @@ public sealed record MobNoticedEnemyEvent(string MobId, GridPoint Position) : IG
 
 public sealed class Mob : Character
 {
-    public MobDefinition Template { get; }
+    public override MobDef Def { get; }
     public MobState State { get; internal set; }
     public MobAlignment Alignment => Faction switch
     {
@@ -39,12 +39,12 @@ public sealed class Mob : Character
     internal double ActionCost { get; set; } = 1;
     public List<Items.ItemInstance> AttachedMissiles { get; } = [];
 
-    internal Mob(GameSession session, MobDefinition definition, string id)
-        : base(session, id, definition, definition.Tags.Contains("ally") ? Faction.Player
-            : definition.Tags.Contains("neutral") ? Faction.Neutral : Faction.Enemy, MobPriority)
+    internal Mob(GameSession session, MobDef def, string id)
+        : base(session, id, def, def.Tags.Contains(DefTags.Ally) ? Faction.Player
+            : def.Tags.Contains(DefTags.Neutral) ? Faction.Neutral : Faction.Enemy, MobPriority)
     {
-        Template = definition;
-        State = Enum.Parse<MobState>(definition.AiType ?? "Sleeping", true);
+        Def = def;
+        State = Enum.Parse<MobState>(def.AiType ?? MobAiTypes.Sleeping, true);
     }
 
     public override ActorActResult Act(TurnContext context)
@@ -61,14 +61,14 @@ public sealed class Mob : Character
         SeesHero = CanSee(Session.Hero);
         DoorAmbush = false;
         ActionCost = 1;
-        foreach (var (behavior, p) in Session.Behaviors.Bind<IMobBehavior>(Template.Behaviors, "turn"))
+        foreach (var (behavior, p) in Session.Behaviors.Bind<IMobBehavior>(Def.Behaviors, BehaviorTriggers.Turn))
             if (behavior.TakeTurn(this, p)) break;
         Spend(ActionCost);
         return ActorActResult.Acted;
     }
 
     public bool CanSee(Character target) => target.IsAlive && target.Map == Map
-        && FieldOfView.Contains(target.Position) && !target.HasTag("invisible");
+        && FieldOfView.Contains(target.Position) && !target.HasTag(DefTags.Invisible);
 
     private bool Opposes(Character other) => Faction == Faction.Neutral
         ? other == RecentlyAttackedBy
@@ -101,7 +101,7 @@ public sealed class Mob : Character
     internal bool Notices(double distanceFactor)
     {
         if (VisibleTarget is not { } enemy) return false;
-        double stealth = Session.Database.Stats.TryGet("base:stealth", out _) ? enemy.Stat("stealth") : 0;
+        double stealth = Session.Database.Stats.TryGet(BaseStatIds.Stealth, out _) ? enemy.Stats.GetFinal(BaseStatIds.Stealth) : 0;
         return Alerted || Session.Random.NextFloat() * (Position.ChebyshevDistance(enemy.Position) * distanceFactor + stealth) < 1;
     }
 
@@ -116,7 +116,7 @@ public sealed class Mob : Character
     internal bool Walk(GridPoint to)
     {
         if (!Session.TryStep(this, to)) return false;
-        ActionCost = 1 / Stat("move_speed");
+        ActionCost = 1 / Stats.GetFinal(BaseStatIds.MoveSpeed);
         return true;
     }
 

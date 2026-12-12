@@ -1,4 +1,5 @@
 using Godot;
+using HelveticRolls.Core.Data;
 using HelveticRolls.Core.Items;
 using HelveticRolls.Core.Rankings;
 using HelveticRollsPixelDungeon.Bootstrap;
@@ -193,8 +194,8 @@ public partial class ItemSlotControl : Control
         }
 
         BadgeEntry? extraBadge = null;
-        bool showCorner = item.IsIdentified || item.Definition.Identifiable != true;
-        Texture2D? cornerTex = showCorner ? ItemDisplayHelper.ResolveCornerIconTexture(item.Definition.Id) : null;
+        bool showCorner = item.IsIdentified || item.Def.Identifiable != true;
+        Texture2D? cornerTex = showCorner ? ItemDisplayHelper.ResolveCornerIconTexture(item.Def.Id) : null;
         if (cornerTex != null)
         {
             _badges.SetTopRightIcon(cornerTex, selectable ? Colors.White : new Color(1f, 1f, 1f, 0.35f));
@@ -202,9 +203,9 @@ public partial class ItemSlotControl : Control
         else
         {
             _badges.SetTopRightIcon(null);
-            if (item.Definition.StrengthRequirement > 0)
+            if (item.Def.StrengthRequirement > 0)
             {
-                int req = item.Definition.StrengthRequirement;
+                int req = item.Def.StrengthRequirement;
                 bool ok = heroStrength >= req;
                 Color baseCol = ok ? new Color(0.95f, 0.96f, 1f) : ColorDegraded;
                 Color c = selectable ? baseCol : new Color(baseCol.R, baseCol.G, baseCol.B, 0.35f);
@@ -246,9 +247,10 @@ public partial class ItemSlotControl : Control
         _bg.Color = bgCol;
         _bg.Modulate = Colors.White;
 
-        bool hasDef = app.Data.Database.Items.TryGet(snap.DefinitionId, out var def);
+        ItemDef? def = null;
+        bool hasDef = !string.IsNullOrEmpty(snap.DefId) && app.Data.Database.Items.TryGet(snap.DefId, out def);
         Texture2D? itemTex = hasDef
-            ? ItemDisplayHelper.ResolveDefinitionIcon(app, def!)
+            ? ItemDisplayHelper.ResolveDefIcon(app, def!)
             : PixelUiFactory.GetTrimmedItemSheetFrame(FrameSomething, 1);
         var trimmed = PixelUiFactory.GetTrimmedTexture(itemTex);
         ApplyCenteredIcon(trimmed ?? itemTex);
@@ -259,8 +261,8 @@ public partial class ItemSlotControl : Control
         BadgeEntry? topLeftBadge = null;
         if (hasDef)
         {
-            bool isGun = def!.Category == "gun" || def.Subcategory == "gun"
-                || string.Equals(def.EquipSlot, "SecondaryWeapon", StringComparison.OrdinalIgnoreCase);
+            bool isGun = def!.Category == ItemCategories.Gun || def.Subcategory == ItemCategories.Gun
+                || string.Equals(def.EquipSlot, EquipSlots.SecondaryWeapon, StringComparison.OrdinalIgnoreCase);
             if (ItemDisplayHelper.BuildSlotStatusBadge(def, isGun, snap.IsIdentified, showAsEquipped, snap.Charges, snap.MaxCharges, out var statusCol) is { } statusText)
                 topLeftBadge = new BadgeEntry(statusText, statusCol);
         }
@@ -271,7 +273,7 @@ public partial class ItemSlotControl : Control
 
         BadgeEntry? extraBadge = null;
         bool showCorner = hasDef && (snap.IsIdentified || def!.Identifiable != true);
-        Texture2D? cornerTex = showCorner ? ItemDisplayHelper.ResolveCornerIconTexture(snap.DefinitionId) : null;
+        Texture2D? cornerTex = showCorner ? ItemDisplayHelper.ResolveCornerIconTexture(snap.DefId) : null;
         if (cornerTex != null)
         {
             _badges.SetTopRightIcon(cornerTex, Colors.White);

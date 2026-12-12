@@ -1,5 +1,6 @@
 using Godot;
 using HelveticRolls.Core.Actors;
+using HelveticRolls.Core.Data;
 using HelveticRolls.Core.Commands;
 using HelveticRolls.Core.Items;
 using HelveticRollsPixelDungeon.Bootstrap;
@@ -45,13 +46,13 @@ public partial class InventoryDialog : Control
     private PanelContainer _usePanel = null!;
     private TextureRect _useIcon = null!;
     private Label _useTitle = null!;
-    private RichTextLabel _useDesc = null!;
+    private PixelRichText _useDesc = null!;
     private VBoxContainer _useActionsContainer = null!;
     private Control? _choiceModal;
 
     public event Action? Closed;
     public event Action? ActionExecuted;
-    public event Action<string>? StatusMessage;
+    public event Action<string, object?>? StatusMessage;
     public event Action<ItemInstance, TargetingActionKind>? TargetingRequested;
 
     public override void _Ready()
@@ -165,17 +166,36 @@ public partial class InventoryDialog : Control
         };
         header.AddChild(_useTitle);
 
-        _useDesc = new RichTextLabel
-        {
-            BbcodeEnabled = true,
-            FitContent = true,
-            ScrollActive = false
-        };
+        _useDesc = new PixelRichText();
         box.AddChild(_useDesc);
 
         _useActionsContainer = new VBoxContainer();
         _useActionsContainer.AddThemeConstantOverride("separation", 4);
         box.AddChild(_useActionsContainer);
+        AdaptiveWindowHelper.Bind(_useOverlay, _usePanel, _useDesc, new()
+        {
+            BaseLogicalWidth = 160f,
+            MinContentWidthProvider = _ => _useActionsContainer.GetCombinedMinimumSize().X,
+            OnApplyLayout = ApplyUseLayout
+        });
+    }
+
+    /// <summary>标题和操作行随窗口缩放，助手按剩余空间限制正文高度。</summary>
+    private void ApplyUseLayout(AdaptiveWindowLayout layout)
+    {
+        _useIcon.CustomMinimumSize = Vector2.One * (16f * Math.Max(2, layout.Scale));
+        _useTitle.AddThemeFontSizeOverride("font_size", Math.Clamp(layout.Scale * 5 + 4, 16, 22));
+        foreach (HBoxContainer row in _useActionsContainer.GetChildren())
+        {
+            foreach (Button button in row.GetChildren())
+            {
+                button.CustomMinimumSize = new Vector2(0f, Math.Max(30f, 12f * layout.ChromeScale));
+                button.AddThemeFontSizeOverride("font_size", layout.FontSize);
+                Color textColor = button.GetThemeColor("font_color");
+                PixelUiFactory.ApplyButtonChrome(button, ChromeType.RedButton, layout.ChromeScale, 8, 4);
+                button.AddThemeColorOverride("font_color", textColor);
+            }
+        }
     }
 
     public void Open(GameSession session)
@@ -277,7 +297,7 @@ public partial class InventoryDialog : Control
     {
         if (_session == null) return;
         var inv = _session.Hero.Inventory;
-        int heroStr = (int)_session.Hero.Stats.GetFinal("base:strength");
+        int heroStr = (int)_session.Hero.Stats.GetFinal(BaseStatIds.Strength);
 
         Vector2 viewSize = GetViewportRect().Size;
         if (viewSize.X <= 1f || viewSize.Y <= 1f) viewSize = new Vector2(1152f, 648f);
@@ -334,8 +354,8 @@ public partial class InventoryDialog : Control
         int titleFontSize = Math.Clamp(scale * 5 + 4, 15, 22);
         _titleLabel.AddThemeFontSizeOverride("font_size", titleFontSize);
         int goldAmount = inv.Items
-            .Where(i => string.Equals(i.Definition.Category, "gold", StringComparison.OrdinalIgnoreCase)
-                     || i.Definition.Id.EndsWith(":gold", StringComparison.OrdinalIgnoreCase))
+            .Where(i => string.Equals(i.Def.Category, ItemCategories.Gold, StringComparison.OrdinalIgnoreCase)
+                     || i.Def.Id.EndsWith(DefIdPatterns.GoldSuffix, StringComparison.OrdinalIgnoreCase))
             .Sum(i => i.Quantity);
         _goldLabel.Text = goldAmount.ToString();
         _goldLabel.AddThemeFontSizeOverride("font_size", Math.Clamp(scale * 4 + 4, 13, 20));
@@ -401,7 +421,7 @@ public partial class InventoryDialog : Control
         if (_pendingTargetSource != null)
             return _session != null && _session.CanSelectTargetItem(_pendingTargetSource, item);
         if (_quickSlotSelectIndex != null)
-            return item.Definition.CanQuickSlot;
+            return item.Def.CanQuickSlot;
         return true;
     }
 
@@ -443,7 +463,7 @@ public partial class InventoryDialog : Control
             _pendingTargetSource = null;
             if (TryHandleChoiceModalForUseItemOn(source, item))
                 return;
-            if (_session.Execute(new UseItemOnCommand(source.Id, item.Id)))
+            if (_session.BeginHeroAction(new UseItemOnCommand(source.Id, item.Id)))
             {
                 ActionExecuted?.Invoke();
                 Close();
@@ -476,7 +496,7 @@ public partial class InventoryDialog : Control
             OnSlotClicked(item);
             return;
         }
-        if (!item.Definition.CanQuickSlot)
+        if (!item.Def.CanQuickSlot)
             return;
 
         // 原版便捷右键绑定：寻找第一个空闲快捷栏，若已全部占用则绑定至第 1 格
@@ -493,58 +513,55 @@ public partial class InventoryDialog : Control
         int targetSlot = existing >= 0 ? existing : (freeSlot >= 0 ? freeSlot : 0);
         if (!inv.Bind(targetSlot, item.Id))
             return;
-        StatusMessage?.Invoke(_app.Text("ui.bag.bound_quick_msg", new Dictionary<string, object?>
+        StatusMessage?.Invoke("$ui.bag.bound_quick_msg", new
         {
-            ["item"] = ItemDisplayHelper.ResolveDisplayName(_app, item, includeCount: false),
-            ["slot"] = targetSlot + 1
-        }));
+            item = QuickSlotNameSource(item),
+            slot = targetSlot + 1
+        });
         ActionExecuted?.Invoke();
         Close();
+    }
+
+    /// <summary>只保存绑定时可见的名称键和等级，之后鉴定物品或切换语言都不会改写历史状态。</summary>
+    private string QuickSlotNameSource(ItemInstance item)
+    {
+        if (!item.IsIdentified && item.Def.Identifiable == true && !string.IsNullOrEmpty(item.AppearanceKey))
+        {
+            string key = $"appearance.{item.AppearanceKey}";
+            return _app.Text(key) == key ? $"${item.Def.NameKey}" : $"${key}";
+        }
+        string suffix = item.UpgradeLevel == 0 ? "" : $" {item.UpgradeLevel:+0;-0}";
+        return $"${item.Def.NameKey}{suffix}";
     }
 
     private void OpenUseItemModal(ItemInstance item)
     {
         if (_session == null) return;
 
-        Vector2 viewSize = GetViewportRect().Size;
-        if (viewSize.X <= 1f || viewSize.Y <= 1f) viewSize = new Vector2(1152f, 648f);
-
-        int scale = PixelUiFactory.GetEffectiveUiScale(viewSize);
-        int chromeScale = Math.Clamp(scale, 2, 3);
-        float panelW = Mathf.Clamp(160f * scale, 300f, MathF.Min(230f * scale, viewSize.X * 0.88f));
-
-        _usePanel.CustomMinimumSize = new Vector2(panelW, 0f);
-        _usePanel.AddThemeStyleboxOverride("panel",
-            PixelUiFactory.GetChromeStyle(ChromeType.Window, chromeScale, Colors.White, 12, 10));
-
         bool isEquipped = _session.Hero.Inventory.EquippedSlotOf(item) != null;
 
         // 1. IconTitle：物品图标 + 物品标题（含未鉴定外观与祝福颜色）
         var rawTex = ItemDisplayHelper.ResolveItemIcon(_app, item);
         _useIcon.Texture = (Texture2D?)PixelUiFactory.GetTrimmedTexture(rawTex) ?? rawTex;
-        _useIcon.CustomMinimumSize = new Vector2(16f * Math.Max(2, scale), 16f * Math.Max(2, scale));
         _useIcon.Visible = _useIcon.Texture != null;
 
         _useTitle.Text = FormatItemName(item);
-        _useTitle.AddThemeFontSizeOverride("font_size", Math.Clamp(scale * 5 + 4, 16, 22));
         _useTitle.AddThemeColorOverride("font_color", ItemDisplayHelper.ResolveTitleColor(item, isEquipped));
 
         // 2. WndInfoItem 描述与结构化数值
-        _useDesc.CustomMinimumSize = new Vector2(panelW - 28f, 0f);
-        _useDesc.AddThemeFontSizeOverride("normal_font_size", Math.Clamp(scale * 4 + 4, 13, 18));
-        _useDesc.Text = BuildItemInfoBbCode(item, isEquipped);
+        _useDesc.SetRichTextLines(BuildItemInfoRichText(item, isEquipped));
 
         // 3. 严格复刻原版 WndUseItem.layoutButtons（每行最多 3 个等宽伸展 RedButton，默认动作文字亮黄）
         foreach (Node child in _useActionsContainer.GetChildren()) child.QueueFree();
 
         var actionButtons = new List<Button>();
-        string? defaultAction = item.Definition.DefaultAction?.ToLowerInvariant();
-        bool canEquip = !string.IsNullOrWhiteSpace(item.Definition.EquipSlot);
-        bool isWand = item.Definition.Category == "wand" || item.Definition.Subcategory == "wand";
-        bool isArtifact = item.Definition.Category == "artifact";
-        bool canUse = !item.IsGun && !isWand && !isArtifact && item.Definition.Behaviors.Any(b => b.Trigger is null or "use");
-        bool canThrow = item.Definition.Category is "missile" or "bomb"
-                     || item.Definition.Behaviors.Any(b => b.Trigger is "throw_hit" or "shatter");
+        string? defaultAction = item.Def.DefaultAction?.ToLowerInvariant();
+        bool canEquip = !string.IsNullOrWhiteSpace(item.Def.EquipSlot);
+        bool isWand = item.Def.Category == ItemCategories.Wand || item.Def.Subcategory == ItemCategories.Wand;
+        bool isArtifact = item.Def.Category == ItemCategories.Artifact;
+        bool canUse = !item.IsGun && !isWand && !isArtifact && item.Def.Behaviors.Any(b => b.Trigger is null or BehaviorTriggers.Use);
+        bool canThrow = item.Def.Category is ItemCategories.Missile or ItemCategories.Bomb
+                     || item.Def.Behaviors.Any(b => b.Trigger is BehaviorTriggers.ThrowHit or BehaviorTriggers.Shatter);
 
         if (item.IsGun)
         {
@@ -552,13 +569,12 @@ public partial class InventoryDialog : Control
             {
                 actionButtons.Add(CreateUseActionButton(
                     _app.Text(item.Charges <= 0 ? "ui.reload" : "ui.shoot"),
-                    isDefault: defaultAction is "shoot" or null,
-                    chromeScale,
+                    isDefault: defaultAction is ItemActions.Shoot or null,
                     () =>
                     {
                         if (item.Charges <= 0)
                         {
-                            if (_session.Execute(new ReloadGunCommand(item.Id)))
+                            if (_session.BeginHeroAction(new ReloadGunCommand(item.Id)))
                                 ActionExecuted?.Invoke();
                             Close();
                             return;
@@ -573,10 +589,9 @@ public partial class InventoryDialog : Control
                 actionButtons.Add(CreateUseActionButton(
                     _app.Text("ui.reload"),
                     isDefault: false,
-                    chromeScale,
                     () =>
                     {
-                        if (_session.Execute(new ReloadGunCommand(item.Id)))
+                        if (_session.BeginHeroAction(new ReloadGunCommand(item.Id)))
                             ActionExecuted?.Invoke();
                         Close();
                     }));
@@ -584,17 +599,16 @@ public partial class InventoryDialog : Control
 
             actionButtons.Add(CreateUseActionButton(
                 _app.Text(isEquipped ? "ui.unequip" : "ui.equip"),
-                isDefault: !isEquipped || defaultAction == "equip",
-                chromeScale,
+                isDefault: !isEquipped || defaultAction == ItemActions.Equip,
                 () =>
                 {
                     if (isEquipped && item.IsCursed)
                     {
-                        StatusMessage?.Invoke(_app.Text("ui.bag.cursed_locked"));
+                        StatusMessage?.Invoke("$ui.bag.cursed_locked", null);
                         _useOverlay.Visible = false;
                         return;
                     }
-                    if (_session.Execute(isEquipped ? new UnequipItemCommand(item.Id) : new EquipItemCommand(item.Id)))
+                    if (_session.BeginHeroAction(isEquipped ? new UnequipItemCommand(item.Id) : new EquipItemCommand(item.Id)))
                     {
                         ActionExecuted?.Invoke();
                         _useOverlay.Visible = false;
@@ -606,8 +620,7 @@ public partial class InventoryDialog : Control
         {
             var zapBtn = CreateUseActionButton(
                 _app.Text("ui.zap"),
-                isDefault: defaultAction is "zap" or null,
-                chromeScale,
+                isDefault: defaultAction is ItemActions.Zap or null,
                 () =>
                 {
                     Close();
@@ -620,11 +633,10 @@ public partial class InventoryDialog : Control
         {
             if (isEquipped)
             {
-                bool needsTarget = item.Definition.Behaviors.Any(b => b.BehaviorId == "chains_pull");
+                bool needsTarget = item.Def.Behaviors.Any(b => b.BehaviorId == BehaviorIds.ChainsPull);
                 var actBtn = CreateUseActionButton(
                     _app.Text("ui.activate"),
-                    isDefault: defaultAction is "activate" or null,
-                    chromeScale,
+                    isDefault: defaultAction is ItemActions.Activate or null,
                     () =>
                     {
                         if (needsTarget)
@@ -633,7 +645,7 @@ public partial class InventoryDialog : Control
                             TargetingRequested?.Invoke(item, TargetingActionKind.ActivateArtifact);
                             return;
                         }
-                        if (_session.Execute(new ActivateArtifactCommand(item.Id)))
+                        if (_session.BeginHeroAction(new ActivateArtifactCommand(item.Id)))
                             ActionExecuted?.Invoke();
                         Close();
                     });
@@ -643,17 +655,16 @@ public partial class InventoryDialog : Control
 
             actionButtons.Add(CreateUseActionButton(
                 _app.Text(isEquipped ? "ui.unequip" : "ui.equip"),
-                isDefault: !isEquipped || defaultAction == "equip",
-                chromeScale,
+                isDefault: !isEquipped || defaultAction == ItemActions.Equip,
                 () =>
                 {
                     if (isEquipped && item.IsCursed)
                     {
-                        StatusMessage?.Invoke(_app.Text("ui.bag.cursed_locked"));
+                        StatusMessage?.Invoke("$ui.bag.cursed_locked", null);
                         _useOverlay.Visible = false;
                         return;
                     }
-                    if (_session.Execute(isEquipped ? new UnequipItemCommand(item.Id) : new EquipItemCommand(item.Id)))
+                    if (_session.BeginHeroAction(isEquipped ? new UnequipItemCommand(item.Id) : new EquipItemCommand(item.Id)))
                     {
                         ActionExecuted?.Invoke();
                         _useOverlay.Visible = false;
@@ -665,17 +676,16 @@ public partial class InventoryDialog : Control
         {
             actionButtons.Add(CreateUseActionButton(
                 _app.Text(isEquipped ? "ui.unequip" : "ui.equip"),
-                isDefault: defaultAction is "equip" or null,
-                chromeScale,
+                isDefault: defaultAction is ItemActions.Equip or null,
                 () =>
                 {
                     if (isEquipped && item.IsCursed)
                     {
-                        StatusMessage?.Invoke(_app.Text("ui.bag.cursed_locked"));
+                        StatusMessage?.Invoke("$ui.bag.cursed_locked", null);
                         _useOverlay.Visible = false;
                         return;
                     }
-                    if (_session.Execute(isEquipped ? new UnequipItemCommand(item.Id) : new EquipItemCommand(item.Id)))
+                    if (_session.BeginHeroAction(isEquipped ? new UnequipItemCommand(item.Id) : new EquipItemCommand(item.Id)))
                     {
                         ActionExecuted?.Invoke();
                         _useOverlay.Visible = false;
@@ -687,22 +697,21 @@ public partial class InventoryDialog : Control
         if (canUse)
         {
             string useVerb = ResolveUseVerb(item);
-            bool useIsDefault = defaultAction is "use" or "drink" or "read" or "eat" or "plant"
+            bool useIsDefault = defaultAction is ItemActions.Use or ItemActions.Drink or ItemActions.Read or ItemActions.Eat or ItemActions.Plant
                 || (defaultAction == null && !canEquip && !item.IsGun && !isArtifact);
             actionButtons.Add(CreateUseActionButton(
                 useVerb,
                 isDefault: useIsDefault,
-                chromeScale,
                 () =>
                 {
-                    if (item.Definition.TargetFilter != null)
+                    if (item.Def.TargetFilter != null)
                     {
                         _pendingTargetSource = item;
                         _useOverlay.Visible = false;
                         Refresh();
                         return;
                     }
-                    if (_session.Execute(new UseItemCommand(item.Id)))
+                    if (_session.BeginHeroAction(new UseItemCommand(item.Id)))
                     {
                         ActionExecuted?.Invoke();
                         Close();
@@ -718,12 +727,11 @@ public partial class InventoryDialog : Control
 
         if (canThrow)
         {
-            bool throwIsDefault = defaultAction == "throw"
+            bool throwIsDefault = defaultAction == ItemActions.Throw
                 || (defaultAction == null && !canEquip && !canUse && !item.IsGun && !isWand && !isArtifact);
             actionButtons.Add(CreateUseActionButton(
                 _app.Text("ui.throw"),
                 isDefault: throwIsDefault,
-                chromeScale,
                 () =>
                 {
                     Close();
@@ -734,16 +742,15 @@ public partial class InventoryDialog : Control
         actionButtons.Add(CreateUseActionButton(
             _app.Text("ui.drop"),
             isDefault: false,
-            chromeScale,
             () =>
             {
                 if (isEquipped && item.IsCursed)
                 {
-                    StatusMessage?.Invoke(_app.Text("ui.bag.cursed_locked"));
+                    StatusMessage?.Invoke("$ui.bag.cursed_locked", null);
                     _useOverlay.Visible = false;
                     return;
                 }
-                if (_session.Execute(new DropItemCommand(item.Id)))
+                if (_session.BeginHeroAction(new DropItemCommand(item.Id)))
                     ActionExecuted?.Invoke();
                 _useOverlay.Visible = false;
                 Refresh();
@@ -770,7 +777,7 @@ public partial class InventoryDialog : Control
 
     private string ResolveUseVerb(ItemInstance item)
     {
-        string? act = item.Definition.DefaultAction;
+        string? act = item.Def.DefaultAction;
         if (!string.IsNullOrEmpty(act))
         {
             string key = $"ui.{act}";
@@ -783,10 +790,10 @@ public partial class InventoryDialog : Control
     private bool TryHandleChoiceModalForUseItemOn(ItemInstance source, ItemInstance target)
     {
         if (_session == null) return false;
-        string srcId = source.Definition.Id;
+        string srcId = source.Def.Id;
         string targetName = ItemDisplayHelper.ResolveDisplayName(_app, target, includeCount: false);
 
-        if (srcId == "base:stone_augmentation")
+        if (srcId == BaseItemIds.StoneAugmentation)
         {
             if (!Inventory.TrySlot(target, out var slot)
                 || slot is not (EquipmentSlot.Weapon or EquipmentSlot.SecondaryWeapon or EquipmentSlot.Armor))
@@ -814,7 +821,7 @@ public partial class InventoryDialog : Control
             return true;
         }
 
-        if (srcId == "base:scroll_enchantment")
+        if (srcId == BaseItemIds.ScrollEnchantment)
         {
             if (!Inventory.TrySlot(target, out var slot)
                 || slot is not (EquipmentSlot.Weapon or EquipmentSlot.SecondaryWeapon or EquipmentSlot.Armor))
@@ -823,7 +830,7 @@ public partial class InventoryDialog : Control
                 return true;
             }
 
-            string kind = slot == EquipmentSlot.Armor ? "armor_glyph" : "weapon_enchant";
+            string kind = slot == EquipmentSlot.Armor ? EnchantmentKinds.ArmorGlyph : EnchantmentKinds.WeaponEnchant;
             var pool = _session.Database.Enchantments
                 .Where(e => e.Kind == kind && !e.IsCurse && e.Id != target.EnchantmentId)
                 .OrderBy(e => e.Id, StringComparer.Ordinal)
@@ -847,7 +854,7 @@ public partial class InventoryDialog : Control
             return true;
         }
 
-        if (srcId == "base:stone_intuition")
+        if (srcId == BaseItemIds.StoneIntuition)
         {
             if (target.IsIdentified)
             {
@@ -855,7 +862,7 @@ public partial class InventoryDialog : Control
                 return true;
             }
 
-            string cat = target.Definition.Category;
+            string cat = target.Def.Category;
             var candidates = _session.Database.Items
                 .Where(d => d.Category == cat && !_session.IdentificationState.IsTypeIdentified(d.Id))
                 .OrderBy(d => d.Id, StringComparer.Ordinal)
@@ -901,7 +908,7 @@ public partial class InventoryDialog : Control
     private void ExecuteChoiceUseOn(ItemInstance source, ItemInstance target, string choiceParam)
     {
         _choiceModal = null;
-        if (_session != null && _session.Execute(new UseItemOnCommand(source.Id, target.Id, choiceParam)))
+        if (_session != null && _session.BeginHeroAction(new UseItemOnCommand(source.Id, target.Id, choiceParam)))
         {
             ActionExecuted?.Invoke();
             Close();
@@ -910,52 +917,47 @@ public partial class InventoryDialog : Control
         Refresh();
     }
 
-    private Button CreateUseActionButton(string label, bool isDefault, int scale, Action onPressed)
+    private Button CreateUseActionButton(string label, bool isDefault, Action onPressed)
     {
-        var btn = new Button
-        {
-            Text = label,
-            CustomMinimumSize = new Vector2(0f, Math.Max(30f, 12f * scale))
-        };
-        btn.AddThemeFontSizeOverride("font_size", Math.Clamp(scale * 4 + 4, 13, 18));
-        PixelUiFactory.ApplyButtonChrome(btn, ChromeType.RedButton, scale, 8, 4);
+        var btn = new Button { Text = label };
         btn.AddThemeColorOverride("font_color", isDefault ? new Color(1f, 0.94f, 0.35f) : new Color(0.97f, 0.96f, 0.92f));
         btn.Pressed += onPressed;
         return btn;
     }
 
-    private string BuildItemInfoBbCode(ItemInstance item, bool isEquipped)
+    /// <summary>保留每行的翻译键和独立参数，避免数值占位符相互覆盖。</summary>
+    private IEnumerable<(string Source, object? Args)> BuildItemInfoRichText(ItemInstance item, bool isEquipped)
     {
-        if (!item.IsIdentified && item.Definition.Identifiable == true)
-            return _app.BbCode("ui.bag.unidentified_desc");
+        if (!item.IsIdentified && item.Def.Identifiable == true)
+        {
+            yield return ("$ui.bag.unidentified_desc", null);
+            yield break;
+        }
 
-        var lines = new List<string> { _app.BbCode(item.Definition.DescriptionKey) };
+        yield return ($"${item.Def.DescriptionKey}", null);
 
-        if (item.Definition.BaseValues.TryGetValue("attack_min", out double amin)
-            && item.Definition.BaseValues.TryGetValue("attack_max", out double amax))
+        if (item.Def.BaseValues.TryGetValue(ItemValueKeys.AttackMin, out double amin)
+            && item.Def.BaseValues.TryGetValue(ItemValueKeys.AttackMax, out double amax))
         {
             int minDmg = (int)amin + item.UpgradeLevel;
             int maxDmg = (int)amax + item.UpgradeLevel * 2;
-            string atkText = _app.BbCode("ui.bag.stat_attack", new Dictionary<string, object?> { ["min"] = Math.Max(0, minDmg), ["max"] = Math.Max(0, maxDmg) });
-            lines.Add($"\n[color=#B8D4FF]{atkText}[/color]");
+            yield return ("\n[color #B8D4FF]$ui.bag.stat_attack[/color]", new { min = Math.Max(0, minDmg), max = Math.Max(0, maxDmg) });
         }
 
-        if (item.Definition.BaseValues.TryGetValue("defense_min", out double dmin)
-            && item.Definition.BaseValues.TryGetValue("defense_max", out double dmax))
+        if (item.Def.BaseValues.TryGetValue(ItemValueKeys.DefenseMin, out double dmin)
+            && item.Def.BaseValues.TryGetValue(ItemValueKeys.DefenseMax, out double dmax))
         {
             int minDef = (int)dmin + item.UpgradeLevel;
             int maxDef = (int)dmax + item.UpgradeLevel * 2;
-            string defText = _app.BbCode("ui.bag.stat_defense", new Dictionary<string, object?> { ["min"] = Math.Max(0, minDef), ["max"] = Math.Max(0, maxDef) });
-            lines.Add($"[color=#B8D4FF]{defText}[/color]");
+            yield return ("[color #B8D4FF]$ui.bag.stat_defense[/color]", new { min = Math.Max(0, minDef), max = Math.Max(0, maxDef) });
         }
 
-        if (item.Definition.StrengthRequirement > 0 && _session != null)
+        if (item.Def.StrengthRequirement > 0 && _session != null)
         {
-            int heroStr = (int)_session.Hero.Stats.GetFinal("base:strength");
-            int req = item.Definition.StrengthRequirement;
+            int heroStr = (int)_session.Hero.Stats.GetFinal(BaseStatIds.Strength);
+            int req = item.Def.StrengthRequirement;
             string hex = heroStr >= req ? "#D2F4C8" : "#FF6464";
-            string strText = _app.BbCode("ui.bag.need_str", new Dictionary<string, object?> { ["str"] = req });
-            lines.Add($"[color={hex}]{strText}[/color]");
+            yield return ($"[color {hex}]$ui.bag.need_str[/color]", new { str = req });
         }
 
         if ((item.BlessedTypeKnown || isEquipped) && item.BlessedType != BlessedType.Normal)
@@ -966,34 +968,34 @@ public partial class InventoryDialog : Control
                 BlessedType.Divine => "#FFE666",
                 _ => "#78D4FF"
             };
-            string blessLine = _app.Text("ui.bag.blessing", new Dictionary<string, object?> { ["blessing"] = ItemDisplayHelper.FormatBlessing(_app, item.BlessedType) });
-            lines.Add($"[color={blessColor}]{blessLine}[/color]");
+            yield return ($"[color {blessColor}]$ui.bag.blessing[/color]",
+                new { blessing = $"$blessing.{item.BlessedType.ToString().ToLowerInvariant()}" });
         }
 
         if (!string.IsNullOrEmpty(item.EnchantmentId) && _app.Data.Database.Enchantments.TryGet(item.EnchantmentId, out var ench))
         {
-            string eColor = ench.IsCurse ? "#FF6688" : (string.IsNullOrWhiteSpace(ench.ColorHex) ? "#A6E2FF" : ench.ColorHex);
-            string eLine = _app.Text("ui.bag.enchantment", new Dictionary<string, object?>
-            {
-                ["name"] = _app.Text(ench.NameKey),
-                ["desc"] = _app.Text(ench.DescriptionKey)
-            });
-            lines.Add($"[color={eColor}]{eLine}[/color]");
+            string eColor = ench.IsCurse ? "#FF6688"
+                : ench.ColorHex is { Length: 7 } color && color[0] == '#' && Color.HtmlIsValid(color) ? color : "#A6E2FF";
+            yield return ($"[color {eColor}]$ui.bag.enchantment[/color]",
+                new { name = $"${ench.NameKey}", desc = $"${ench.DescriptionKey}" });
         }
 
         if (item.MaxCharges > 0)
-            lines.Add($"[color=#8CE4FF]{_app.Text("ui.bag.charges", new Dictionary<string, object?> { ["cur"] = item.Charges, ["max"] = item.MaxCharges })}[/color]");
+            yield return ("[color #8CE4FF]$ui.bag.charges[/color]", new { cur = item.Charges, max = item.MaxCharges });
 
         if (item.MaxDurability > 0)
-            lines.Add($"[color=#D8D8E4]{_app.Text("ui.bag.durability", new Dictionary<string, object?> { ["cur"] = item.Durability, ["max"] = item.MaxDurability })}[/color]");
+            yield return ("[color #D8D8E4]$ui.bag.durability[/color]", new { cur = item.Durability, max = item.MaxDurability });
 
-        string aspects = ItemDisplayHelper.FormatAspects(_app, item.Aspects);
-        if (!string.IsNullOrEmpty(aspects))
-            lines.Add($"[color=#C0C4D4]{_app.Text("ui.bag.aspects", new Dictionary<string, object?> { ["aspects"] = aspects })}[/color]");
-
-        return string.Join("\n", lines);
+        if (item.Aspects.Count > 0)
+            yield return ("[color #C0C4D4]$ui.bag.aspects[/color]", new { aspects = new AspectList(item.Aspects) });
     }
 
     private string FormatItemName(ItemInstance item) =>
         ItemDisplayHelper.ResolveDisplayName(_app, item, includeCount: true);
+}
+
+/// <summary>图鉴和背包在每次重绘时按当前语言格式化属性列表。</summary>
+internal sealed record AspectList(IReadOnlyDictionary<Aspect, int> Values)
+{
+    public override string ToString() => ItemDisplayHelper.FormatAspects(GameApp.Instance, Values);
 }

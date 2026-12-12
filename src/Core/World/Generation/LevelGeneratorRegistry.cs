@@ -6,43 +6,43 @@ namespace HelveticRolls.Core.World.Generation;
 public interface ILevelGenerator
 {
     /// <summary>在全墙地图中生成本层；map.Depth 是配置中的绝对层数。</summary>
-    void Generate(LevelMap map, RegionDefinition region, IRandomSource random);
+    void Generate(LevelMap map, RegionDef region, IRandomSource random);
 }
 
 public sealed class LevelGeneratorRegistry
 {
     private readonly Dictionary<string, ILayoutStrategy> _layouts = new(StringComparer.Ordinal)
     {
-        ["vanilla"] = new GridRoomsLayoutStrategy(RoomLayout.Vanilla),
-        ["sewer"] = new GridRoomsLayoutStrategy(RoomLayout.Sewer),
-        ["prison"] = new GridRoomsLayoutStrategy(RoomLayout.Prison),
-        ["cave"] = new GridRoomsLayoutStrategy(RoomLayout.Cave),
-        ["hall"] = new GridRoomsLayoutStrategy(RoomLayout.Hall),
-        ["grid_rooms"] = new GridRoomsLayoutStrategy(),
-        ["loop_rooms"] = new LoopRoomsLayoutStrategy(),
-        ["cavern"] = new CavernLayoutStrategy()
+        [GenerationIds.Vanilla] = new GridRoomsLayoutStrategy(RoomLayout.Vanilla),
+        [GenerationIds.Sewer] = new GridRoomsLayoutStrategy(RoomLayout.Sewer),
+        [GenerationIds.Prison] = new GridRoomsLayoutStrategy(RoomLayout.Prison),
+        [GenerationIds.Cave] = new GridRoomsLayoutStrategy(RoomLayout.Cave),
+        [GenerationIds.Hall] = new GridRoomsLayoutStrategy(RoomLayout.Hall),
+        [GenerationIds.GridRooms] = new GridRoomsLayoutStrategy(),
+        [GenerationIds.LoopRooms] = new LoopRoomsLayoutStrategy(),
+        [GenerationIds.Cavern] = new CavernLayoutStrategy()
     };
 
     private readonly Dictionary<string, IDecorationStrategy> _decorations = new(StringComparer.Ordinal)
     {
-        ["standard_decoration"] = new StandardDecorationStrategy()
+        [GenerationIds.StandardDecoration] = new StandardDecorationStrategy()
     };
 
     private readonly Dictionary<string, IPlacementStrategy> _placements = new(StringComparer.Ordinal)
     {
-        ["standard_placement"] = new StandardPlacementStrategy()
+        [GenerationIds.StandardPlacement] = new StandardPlacementStrategy()
     };
 
     private readonly Dictionary<string, ILevelGenerator> _generators;
 
     public LevelGeneratorRegistry()
     {
-        _layouts.Add("demon", _layouts["vanilla"]);
+        _layouts.Add(GenerationIds.Demon, _layouts[GenerationIds.Vanilla]);
         _generators = new(StringComparer.Ordinal);
         foreach (var (id, layout) in _layouts)
-            _generators.Add(id, new ModularLevelGenerator(layout, _decorations["standard_decoration"], _placements["standard_placement"]));
-        _generators.Add("standard_rooms", _generators["grid_rooms"]);
-        _generators.Add("sewer_boss", new SewerBossLevelGenerator());
+            _generators.Add(id, new ModularLevelGenerator(layout, _decorations[GenerationIds.StandardDecoration], _placements[GenerationIds.StandardPlacement]));
+        _generators.Add(GenerationIds.StandardRooms, _generators[GenerationIds.GridRooms]);
+        _generators.Add(GenerationIds.SewerBoss, new SewerBossLevelGenerator());
     }
 
     public void Register(string generatorId, ILevelGenerator generator)
@@ -73,19 +73,19 @@ public sealed class LevelGeneratorRegistry
         _placements.Add(strategyId, strategy);
     }
 
-    public LevelMap Generate(RegionDefinition region, int depth, long seed,
-        IDataRegistry<FacilityDefinition>? facilities = null) =>
+    public LevelMap Generate(RegionDef region, int depth, long seed,
+        IDefRegistry<FacilityDef>? facilities = null) =>
         Generate(region, depth, new SeededRandom(seed), facilities);
 
-    public LevelMap Generate(RegionDefinition region, int depth, IRandomSource source,
-        IDataRegistry<FacilityDefinition>? facilities = null)
+    public LevelMap Generate(RegionDef region, int depth, IRandomSource source,
+        IDefRegistry<FacilityDef>? facilities = null)
     {
         if (depth < region.MinDepth || depth > region.MaxDepth) throw new ArgumentOutOfRangeException(nameof(depth));
         bool boss = depth == region.BossDepth;
-        string key = boss ? "boss_generator_id" : "generator_id";
+        string key = boss ? RegionKeys.BossGeneratorId : RegionKeys.GeneratorId;
         string? id = region.Extra.TryGetValue(key, out var field) ? field.GetString()
-            : boss ? "sewer_boss" : "standard_rooms";
-        ILevelGenerator strategy = id == "modular"
+            : boss ? GenerationIds.SewerBoss : GenerationIds.StandardRooms;
+        ILevelGenerator strategy = id == GenerationIds.Modular
             ? ResolveModular(region)
             : (id != null && _generators.TryGetValue(id, out var registered)
                 ? registered
@@ -105,11 +105,11 @@ public sealed class LevelGeneratorRegistry
             ? random.NextInt(min, max + 1) : throw new InvalidDataException($"{region.Id}: Invalid map dimension range.");
     }
 
-    private ModularLevelGenerator ResolveModular(RegionDefinition region)
+    private ModularLevelGenerator ResolveModular(RegionDef region)
     {
-        string layoutId = ReadExtraString(region, "layout_strategy", "grid_rooms");
-        string decorationId = ReadExtraString(region, "decoration_strategy", "standard_decoration");
-        string placementId = ReadExtraString(region, "placement_strategy", "standard_placement");
+        string layoutId = ReadExtraString(region, RegionKeys.LayoutStrategy, GenerationIds.GridRooms);
+        string decorationId = ReadExtraString(region, RegionKeys.DecorationStrategy, GenerationIds.StandardDecoration);
+        string placementId = ReadExtraString(region, RegionKeys.PlacementStrategy, GenerationIds.StandardPlacement);
 
         if (!_layouts.TryGetValue(layoutId, out var layout))
             throw new InvalidDataException($"{region.Id}: Unregistered layout_strategy '{layoutId}'.");
@@ -121,7 +121,7 @@ public sealed class LevelGeneratorRegistry
         return new ModularLevelGenerator(layout, decoration, placement);
     }
 
-    private static string ReadExtraString(RegionDefinition region, string key, string fallback) =>
+    private static string ReadExtraString(RegionDef region, string key, string fallback) =>
         region.Extra.TryGetValue(key, out var field) ? field.GetString() ?? fallback : fallback;
 
     private static long DrawSeed(IRandomSource source) =>

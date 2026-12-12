@@ -144,7 +144,8 @@ public partial class StartSceneController : Control
         number.SetAnchorsAndOffsetsPreset(LayoutPreset.FullRect);
     }
 
-    private VBoxContainer Window(out Control? overlay, bool closeOnBackdrop = true, Action? onBackdropClosed = null)
+    private VBoxContainer Window(out Control? overlay, bool closeOnBackdrop = true, Action? onBackdropClosed = null,
+        PixelRichText? warning = null)
     {
         var backdrop = new ColorRect { Color = new Color(0, 0, 0, 0.7f) };
         overlay = backdrop;
@@ -162,24 +163,28 @@ public partial class StartSceneController : Control
         backdrop.AddChild(center);
         center.SetAnchorsAndOffsetsPreset(LayoutPreset.FullRect);
 
-        var viewSize = GetViewportRect().Size;
-        if (viewSize.X <= 1f || viewSize.Y <= 1f) viewSize = new Vector2(1152f, 648f);
-        int chromeScale = Math.Clamp(_uiScale, 2, 3);
-        float panelW = PixelUiFactory.ComputeAdaptiveWindowWidth(viewSize, _uiScale, ChromeType.Window, chromeScale, 140f);
-
-        var panel = new PanelContainer { CustomMinimumSize = new Vector2(panelW, 0), MouseFilter = MouseFilterEnum.Stop };
-        panel.AddThemeStyleboxOverride("panel", PixelUiFactory.GetChromeStyle(ChromeType.Window, chromeScale, Colors.White, 18, 16));
+        var panel = new PanelContainer { MouseFilter = MouseFilterEnum.Stop };
         center.AddChild(panel);
         var box = new VBoxContainer();
         box.AddThemeConstantOverride("separation", 6);
         panel.AddChild(box);
+        AdaptiveWindowHelper.Bind(backdrop, panel, warning, new() { BaseLogicalWidth = 140f, MaxViewportWidthRatio = 0.92f });
         return box;
     }
 
     private void OpenDetails(SaveSlotInfo slot)
     {
         if (_details != null || _confirmation != null) return;
-        var box = Window(out _details, closeOnBackdrop: true, onBackdropClosed: () => Close(ref _details));
+        var metadata = new SaveGameData { SaveVersion = slot.SaveVersion, HeroId = slot.HeroId ?? "",
+            RegionId = slot.RegionId ?? "", LoadedMods = [.. slot.LoadedMods], Hero = null! };
+        var warnings = SaveManager.CheckCompatibility(metadata, _app.Data.LoadedMods);
+        PixelRichText? warning = warnings.Count > 0 ? new PixelRichText() : null;
+        warning?.SetRichText("$ui.slots.mod_warning", new
+        {
+            message = GameApp.EscapeRichTextLiteral(string.Join(" ", warnings.Select(w => w.Message)))
+        });
+
+        var box = Window(out _details, onBackdropClosed: () => Close(ref _details), warning: warning);
         var header = new HBoxContainer();
         box.AddChild(header);
         header.AddChild(Avatar(slot));
@@ -187,7 +192,8 @@ public partial class StartSceneController : Control
         {
             Text = _app.Text("ui.slots.title_in_progress", new Dictionary<string, object?>
                 { ["level"] = slot.Level, ["hero"] = HeroName(slot) }),
-            SizeFlagsHorizontal = SizeFlags.ExpandFill
+            SizeFlagsHorizontal = SizeFlags.ExpandFill,
+            AutowrapMode = TextServer.AutowrapMode.WordSmart
         };
         title.AddThemeColorOverride("font_color", new Color(1f, 0.88f, 0.45f));
         header.AddChild(title);
@@ -205,18 +211,7 @@ public partial class StartSceneController : Control
         Stat("depth", slot.Depth.ToString());
         Stat("seed", DungeonSeed.FormatAnySeed(slot.Seed));
 
-        var metadata = new SaveGameData { SaveVersion = slot.SaveVersion, HeroId = slot.HeroId ?? "",
-            RegionId = slot.RegionId ?? "", LoadedMods = [.. slot.LoadedMods], Hero = null! };
-        var warnings = SaveManager.CheckCompatibility(metadata, _app.Data.LoadedMods);
-        if (warnings.Count > 0)
-        {
-            box.AddChild(new RichTextLabel
-            {
-                BbcodeEnabled = true, FitContent = true, ScrollActive = false,
-                Text = _app.BbCode("ui.slots.mod_warning", new Dictionary<string, object?>
-                    { ["message"] = string.Join(" ", warnings.Select(w => w.Message)) })
-            });
-        }
+        if (warning != null) box.AddChild(warning);
         var buttons = new HBoxContainer();
         box.AddChild(buttons);
         AddAction(buttons, "ui.slots.continue", UiIcon.Enter, () =>

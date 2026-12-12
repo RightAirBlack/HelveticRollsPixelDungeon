@@ -1,0 +1,66 @@
+namespace HelveticRolls.Core.Data;
+
+/// <summary>基础包的物品（含兼容别名）标识。</summary>
+public static class BaseItemIds
+{
+    public const string AquaBrew = DataCategories.BasePrefix + "aqua_brew";
+    public const string ArcaneResin = DataCategories.BasePrefix + "arcane_resin";
+    public const string BlizzardBrew = DataCategories.BasePrefix + "blizzard_brew";
+    public const string Blunderbuss = DataCategories.BasePrefix + "blunderbuss";
+    public const string Bolas = DataCategories.BasePrefix + "bolas";
+    public const string Bomb = DataCategories.BasePrefix + "bomb";
+    public const string ChargrilledMeat = DataCategories.BasePrefix + "chargrilled_meat";
+    public const string ClothArmor = DataCategories.BasePrefix + "cloth_armor";
+    public const string Dewdrop = DataCategories.BasePrefix + "dewdrop";
+    public const string ElixirHoneyedHealing = DataCategories.BasePrefix + "elixir_honeyed_healing";
+    public const string EnergyCrystal = DataCategories.BasePrefix + "energy_crystal";
+    public const string Firebomb = DataCategories.BasePrefix + "firebomb";
+    public const string FlintlockPistol = DataCategories.BasePrefix + "flintlock_pistol";
+    public const string FrostBomb = DataCategories.BasePrefix + "frost_bomb";
+    public const string FrozenCarpaccio = DataCategories.BasePrefix + "frozen_carpaccio";
+    public const string Gold = DataCategories.BasePrefix + "gold";
+    public const string GrassSeed = DataCategories.BasePrefix + "grass_seed";
+    public const string HeavyBoomerang = DataCategories.BasePrefix + "heavy_boomerang";
+    public const string InfernalBrew = DataCategories.BasePrefix + "infernal_brew";
+    public const string Javelin = DataCategories.BasePrefix + "javelin";
+    public const string Kunai = DataCategories.BasePrefix + "kunai";
+    public const string LeatherArmor = DataCategories.BasePrefix + "leather_armor";
+    public const string LiquidMetal = DataCategories.BasePrefix + "liquid_metal";
+    public const string MailArmor = DataCategories.BasePrefix + "mail_armor";
+    public const string MysteryMeat = DataCategories.BasePrefix + "mystery_meat";
+    public const string PotionCleansing = DataCategories.BasePrefix + "potion_cleansing";
+    public const string PotionDragonsBreath = DataCategories.BasePrefix + "potion_dragons_breath";
+    public const string PotionFrost = DataCategories.BasePrefix + "potion_frost";
+    public const string PotionHealing = DataCategories.BasePrefix + "potion_healing";
+    public const string PotionInvisibility = DataCategories.BasePrefix + "potion_invisibility";
+    public const string PotionLevitation = DataCategories.BasePrefix + "potion_levitation";
+    public const string PotionLiquidFlame = DataCategories.BasePrefix + "potion_liquid_flame";
+    public const string PotionMindVision = DataCategories.BasePrefix + "potion_mind_vision";
+    public const string PotionParalyticGas = DataCategories.BasePrefix + "potion_paralytic_gas";
+    public const string PotionPurity = DataCategories.BasePrefix + "potion_purity";
+    public const string PotionToxicGas = DataCategories.BasePrefix + "potion_toxic_gas";
+    public const string RingArcana = DataCategories.BasePrefix + "ring_arcana";
+    public const string RingEnergy = DataCategories.BasePrefix + "ring_energy";
+    public const string RingLuck = DataCategories.BasePrefix + "ring_luck";
+    public const string RingOfArcana = DataCategories.BasePrefix + "ring_of_arcana";
+    public const string RingOfEnergy = DataCategories.BasePrefix + "ring_of_energy";
+    public const string RingOfLuck = DataCategories.BasePrefix + "ring_of_luck";
+    public const string ScrollEnchantment = DataCategories.BasePrefix + "scroll_enchantment";
+    public const string ScrollLullaby = DataCategories.BasePrefix + "scroll_lullaby";
+    public const string ScrollTerror = DataCategories.BasePrefix + "scroll_terror";
+    public const string Shuriken = DataCategories.BasePrefix + "shuriken";
+    public const string SteelHandgun = DataCategories.BasePrefix + "steel_handgun";
+    public const string StoneAugmentation = DataCategories.BasePrefix + "stone_augmentation";
+    public const string StoneIntuition = DataCategories.BasePrefix + "stone_intuition";
+    public const string Stylus = DataCategories.BasePrefix + "stylus";
+    public const string ThrowingKnife = DataCategories.BasePrefix + "throwing_knife";
+    public const string Torch = DataCategories.BasePrefix + "torch";
+    public const string WandBlastWave = DataCategories.BasePrefix + "wand_blast_wave";
+    public const string WandFireblast = DataCategories.BasePrefix + "wand_fireblast";
+    public const string WandFrost = DataCategories.BasePrefix + "wand_frost";
+    public const string WandLightning = DataCategories.BasePrefix + "wand_lightning";
+    public const string WandMagicMissile = DataCategories.BasePrefix + "wand_magic_missile";
+    public const string WandPrismaticLight = DataCategories.BasePrefix + "wand_prismatic_light";
+    public const string WandRegrowth = DataCategories.BasePrefix + "wand_regrowth";
+    public const string Waterskin = DataCategories.BasePrefix + "waterskin";
+}

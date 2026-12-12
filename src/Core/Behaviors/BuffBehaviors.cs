@@ -1,5 +1,6 @@
 using System.Text.Json;
 using HelveticRolls.Core.Actors;
+using HelveticRolls.Core.Data;
 using HelveticRolls.Core.World;
 
 namespace HelveticRolls.Core.Behaviors;
@@ -11,18 +12,18 @@ internal sealed class WashableDamageOverTime : IBuffBehavior
     {
         if (terrain.IsWater()) owner.RemoveBuff(buff);
     }
-    public void Tick(Character owner, Buff buff, JsonElement p) => owner.Damage(p.Int("damage"), buff.Definition.Id);
+    public void Tick(Character owner, Buff buff, JsonElement p) => owner.Damage(p.Int(BehaviorParameters.Damage), buff.Def.Id);
 }
 
 internal sealed class Bleeding : IBuffBehavior
 {
     public void Tick(Character owner, Buff buff, JsonElement p) =>
-        owner.Damage(Math.Max(0, p.Int("initial") - (buff.Age - 1) * p.Int("decay")), buff.Definition.Id);
+        owner.Damage(Math.Max(0, p.Int(BehaviorParameters.Initial) - (buff.Age - 1) * p.Int(BehaviorParameters.Decay)), buff.Def.Id);
 }
 
 internal sealed class Poison : IBuffBehavior
 {
-    public void Tick(Character owner, Buff buff, JsonElement p) => owner.Damage(p.Int("damage"), buff.Definition.Id);
+    public void Tick(Character owner, Buff buff, JsonElement p) => owner.Damage(p.Int(BehaviorParameters.Damage), buff.Def.Id);
 }
 
 internal sealed class EnforcedSleep : IBuffBehavior
@@ -67,18 +68,18 @@ internal sealed class Apparition : IBuffBehavior
     {
         if (buff.Remaining == 1)
         {
-            owner.Damage(owner.Hp, buff.Definition.Id);
+            owner.Damage(owner.Hp, buff.Def.Id);
             return;
         }
-        if (owner.Definition.Id == "base:mirror_image")
+        if (owner.Def.Id == BaseActorIds.MirrorImage)
         {
-            var foe = owner.Session.Mobs.FirstOrDefault(m => !m.Definition.Tags.Contains("summoned")
+            var foe = owner.Session.Mobs.FirstOrDefault(m => !m.Def.Tags.Contains(DefTags.Summoned)
                 && m.Position.ChebyshevDistance(owner.Position) <= 1);
             if (foe == null) return;
 
             var heroWeapon = owner.Session.Hero.Inventory.Equipped(Items.EquipmentSlot.Weapon);
-            int min = heroWeapon != null ? (int)heroWeapon.Definition.BaseValues.GetValueOrDefault("attack_min", 1) : 1;
-            int max = heroWeapon != null ? (int)heroWeapon.Definition.BaseValues.GetValueOrDefault("attack_max", 4) : 4;
+            int min = heroWeapon != null ? (int)heroWeapon.Def.BaseValues.GetValueOrDefault(ItemValueKeys.AttackMin, 1) : 1;
+            int max = heroWeapon != null ? (int)heroWeapon.Def.BaseValues.GetValueOrDefault(ItemValueKeys.AttackMax, 4) : 4;
             int raw = owner.Session.Random.NextInt(Math.Min(min, max), Math.Max(min, max) + 1) + (heroWeapon?.UpgradeLevel ?? 0);
             owner.Session.Combat.Strike(owner, foe, raw, "melee", surprise: false, weapon: heroWeapon);
         }
@@ -89,7 +90,7 @@ internal sealed class Starvation : IBuffBehavior
 {
     public void Tick(Character owner, Buff buff, JsonElement p)
     {
-        if (buff.Age % p.Int("interval") == 0) owner.Damage(p.Int("damage"), buff.Definition.Id);
+        if (buff.Age % p.Int(BehaviorParameters.Interval) == 0) owner.Damage(p.Int(BehaviorParameters.Damage), buff.Def.Id);
     }
 }
 
@@ -97,25 +98,25 @@ internal sealed class Regeneration : IBuffBehavior
 {
     public void Tick(Character owner, Buff buff, JsonElement p)
     {
-        if (buff.Age % p.Int("interval") == 0 && !owner.HasTag(p.Text("blocked_by_tag")))
+        if (buff.Age % p.Int(BehaviorParameters.Interval) == 0 && !owner.HasTag(p.Text(BehaviorParameters.BlockedByTag)))
         {
             int bonus = owner is Hero hero ? hero.Inventory.AllEquipped.Values
-                .Where(i => i.Definition.Behaviors.Any(b => b.BehaviorId == "chalice_prick")).Sum(i => i.UpgradeLevel) : 0;
-            owner.Heal(p.Int("amount") + bonus, buff.Definition.Id);
+                .Where(i => i.Def.Behaviors.Any(b => b.BehaviorId == BehaviorIds.ChalicePrick)).Sum(i => i.UpgradeLevel) : 0;
+            owner.Heal(p.Int(BehaviorParameters.Amount) + bonus, buff.Def.Id);
         }
     }
 }
 
 internal sealed class DeferredDamage : IBuffBehavior
 {
-    public void Tick(Character owner, Buff buff, JsonElement p) => owner.Damage(1, buff.Definition.Id);
+    public void Tick(Character owner, Buff buff, JsonElement p) => owner.Damage(1, buff.Def.Id);
 }
 
 internal sealed class FrozenBuff : IBuffBehavior
 {
     public void Apply(Character owner, Buff buff, JsonElement p)
     {
-        if (owner.Buffs.FirstOrDefault(b => b.Definition.Id == "base:burning") is { } burn)
+        if (owner.Buffs.FirstOrDefault(b => b.Def.Id == BaseBuffIds.Burning) is { } burn)
             owner.RemoveBuff(burn);
         owner.Postpone(buff.Remaining);
     }
@@ -128,9 +129,9 @@ internal sealed class DrowsyBuff : IBuffBehavior
     public void Remove(Character owner, Buff buff, JsonElement p)
     {
         if (!owner.IsAlive) return;
-        int sleepTurns = p.TryGetProperty("sleep_duration", out var el) && el.TryGetInt32(out int v) ? v : 8;
-        if (owner.Session.Database.Buffs.TryGet("base:sleep", out _))
-            owner.ApplyBuff("base:sleep", sleepTurns);
+        int sleepTurns = p.TryGetProperty(BehaviorParameters.SleepDuration, out var el) && el.TryGetInt32(out int v) ? v : 8;
+        if (owner.Session.Database.Buffs.TryGet(BaseBuffIds.Sleep, out _))
+            owner.ApplyBuff(BaseBuffIds.Sleep, sleepTurns);
     }
 }
 
@@ -138,8 +139,8 @@ internal sealed class WellFedBuff : IBuffBehavior
 {
     public void Tick(Character owner, Buff buff, JsonElement p)
     {
-        int interval = p.TryGetProperty("heal_interval", out var el) && el.TryGetInt32(out int v) ? Math.Max(1, v) : 18;
+        int interval = p.TryGetProperty(BehaviorParameters.HealInterval, out var el) && el.TryGetInt32(out int v) ? Math.Max(1, v) : 18;
         if (buff.Age > 0 && buff.Age % interval == 0)
-            owner.Heal(1, buff.Definition.Id);
+            owner.Heal(1, buff.Def.Id);
     }
 }

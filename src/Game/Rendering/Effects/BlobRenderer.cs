@@ -1,6 +1,7 @@
 using Godot;
 using HelveticRolls.Core.Actors;
 using HelveticRolls.Core.Common;
+using HelveticRolls.Core.Data;
 
 namespace HelveticRollsPixelDungeon.Rendering.Effects;
 
@@ -69,26 +70,26 @@ public sealed class BlobRenderer
     {
         switch (blobTypeId)
         {
-            case "base:fire":
+            case BaseBlobIds.Fire:
                 particles.EmitParticle(worldPos, ParticleKind.Flame, 2);
                 break;
-            case "base:inferno":
+            case BaseBlobIds.Inferno:
                 particles.EmitSpeck(worldPos, SpeckType.Inferno, 1);
                 particles.EmitParticle(worldPos, ParticleKind.Flame, 1);
                 break;
-            case "base:toxic_gas":
+            case BaseBlobIds.ToxicGas:
                 particles.EmitSpeck(worldPos, SpeckType.Toxic, 1);
                 break;
-            case "base:paralytic_gas":
+            case BaseBlobIds.ParalyticGas:
                 particles.EmitSpeck(worldPos, SpeckType.Paralysis, 1);
                 break;
-            case "base:confusion_gas":
+            case BaseBlobIds.ConfusionGas:
                 particles.EmitSpeck(worldPos, SpeckType.Confusion, 1);
                 break;
-            case "base:freezing":
+            case BaseBlobIds.Freezing:
                 particles.EmitParticle(worldPos, ParticleKind.Snow, 2);
                 break;
-            case "base:blizzard":
+            case BaseBlobIds.Blizzard:
                 particles.EmitSpeck(worldPos, SpeckType.Blizzard, 1);
                 particles.EmitParticle(worldPos, ParticleKind.Snow, 1);
                 break;

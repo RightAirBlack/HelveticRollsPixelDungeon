@@ -1,6 +1,7 @@
 using Godot;
 using HelveticRolls.Core.Actors;
 using HelveticRolls.Core.Common;
+using HelveticRolls.Core.Data;
 using HelveticRolls.Core.Items;
 using HelveticRolls.Core.World;
 using HelveticRollsPixelDungeon.Bootstrap;
@@ -15,13 +16,14 @@ public partial class CellInfoDialog : Control
 {
     private readonly GameApp _app = GameApp.Instance;
 
-    private PanelContainer _panel = null!;
+    private AdaptiveWindowHandle _adaptiveHandle = null!;
+    private float _hpRatio;
     private TextureRect _iconRect = null!;
     private Label _titleLabel = null!;
     private Control _hpBarWrap = null!;
     private ColorRect _hpFill = null!;
     private Label _hpLabel = null!;
-    private RichTextLabel _descLabel = null!;
+    private PixelRichText _descLabel = null!;
 
     public event Action? Closed;
 
@@ -45,12 +47,12 @@ public partial class CellInfoDialog : Control
         AddChild(center);
         center.SetAnchorsAndOffsetsPreset(LayoutPreset.FullRect);
 
-        _panel = new PanelContainer { CustomMinimumSize = new Vector2(360f, 0f) };
-        center.AddChild(_panel);
+        var panel = new PanelContainer();
+        center.AddChild(panel);
 
         var box = new VBoxContainer();
         box.AddThemeConstantOverride("separation", 8);
-        _panel.AddChild(box);
+        panel.AddChild(box);
 
         var header = new HBoxContainer();
         header.AddThemeConstantOverride("separation", 8);
@@ -97,41 +99,38 @@ public partial class CellInfoDialog : Control
         _hpLabel.AddThemeConstantOverride("outline_size", 2);
         _hpBarWrap.AddChild(_hpLabel);
 
-        _descLabel = new RichTextLabel
-        {
-            BbcodeEnabled = true,
-            FitContent = true,
-            ScrollActive = false
-        };
+        _descLabel = new PixelRichText();
         box.AddChild(_descLabel);
+        _adaptiveHandle = AdaptiveWindowHelper.Bind(this, panel, _descLabel, new()
+        {
+            BaseLogicalWidth = 145f,
+            CompactMinLogicalWidth = 105f,
+            MinContentWidthProvider = scale => (_iconRect.Visible ? 16f * Math.Max(2, scale) + 8f : 0f)
+                + _titleLabel.GetThemeFont("font").GetStringSize(_titleLabel.Text,
+                    fontSize: Math.Clamp(scale * 5 + 4, 16, 22)).X,
+            OnApplyLayout = ApplyLayout
+        });
     }
 
     public void OpenUnexplored()
     {
-        PrepareWindowLayout();
         SetIcon(PixelUiFactory.GetIcon(UiIcon.Magnify, 2));
         _titleLabel.Text = _app.Text("ui.examine.unknown_title");
         _hpBarWrap.Visible = false;
-        _descLabel.Text = _app.BbCode("ui.examine.unknown_desc");
-        Visible = true;
+        ShowDescription("$ui.examine.unknown_desc");
     }
 
     public void OpenMob(Mob mob)
     {
-        var (scale, _) = PrepareWindowLayout();
-
         Texture2D? iconTex = null;
-        if (mob.Definition.SpriteSheetId is { } sid && _app.Data.Database.Sprites.TryGet(sid, out var sheet))
-            iconTex = _app.Textures.GetNamedFrame(sheet, "idle");
+        if (mob.Def.SpriteSheetId is { } sid && _app.Data.Database.Sprites.TryGet(sid, out var sheet))
+            iconTex = _app.Textures.GetNamedFrame(sheet, SpriteKeys.Idle);
         SetIcon(PixelUiFactory.GetTrimmedTexture(iconTex) ?? iconTex);
 
-        _titleLabel.Text = _app.Text(mob.Definition.NameKey);
+        _titleLabel.Text = _app.Text(mob.Def.NameKey);
 
         _hpBarWrap.Visible = true;
-        float ratio = Math.Clamp(mob.Hp / MathF.Max(1f, mob.MaxHp), 0f, 1f);
-        float barW = _panel.CustomMinimumSize.X - 28f;
-        _hpFill.Position = Vector2.Zero;
-        _hpFill.Size = new Vector2(MathF.Round(barW * ratio), 16f);
+        _hpRatio = Math.Clamp(mob.Hp / MathF.Max(1f, mob.MaxHp), 0f, 1f);
         _hpLabel.Text = _app.Text("ui.examine.mob_hp", new Dictionary<string, object?>
         {
             ["hp"] = mob.Hp,
@@ -139,65 +138,56 @@ public partial class CellInfoDialog : Control
         });
 
         string stateKey = "ui.examine.mob_state_" + mob.State.ToString().ToLowerInvariant();
-        string desc = _app.BbCode(mob.Definition.DescriptionKey);
-        string stateLine = _app.BbCode(stateKey);
-        _descLabel.Text = $"{desc}\n\n[color=#E6DCAA]{stateLine}[/color]";
-        Visible = true;
+        ShowDescription($"${mob.Def.DescriptionKey}\n\n[color #E6DCAA]${stateKey}[/color]");
     }
 
     public void OpenItem(ItemInstance item, GameSession session)
     {
-        PrepareWindowLayout();
         Texture2D? iconTex = null;
-        if (item.Definition.SpriteSheetId is { } sid && _app.Data.Database.Sprites.TryGet(sid, out var sheet))
-            iconTex = _app.Textures.GetNamedFrame(sheet, item.Definition.IconKey ?? "default");
+        if (item.Def.SpriteSheetId is { } sid && _app.Data.Database.Sprites.TryGet(sid, out var sheet))
+            iconTex = _app.Textures.GetNamedFrame(sheet, item.Def.IconKey ?? SpriteKeys.Default);
         SetIcon(PixelUiFactory.GetTrimmedTexture(iconTex) ?? iconTex);
 
-        string title = _app.Text(item.Definition.NameKey);
+        string title = _app.Text(item.Def.NameKey);
         if (item.UpgradeLevel > 0) title += $" +{item.UpgradeLevel}";
         else if (item.UpgradeLevel < 0) title += $" {item.UpgradeLevel}";
         if (item.Quantity > 1) title += $" ({item.Quantity})";
         _titleLabel.Text = title;
 
         _hpBarWrap.Visible = false;
-        _descLabel.Text = _app.BbCode(item.Definition.DescriptionKey);
-        Visible = true;
+        ShowDescription($"${item.Def.DescriptionKey}");
     }
 
     public void OpenFacility(FacilityInstance facility)
     {
-        PrepareWindowLayout();
         Texture2D? iconTex = null;
         if (_app.Data.Database.Sprites.TryGet(facility.ActiveSpriteId, out var sheet))
             iconTex = _app.Textures.GetNamedFrame(sheet, facility.ActiveFrame);
         SetIcon(PixelUiFactory.GetTrimmedTexture(iconTex) ?? iconTex ?? PixelUiFactory.GetIcon(UiIcon.Info, 2));
 
-        _titleLabel.Text = _app.Text(facility.Definition.NameKey);
+        _titleLabel.Text = _app.Text(facility.Def.NameKey);
         _hpBarWrap.Visible = false;
-        _descLabel.Text = _app.BbCode(facility.Definition.DescriptionKey);
-        Visible = true;
+        ShowDescription($"${facility.Def.DescriptionKey}");
     }
 
     public void OpenTerrain(TerrainType terrain, LevelMap map, GridPoint cell)
     {
-        PrepareWindowLayout();
-
         // 从当前区域地形图集里拿对应代表帧
-        string regionTerrainId = GameApp.Instance.CurrentSession?.Region.TerrainThemeId ?? "base:sewers_terrain";
+        string regionTerrainId = GameApp.Instance.CurrentSession?.Region.TerrainThemeId ?? BaseVisualIds.SewersTerrain;
         Texture2D? tileTex = null;
         if (_app.Data.Database.Sprites.TryGet(regionTerrainId, out var terrainSheet))
         {
             string? frameName = terrain switch
             {
-                TerrainType.Wall => "raised_wall_0",
-                TerrainType.Floor => "floor",
-                TerrainType.Chasm => "chasm_0",
-                TerrainType.Grass => "grass",
-                TerrainType.HighGrass => "high_grass",
-                TerrainType.Entrance => "entrance",
-                TerrainType.Exit => map.IsExitLocked ? "exit_locked" : "exit",
-                TerrainType.Pedestal => "pedestal",
-                _ => "floor"
+                TerrainType.Wall => SpriteKeys.RaisedWall0,
+                TerrainType.Floor => SpriteKeys.Floor,
+                TerrainType.Chasm => SpriteKeys.Chasm0,
+                TerrainType.Grass => SpriteKeys.Grass,
+                TerrainType.HighGrass => SpriteKeys.HighGrass,
+                TerrainType.Entrance => SpriteKeys.Entrance,
+                TerrainType.Exit => map.IsExitLocked ? SpriteKeys.ExitLocked : SpriteKeys.Exit,
+                TerrainType.Pedestal => SpriteKeys.Pedestal,
+                _ => SpriteKeys.Floor
             };
             if (frameName != null)
                 tileTex = _app.Textures.GetNamedFrame(terrainSheet, frameName);
@@ -222,11 +212,10 @@ public partial class CellInfoDialog : Control
 
         _titleLabel.Text = _app.Text($"ui.examine.terrain.{keyPrefix}.name");
         _hpBarWrap.Visible = false;
-        string body = _app.BbCode($"ui.examine.terrain.{keyPrefix}.desc");
+        string body = $"$ui.examine.terrain.{keyPrefix}.desc";
         if (terrain == TerrainType.Exit && map.IsExitLocked)
-            body += _app.Text("ui.examine.terrain.exit_locked");
-        _descLabel.Text = body;
-        Visible = true;
+            body += "$ui.examine.terrain.exit_locked";
+        ShowDescription(body);
     }
 
     public void Close()
@@ -243,26 +232,20 @@ public partial class CellInfoDialog : Control
         GetViewport().SetInputAsHandled();
     }
 
-    private (int Scale, float PanelW) PrepareWindowLayout()
+    private void ShowDescription(string source)
     {
-        Vector2 viewSize = GetViewportRect().Size;
-        if (viewSize.X <= 1f || viewSize.Y <= 1f) viewSize = new Vector2(1152f, 648f);
+        _descLabel.SetRichText(source);
+        Visible = true;
+        _adaptiveHandle.RequestRelayout();
+    }
 
-        int scale = PixelUiFactory.GetEffectiveUiScale(viewSize);
-        int chromeScale = Math.Clamp(scale, 2, 3);
-        float panelW = PixelUiFactory.ComputeAdaptiveWindowWidth(viewSize, scale, ChromeType.Window, chromeScale, 145f, 0f, 0.88f);
-
-        _panel.CustomMinimumSize = new Vector2(panelW, 0f);
-        _panel.AddThemeStyleboxOverride("panel",
-            PixelUiFactory.GetChromeStyle(ChromeType.Window, chromeScale));
-
-        var (ml, _, mr, _) = PixelUiFactory.GetChromeMargins(ChromeType.Window, chromeScale);
-        float iconPx = 16f * Math.Max(2, scale);
-        _iconRect.CustomMinimumSize = new Vector2(iconPx, iconPx);
-        _titleLabel.AddThemeFontSizeOverride("font_size", Math.Clamp(scale * 5 + 4, 16, 22));
-        _descLabel.CustomMinimumSize = new Vector2(MathF.Max(120f, panelW - ml - mr), 0f);
-        _descLabel.AddThemeFontSizeOverride("normal_font_size", Math.Clamp(scale * 4 + 4, 13, 18));
-        return (scale, panelW);
+    /// <summary>用当前正文宽度重算血条，避免缩放后仍沿用打开时的像素宽度。</summary>
+    private void ApplyLayout(AdaptiveWindowLayout layout)
+    {
+        _iconRect.CustomMinimumSize = Vector2.One * (16f * Math.Max(2, layout.Scale));
+        _titleLabel.AddThemeFontSizeOverride("font_size", Math.Clamp(layout.Scale * 5 + 4, 16, 22));
+        if (_hpBarWrap.Visible)
+            _hpFill.Size = new Vector2(MathF.Round(layout.ContentWidth * _hpRatio), 16f);
     }
 
     private void SetIcon(Texture2D? tex)

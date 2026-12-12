@@ -8,43 +8,63 @@ namespace HelveticRolls.Core.Items;
 /// </summary>
 public static class AlchemyRecipeMatcher
 {
-    public static int GetEnergyValue(ItemDefinition definition)
+    /// <summary>优先读取物品自定义炼金能量，再按类别和基础物品 ID 计算分解收益。</summary>
+    /// <param name="def">待分解的物品定义。</param>
+    /// <returns>每件物品提供的非负能量。</returns>
+    public static int GetEnergyValue(ItemDef def)
     {
-        ArgumentNullException.ThrowIfNull(definition);
-        if (definition.Extra.TryGetValue("alchemy_energy", out var raw)
+        ArgumentNullException.ThrowIfNull(def);
+        if (def.Extra.TryGetValue(ItemValueKeys.AlchemyEnergy, out var raw)
             && raw.ValueKind == JsonValueKind.Number
             && raw.TryGetInt32(out int custom))
             return Math.Max(0, custom);
 
-        if (definition.Id == "base:energy_crystal")
+        if (def.Id == BaseItemIds.EnergyCrystal)
             return 6;
 
-        return definition.Category switch
+        return def.Category switch
         {
-            "potion" => definition.Subcategory switch
+            ItemCategories.Potion => def.Subcategory switch
             {
-                "exotic" => 10,
-                "brew" or "elixir" => 8,
+                ItemCategories.Exotic => 10,
+                ItemCategories.Brew or ItemCategories.Elixir => 8,
                 _ => 6
             },
-            "scroll" => definition.Subcategory == "exotic" ? 10 : 6,
-            "stone" or "runestone" => 3,
-            "spell" => 4,
-            "bomb" => 4,
-            "misc_consumable" => definition.Id switch
+            ItemCategories.Scroll => def.Subcategory == ItemCategories.Exotic ? 10 : 6,
+            ItemCategories.Stone or ItemCategories.Runestone => 3,
+            ItemCategories.Spell => 4,
+            ItemCategories.Bomb => 4,
+            ItemCategories.MiscConsumable => def.Id switch
             {
-                "base:grass_seed" => 2,
-                "base:arcane_resin" => 2,
-                "base:liquid_metal" => 1,
-                "base:stylus" => 4,
-                "base:torch" => 2,
+                BaseItemIds.GrassSeed => 2,
+                BaseItemIds.ArcaneResin => 2,
+                BaseItemIds.LiquidMetal => 1,
+                BaseItemIds.Stylus => 4,
+                BaseItemIds.Torch => 2,
                 _ => 0
             },
             _ => 0
         };
     }
 
-    public static bool Matches(AlchemyRecipeDefinition recipe, IReadOnlyList<ItemDefinition> ingredients)
+    /// <summary>解析配方中的分类、标签或完整物品 ID，按原值匹配单件材料。</summary>
+    /// <param name="requirement">配方中的材料要求。</param>
+    /// <param name="item">候选材料的物品定义。</param>
+    /// <returns>物品是否满足这项要求。</returns>
+    public static bool MatchesIngredient(string requirement, ItemDef item)
+    {
+        if (requirement.StartsWith(AlchemyIngredients.CategoryPrefix, StringComparison.Ordinal))
+            return item.Category == requirement[AlchemyIngredients.CategoryPrefix.Length..];
+        if (requirement.StartsWith(AlchemyIngredients.TagPrefix, StringComparison.Ordinal))
+            return item.Tags.Contains(requirement[AlchemyIngredients.TagPrefix.Length..]);
+        return item.Id == requirement;
+    }
+
+    /// <summary>每件材料只能占用一个配方位置。要求重叠时，尝试重新分配已匹配的材料。</summary>
+    /// <param name="recipe">待检查的配方。</param>
+    /// <param name="ingredients">投入的全部材料，每份对应一个位置。</param>
+    /// <returns>是否存在覆盖全部要求的一对一匹配。</returns>
+    public static bool Matches(AlchemyRecipeDef recipe, IReadOnlyList<ItemDef> ingredients)
     {
         if (recipe.Ingredients.Count != ingredients.Count || ingredients.Count == 0)
             return false;
@@ -57,12 +77,7 @@ public static class AlchemyRecipeMatcher
             {
                 var def = ingredients[i];
                 if (visited[i]) continue;
-                bool compatible = key.StartsWith("category:", StringComparison.Ordinal)
-                    ? def.Category == key[9..]
-                    : key.StartsWith("tag:", StringComparison.Ordinal)
-                        ? def.Tags.Contains(key[4..])
-                        : key == def.Id;
-                if (!compatible) continue;
+                if (!MatchesIngredient(key, def)) continue;
                 visited[i] = true;
                 if (matches[i] >= 0 && !Match(matches[i], visited)) continue;
                 matches[i] = requirement;
@@ -77,9 +92,9 @@ public static class AlchemyRecipeMatcher
         return true;
     }
 
-    public static IReadOnlyList<AlchemyRecipeDefinition> FindMatches(
+    public static IReadOnlyList<AlchemyRecipeDef> FindMatches(
         GameDatabase database,
-        IReadOnlyList<ItemDefinition> ingredients)
+        IReadOnlyList<ItemDef> ingredients)
     {
         if (ingredients.Count == 0) return [];
         return database.AlchemyRecipes

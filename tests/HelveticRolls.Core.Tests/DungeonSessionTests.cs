@@ -18,9 +18,9 @@ public class DungeonSessionTests
         Assert.Equal(hero.MaxHp - 1, hero.Hp);
         Assert.True(game.Execute(new MoveCommand(new(1, 0))));
         Assert.Equal(hero.MaxHp - 1, hero.Hp);
-        Assert.DoesNotContain(hero.Buffs, b => b.Definition.Id == "base:ooze");
+        Assert.DoesNotContain(hero.Buffs, b => b.Def.Id == "base:ooze");
         hero.ApplyBuff("base:ooze");
-        Assert.DoesNotContain(hero.Buffs, b => b.Definition.Id == "base:ooze");
+        Assert.DoesNotContain(hero.Buffs, b => b.Def.Id == "base:ooze");
     }
 
     [Fact]
@@ -36,7 +36,7 @@ public class DungeonSessionTests
         Assert.True(game.Execute(new UseItemCommand(game.Item("ration").Id)));
         Assert.Equal(HungerStage.Satiated, hero.HungerStage);
         Assert.Equal(219, hero.Stats.GetBase("base:hunger"));
-        Assert.DoesNotContain(hero.Buffs, b => b.Definition.Id == "base:starving");
+        Assert.DoesNotContain(hero.Buffs, b => b.Def.Id == "base:starving");
         Assert.Equal(new[] { "hunger.hungry", "hunger.starving", "hunger.satiated" }, messages);
         for (int i = 0; i < 12; i++) Assert.True(game.Execute(new WaitCommand()));
         Assert.Equal(hero.MaxHp - 3, hero.Hp);
@@ -130,7 +130,7 @@ public class DungeonSessionTests
         Assert.True(hero.IsAlive);
         Assert.Equal(5, Assert.Single(clears).Depth);
         Assert.NotEmpty(levels);
-        Assert.Contains(game.Map.GroundItems, g => game.GroundItem(g.ItemInstanceId).Definition.Category is "potion" or "scroll");
+        Assert.Contains(game.Map.GroundItems, g => game.GroundItem(g.ItemInstanceId).Def.Category is "potion" or "scroll");
         Assert.False(game.Map.IsExitLocked);
         Assert.Equal(SessionState.Playing, game.State);
         if (hero.Position != game.Map.ExitPos) Assert.True(game.Execute(new MoveToCommand(game.Map.ExitPos)));

@@ -127,7 +127,7 @@ public partial class AboutDialog : Control
             new Color(0x33 / 255f, 0xCC / 255f, 0xFF / 255f),
             "Shattered Pixel Dungeon",
             PixelUiFactory.GetIcon(UiIcon.Shpx, Math.Clamp(scale, 2, 3)),
-            _app.Text("ui.about.shpx_body"),
+            "$ui.about.shpx_body",
             "ShatteredPixel.com",
             "https://ShatteredPixel.com",
             [
@@ -144,7 +144,7 @@ public partial class AboutDialog : Control
             new Color(0x55 / 255f, 0xAA / 255f, 1f),
             "Pixel Dungeon",
             PixelUiFactory.GetIcon(UiIcon.Wata, Math.Clamp(scale, 2, 3)),
-            _app.Text("ui.about.wata_body"),
+            "$ui.about.wata_body",
             "watabou.itch.io",
             "https://watabou.itch.io/",
             [
@@ -159,7 +159,7 @@ public partial class AboutDialog : Control
             new Color(0xE4 / 255f, 0x4D / 255f, 0x3C / 255f),
             "libGDX",
             PixelUiFactory.GetIcon(UiIcon.Libgdx, Math.Clamp(scale, 2, 3)),
-            _app.Text("ui.about.libgdx_body"),
+            "$ui.about.libgdx_body",
             "libgdx.com",
             "https://libgdx.com/",
             [
@@ -235,14 +235,8 @@ public partial class AboutDialog : Control
                 pixelArt: false));
         }
 
-        var authorLine = new RichTextLabel
-        {
-            BbcodeEnabled = true,
-            FitContent = true,
-            ScrollActive = false
-        };
-        authorLine.AddThemeFontSizeOverride("normal_font_size", 16);
-        authorLine.Text = "[center][color=#FFE488]Author:[/color] Right Air Black[/center]";
+        var authorLine = new PixelRichText { BaseFontSize = 16 };
+        authorLine.SetRichText("[center][color #FFE488]Author:[/color] Right Air Black[/center]");
         vbox.AddChild(authorLine);
 
         var poweredRow = new HBoxContainer { Alignment = BoxContainer.AlignmentMode.Center };
@@ -368,14 +362,8 @@ public partial class AboutDialog : Control
         title.AddThemeColorOverride("font_color", new Color(1f, 0.88f, 0.45f));
         vbox.AddChild(title);
 
-        var body = new RichTextLabel
-        {
-            BbcodeEnabled = true,
-            FitContent = true,
-            ScrollActive = false
-        };
-        body.AddThemeFontSizeOverride("normal_font_size", 14);
-        body.Text = _app.Text("ui.about.license_body");
+        var body = new PixelRichText { BaseFontSize = 14 };
+        body.SetRichText("$ui.about.license_body");
         vbox.AddChild(body);
 
         var linkRow = new HBoxContainer { Alignment = BoxContainer.AlignmentMode.Center };
@@ -430,14 +418,8 @@ public partial class AboutDialog : Control
                 pixelArt: true));
         }
 
-        var bodyLbl = new RichTextLabel
-        {
-            BbcodeEnabled = true,
-            FitContent = true,
-            ScrollActive = false
-        };
-        bodyLbl.AddThemeFontSizeOverride("normal_font_size", 14);
-        bodyLbl.Text = $"[center]{mainBody}[/center]";
+        var bodyLbl = new PixelRichText { BaseFontSize = 14 };
+        bodyLbl.SetRichText($"[center]{mainBody}[/center]");
         mainBox.AddChild(bodyLbl);
 
         if (!string.IsNullOrEmpty(mainLinkText) && !string.IsNullOrEmpty(mainLinkUrl))

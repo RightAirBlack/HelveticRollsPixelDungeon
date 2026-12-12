@@ -1,32 +1,28 @@
 [
   {
     "id": "dmg",
-    "open": "[color=#FF5555][b]",
-    "close": "[/b][/color]"
+    "color": "#FF5555",
+    "bold": true
   },
   {
     "id": "heal",
-    "open": "[color=#55DD55]",
-    "close": "[/color]"
+    "color": "#55DD55"
   },
   {
     "id": "item",
-    "open": "[color=#FFD966]",
-    "close": "[/color]"
+    "color": "#FFD966"
   },
   {
     "id": "warn",
-    "open": "[color=#FF8800][b]",
-    "close": "[/b][/color]"
+    "color": "#FF8800",
+    "bold": true
   },
   {
     "id": "mob",
-    "open": "[color=#FF9999]",
-    "close": "[/color]"
+    "color": "#FF9999"
   },
   {
     "id": "info",
-    "open": "[color=#88CCFF]",
-    "close": "[/color]"
+    "color": "#88CCFF"
   }
 ]

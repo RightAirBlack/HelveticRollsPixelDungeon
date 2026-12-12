@@ -18,41 +18,40 @@ public enum Faction { Player, Enemy, Neutral }
 /// </summary>
 public abstract class Character : Actor
 {
-    protected Character(GameSession session, string id, ActorDefinition definition, Faction faction, int priority)
+    protected Character(GameSession session, string id, ActorDef def, Faction faction, int priority)
         : base(id, priority)
     {
         Session = session;
-        Definition = definition;
         Faction = faction;
         Stats = new(session.Database.Stats);
-        foreach (var (stat, value) in definition.BaseStats) Stats.SetBase(stat, value);
+        foreach (var (stat, value) in def.BaseStats) Stats.SetBase(stat, value);
     }
 
     public GameSession Session { get; }
-    public ActorDefinition Definition { get; }
+    public abstract ActorDef Def { get; }
     public Faction Faction { get; }
     public StatSet Stats { get; }
-    public int Hp => (int)Stat("hp");
-    public int MaxHp => (int)Stat("max_hp");
+    public int Hp => (int)Stats.GetFinal(BaseStatIds.Hp);
+    public int MaxHp => (int)Stats.GetFinal(BaseStatIds.MaxHp);
     private IReadOnlySet<GridPoint> _fieldOfView = new HashSet<GridPoint>();
     public IReadOnlySet<GridPoint> FieldOfView => this is Hero && Map != null ? Map.CurrentView : _fieldOfView;
     private readonly List<Buff> _buffs = [];
     public IReadOnlyList<Buff> Buffs => _buffs.AsReadOnly();
-    internal double Stat(string id) => Stats.GetFinal("base:" + id);
-    internal bool HasTag(string tag) => _buffs.Any(b => b.Definition.Tags.Contains(tag));
+    internal double Stat(string id) => Stats.GetFinal(DataCategories.BasePrefix + id);
+    internal bool HasTag(string tag) => _buffs.Any(b => b.Def.Tags.Contains(tag));
     internal void RefreshVision() => _fieldOfView = this is Hero
         ? ShadowcastFov.Compute(Map!, Position, HeroVisionRadius())
-        : ShadowcastFov.Scan(Map!, Position, (int)Stat("view_distance"));
+        : ShadowcastFov.Scan(Map!, Position, (int)Stats.GetFinal(BaseStatIds.ViewDistance));
 
-    private static bool AffectsVision(Buff buff) => buff.Definition.Id is "base:light" or "base:blindness"
-        || buff.Definition.Tags.Any(t => t is "illuminated" or "blind")
-        || buff.Definition.Modifiers.Any(m => m.StatId == "base:view_distance");
+    private static bool AffectsVision(Buff buff) => buff.Def.Id is BaseBuffIds.Light or BaseBuffIds.Blindness
+        || buff.Def.Tags.Any(t => t is DefTags.Illuminated or DefTags.Blind)
+        || buff.Def.Modifiers.Any(m => m.StatId == BaseStatIds.ViewDistance);
 
     private int HeroVisionRadius()
     {
-        if (HasTag("blind") || Buffs.Any(b => b.Definition.Id == "base:blindness")) return 1;
-        int radius = (int)Stat("view_distance");
-        return HasTag("illuminated") || Buffs.Any(b => b.Definition.Id == "base:light") ? Math.Max(8, radius) : radius;
+        if (HasTag(DefTags.Blind) || Buffs.Any(b => b.Def.Id == BaseBuffIds.Blindness)) return 1;
+        int radius = (int)Stats.GetFinal(BaseStatIds.ViewDistance);
+        return HasTag(DefTags.Illuminated) || Buffs.Any(b => b.Def.Id == BaseBuffIds.Light) ? Math.Max(8, radius) : radius;
     }
 
     internal double TickRemainder { get; set; }
@@ -85,15 +84,15 @@ public abstract class Character : Actor
     internal void ApplyBuff(string id, int? duration)
     {
         if (!IsAlive) return;
-        var definition = Session.Database.Buffs[id];
-        var existing = _buffs.Find(b => b.Definition.Id == id);
+        var def = Session.Database.Buffs[id];
+        var existing = _buffs.Find(b => b.Def.Id == id);
         if (existing != null)
         {
-            existing.Remaining = duration ?? definition.DefaultDuration;
+            existing.Remaining = duration ?? def.DefaultDuration;
             existing.Age = 0;
             return;
         }
-        var buff = new Buff($"buff:{Id}:{id}:{Session.NextSerial()}", definition, duration ?? definition.DefaultDuration);
+        var buff = new Buff($"buff:{Id}:{id}:{Session.NextSerial()}", def, duration ?? def.DefaultDuration);
         buff.AttachTo(this);
     }
 
@@ -101,14 +100,14 @@ public abstract class Character : Actor
     {
         if (!IsAlive || _buffs.Contains(buff)) return false;
         _buffs.Add(buff);
-        foreach (var modifier in buff.Definition.Modifiers)
-            Stats.AddModifier(modifier with { SourceId = buff.Definition.Id });
+        foreach (var modifier in buff.Def.Modifiers)
+            Stats.AddModifier(modifier with { SourceId = buff.Def.Id });
 
         if (Scheduler is { } scheduler && buff.Scheduler == null)
             scheduler.Add(buff);
 
-        Session.Events.Publish(new BuffChangedEvent(Id, buff.Definition.Id, true));
-        foreach (var (handler, p) in Hooks(buff, "apply")) handler.Apply(this, buff, p);
+        Session.Events.Publish(new BuffChangedEvent(Id, buff.Def.Id, true));
+        foreach (var (handler, p) in Hooks(buff, BehaviorTriggers.Apply)) handler.Apply(this, buff, p);
         if (Map != null)
         {
             TerrainInteraction(buff, Map[Position]);
@@ -121,11 +120,11 @@ public abstract class Character : Actor
     {
         if (!_buffs.Remove(buff)) return;
         buff.Scheduler?.Remove(buff);
-        Stats.RemoveSource(buff.Definition.Id);
+        Stats.RemoveSource(buff.Def.Id);
         if (Map != null && this is Hero && AffectsVision(buff)) RefreshVision();
-        Session.Events.Publish(new BuffChangedEvent(Id, buff.Definition.Id, false));
+        Session.Events.Publish(new BuffChangedEvent(Id, buff.Def.Id, false));
         // 移除回调可重新施加同一 Buff，先结清旧修正与事件，保留新实例的修正。
-        foreach (var (handler, p) in Hooks(buff, "remove")) handler.Remove(this, buff, p);
+        foreach (var (handler, p) in Hooks(buff, BehaviorTriggers.Remove)) handler.Remove(this, buff, p);
     }
 
     internal void RemoveBuff(Buff buff) => buff.Detach();
@@ -133,7 +132,7 @@ public abstract class Character : Actor
     internal void TickBuff(Buff buff)
     {
         if (!IsAlive || !_buffs.Contains(buff)) return;
-        foreach (var (handler, p) in Hooks(buff, "tick"))
+        foreach (var (handler, p) in Hooks(buff, BehaviorTriggers.Tick))
             if (IsAlive && buff.IsAlive) handler.Tick(this, buff, p);
     }
 
@@ -144,16 +143,16 @@ public abstract class Character : Actor
 
     private void TerrainInteraction(Buff buff, TerrainType terrain)
     {
-        foreach (var (handler, p) in Hooks(buff, "terrain")) handler.OnTerrain(this, buff, terrain, p);
+        foreach (var (handler, p) in Hooks(buff, BehaviorTriggers.Terrain)) handler.OnTerrain(this, buff, terrain, p);
     }
 
     private IEnumerable<(IBuffBehavior, JsonElement)> Hooks(Buff buff, string trigger) =>
-        Session.Behaviors.Bind<IBuffBehavior>(buff.Definition.Behaviors, trigger);
+        Session.Behaviors.Bind<IBuffBehavior>(buff.Def.Behaviors, trigger);
 
     /// <summary>读档时直接还原 Buff 实例列表（不重复触发 Apply 回调，避免二次伤害或重置冷却）。</summary>
-    internal void RestoreBuff(BuffDefinition definition, int remaining, int age)
+    internal void RestoreBuff(BuffDef def, int remaining, int age)
     {
-        var buff = new Buff($"buff:{Id}:{definition.Id}:{Session.NextSerial()}", definition, remaining)
+        var buff = new Buff($"buff:{Id}:{def.Id}:{Session.NextSerial()}", def, remaining)
         {
             Age = age,
             Time = Time
@@ -169,7 +168,7 @@ public abstract class Character : Actor
         if (!IsAlive || amount <= 0) return;
         int delta = Math.Min(amount, MaxHp - Hp);
         if (delta <= 0) return;
-        Stats.SetBase("base:hp", Hp + delta);
+        Stats.SetBase(BaseStatIds.Hp, Hp + delta);
         Session.Events.Publish(new HealthChangedEvent(Id, delta, cause));
     }
 
@@ -177,7 +176,7 @@ public abstract class Character : Actor
     {
         if (IsAlive && amount > 0 && Session.Combat.FinalDamage(source, this, amount, cause) is int damage)
         {
-            if (damage > 0 && this is Hero hero && cause is "magic" or "wand" or "lightning" or "fire" or "burning" or "base:burning" or "frost" or "light")
+            if (damage > 0 && this is Hero hero && cause is "magic" or "wand" or "lightning" or "fire" or "burning" or BaseBuffIds.Burning or "frost" or "light")
                 damage = EnchantmentBehaviors.Trigger(Session, hero.Inventory.Equipped(EquipmentSlot.Armor),
                     source ?? this, this, damage, cause, armor: true);
             ApplyDamage(damage, cause, source);
@@ -190,7 +189,7 @@ public abstract class Character : Actor
     {
         if (!IsAlive || amount <= 0) return;
         int delta = Math.Min(Hp, amount);
-        Stats.SetBase("base:hp", Hp - delta);
+        Stats.SetBase(BaseStatIds.Hp, Hp - delta);
         IsAlive = Hp > 0;
         bool died = !IsAlive;
         if (!died && this is Mob mob && source != null) mob.AlertOnDamage(source);
@@ -198,11 +197,11 @@ public abstract class Character : Actor
         // Break frost encasement on physical hits and leave brief chill behind.
         if (delta > 0 && IsAlive && cause is "melee" or "throw" or "gun" or "blast" or "trap")
         {
-            if (Buffs.FirstOrDefault(b => b.Definition.Id == "base:frozen") is { } frozen)
+            if (Buffs.FirstOrDefault(b => b.Def.Id == BaseBuffIds.Frozen) is { } frozen)
             {
                 RemoveBuff(frozen);
-                if (Session.Database.Buffs.TryGet("base:chilled", out _))
-                    ApplyBuff("base:chilled", 4);
+                if (Session.Database.Buffs.TryGet(BaseBuffIds.Chilled, out _))
+                    ApplyBuff(BaseBuffIds.Chilled, 4);
             }
         }
         if (died && this is Hero) Session.RecordHeroDeathCause(cause, source);

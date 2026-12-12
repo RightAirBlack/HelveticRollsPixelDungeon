@@ -5,23 +5,23 @@ namespace HelveticRolls.Core.Items;
 
 public sealed class ItemInstance
 {
-    public ItemInstance(string id, ItemDefinition definition, int quantity = 1)
+    public ItemInstance(string id, ItemDef def, int quantity = 1)
     {
         ArgumentOutOfRangeException.ThrowIfNegativeOrZero(quantity);
-        if (!definition.Stackable && quantity != 1) throw new ArgumentException("Non-stackable items require separate instances.");
-        (Id, Definition, Quantity) = (id, definition, quantity);
-        IsIdentified = definition.Identified;
-        EnchantmentId = string.IsNullOrWhiteSpace(definition.DefaultEnchantmentId) ? null : definition.DefaultEnchantmentId;
-        MaxCharges = definition.BaseCharges > 0 ? definition.BaseCharges : (int)ExtraNumber("base_cap");
-        if (definition.Id == "base:waterskin" && MaxCharges <= 0) MaxCharges = 20;
-        Charges = definition.Id == "base:waterskin" ? 0 : MaxCharges;
-        Durability = MaxDurability = IsMissile ? 100f : definition.BaseDurability;
-        foreach (var (key, value) in definition.Aspects)
+        if (!def.Stackable && quantity != 1) throw new ArgumentException("Non-stackable items require separate instances.");
+        (Id, Def, Quantity) = (id, def, quantity);
+        IsIdentified = def.Identified;
+        EnchantmentId = string.IsNullOrWhiteSpace(def.DefaultEnchantmentId) ? null : def.DefaultEnchantmentId;
+        MaxCharges = def.BaseCharges > 0 ? def.BaseCharges : (int)ExtraNumber(ItemValueKeys.BaseCap);
+        if (def.Id == BaseItemIds.Waterskin && MaxCharges <= 0) MaxCharges = 20;
+        Charges = def.Id == BaseItemIds.Waterskin ? 0 : MaxCharges;
+        Durability = MaxDurability = IsMissile ? 100f : def.BaseDurability;
+        foreach (var (key, value) in def.Aspects)
             Aspects[AspectExtensions.Parse(key)] = value;
     }
 
     public string Id { get; private set; }
-    public ItemDefinition Definition { get; }
+    public ItemDef Def { get; }
     public int Quantity { get; internal set; }
     private int _upgradeLevel;
     internal Action<ItemInstance>? RefreshBonuses { get; set; }
@@ -41,10 +41,10 @@ public sealed class ItemInstance
     internal RunIdentificationState? Identification { get; set; }
     public bool IsIdentified
     {
-        get => _identified || Identification?.IsTypeIdentified(Definition.Id) == true;
+        get => _identified || Identification?.IsTypeIdentified(Def.Id) == true;
         internal set => _identified = value;
     }
-    public string? AppearanceKey => IsIdentified ? Definition.IconKey : Identification?.GetAppearanceKey(Definition.Id) ?? Definition.IconKey;
+    public string? AppearanceKey => IsIdentified ? Def.IconKey : Identification?.GetAppearanceKey(Def.Id) ?? Def.IconKey;
     public BlessedType BlessedType { get; internal set; }
     public bool BlessedTypeKnown { get; internal set; }
     public string? EnchantmentId { get; internal set; }
@@ -57,19 +57,19 @@ public sealed class ItemInstance
     public int FuseRemaining { get; internal set; }
     public Dictionary<Aspect, int> Aspects { get; private set; } = [];
     public bool IsCursed => BlessedType == BlessedType.Cursed;
-    internal bool IsMissile => Definition.Category == "missile";
-    public float MaxUses => Definition.BaseDurability * MathF.Pow(2f, UpgradeLevel);
+    internal bool IsMissile => Def.Category == ItemCategories.Missile;
+    public float MaxUses => Def.BaseDurability * MathF.Pow(2f, UpgradeLevel);
     public float DurabilityPerUse => IsMissile && MaxUses is > 0 and < 100 ? 100f / MaxUses : 0f;
     public int StrengthRequirement => IsMissile
-        ? (Definition.StrengthRequirement > 0 ? Definition.StrengthRequirement : 10 + 2 * (Definition.Tier - 1))
+        ? (Def.StrengthRequirement > 0 ? Def.StrengthRequirement : 10 + 2 * (Def.Tier - 1))
           - (int)((Math.Sqrt(8d * Math.Max(0, UpgradeLevel) + 1) - 1) / 2)
-        : Definition.StrengthRequirement;
+        : Def.StrengthRequirement;
 
     internal bool ExtraFlag(string key, bool fallback = false) =>
-        Definition.Extra.TryGetValue(key, out var value) ? value.ValueKind == System.Text.Json.JsonValueKind.True : fallback;
+        Def.Extra.TryGetValue(key, out var value) ? value.ValueKind == System.Text.Json.JsonValueKind.True : fallback;
 
-    public bool IsGun => Definition.Category == "gun" || Definition.Subcategory == "gun"
-        || string.Equals(Definition.EquipSlot, "SecondaryWeapon", StringComparison.OrdinalIgnoreCase);
+    public bool IsGun => Def.Category == ItemCategories.Gun || Def.Subcategory == ItemCategories.Gun
+        || string.Equals(Def.EquipSlot, EquipSlots.SecondaryWeapon, StringComparison.OrdinalIgnoreCase);
     internal ItemInstance SplitOne(string id)
     {
         if (Quantity <= 1) throw new InvalidOperationException("Splitting requires at least two items.");
@@ -84,7 +84,7 @@ public sealed class ItemInstance
     }
 
     internal bool CanStackWith(ItemInstance other) =>
-        Definition.Stackable && other.Definition.Stackable && Definition.Id == other.Definition.Id && UpgradeLevel == other.UpgradeLevel && IsIdentified == other.IsIdentified
+        Def.Stackable && other.Def.Stackable && Def.Id == other.Def.Id && UpgradeLevel == other.UpgradeLevel && IsIdentified == other.IsIdentified
         && BlessedType == other.BlessedType && BlessedTypeKnown == other.BlessedTypeKnown && EnchantmentId == other.EnchantmentId
         && Augment == other.Augment && FuseRemaining == other.FuseRemaining
         && Charges == other.Charges && MaxCharges == other.MaxCharges && PartialCharge == other.PartialCharge
@@ -92,7 +92,7 @@ public sealed class ItemInstance
         && Aspects.All(pair => other.Aspects.TryGetValue(pair.Key, out int value) && pair.Value == value);
 
     internal double ExtraNumber(string key, double fallback = 0) =>
-        Definition.Extra.TryGetValue(key, out var value) && value.ValueKind == System.Text.Json.JsonValueKind.Number
+        Def.Extra.TryGetValue(key, out var value) && value.ValueKind == System.Text.Json.JsonValueKind.Number
             ? value.GetDouble() : fallback;
 }
 
@@ -129,9 +129,9 @@ public sealed class Inventory(int capacity, StatSet stats)
         }
         else if (_items.Count < Capacity) _items.Add(item);
         else return false;
-        if (item.Definition.CanQuickSlot)
+        if (item.Def.CanQuickSlot)
             for (int i = 0; i < _quickSlots.Length; i++)
-                if (_quickSlots[i] == null && _quickSlotPlaceholders[i] == item.Definition.Id)
+                if (_quickSlots[i] == null && _quickSlotPlaceholders[i] == item.Def.Id)
                     _quickSlots[i] = item.Id;
         return true;
     }
@@ -140,13 +140,13 @@ public sealed class Inventory(int capacity, StatSet stats)
     {
         if ((uint)slot >= _quickSlots.Length) return false;
         var item = id == null ? null : Find(id);
-        if (id != null && item?.Definition.CanQuickSlot != true) return false;
+        if (id != null && item?.Def.CanQuickSlot != true) return false;
         if (item != null)
             for (int i = 0; i < _quickSlots.Length; i++)
-                if (_quickSlotPlaceholders[i] == item.Definition.Id)
+                if (_quickSlotPlaceholders[i] == item.Def.Id)
                     _quickSlots[i] = _quickSlotPlaceholders[i] = null;
         _quickSlots[slot] = item?.Id;
-        _quickSlotPlaceholders[slot] = item?.Definition.Id;
+        _quickSlotPlaceholders[slot] = item?.Def.Id;
         return true;
     }
 
@@ -190,7 +190,7 @@ public sealed class Inventory(int capacity, StatSet stats)
     {
         stats.RemoveSource(item.Id);
         int factor = TrySlot(item, out var slot) && slot == EquipmentSlot.Ring ? Math.Max(1, 1 + item.UpgradeLevel) : 1;
-        foreach (var (stat, value) in item.Definition.StatBonuses)
+        foreach (var (stat, value) in item.Def.StatBonuses)
             stats.AddModifier(new(item.Id, stat, StatOperation.Flat, value * factor));
     }
 
@@ -212,7 +212,7 @@ public sealed class Inventory(int capacity, StatSet stats)
     }
 
     public static bool TrySlot(ItemInstance item, out EquipmentSlot slot) =>
-        Enum.TryParse(item.Definition.EquipSlot, true, out slot) && Enum.IsDefined(slot);
+        Enum.TryParse(item.Def.EquipSlot, true, out slot) && Enum.IsDefined(slot);
 
     public bool Unequip(ItemInstance item)
     {

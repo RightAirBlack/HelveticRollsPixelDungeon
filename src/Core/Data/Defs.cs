@@ -5,22 +5,22 @@ using HelveticRolls.Core.Stats;
 namespace HelveticRolls.Core.Data;
 
 /// <summary>实体及引用统一使用完整的“命名空间:本地名”，按序数区分大小写，不推断当前 Mod 命名空间。</summary>
-public abstract record Definition
+public abstract record Def
 {
     public required string Id { get; init; }
     public ImmutableList<string> Tags { get; init; } = [];
 }
 
-public abstract record NamedDefinition : Definition
+public abstract record NamedDef : Def
 {
-    public string NameKey { get; init; } = "";
-    public string DescriptionKey { get; init; } = "";
+    public string NameKey { get; init; } = string.Empty;
+    public string DescriptionKey { get; init; } = string.Empty;
 }
 
 public sealed record MapSize(int MinWidth, int MaxWidth, int MinHeight, int MaxHeight);
 public sealed record SpawnEntry(string MobId, int Weight, int MinDepth, int MaxDepth);
 
-public sealed record RegionDefinition : NamedDefinition
+public sealed record RegionDef : NamedDef
 {
     public int MinDepth { get; init; }
     public int MaxDepth { get; init; }
@@ -36,14 +36,14 @@ public sealed record RegionDefinition : NamedDefinition
     public ImmutableDictionary<string, JsonElement> Extra { get; init; } = ImmutableDictionary<string, JsonElement>.Empty;
 }
 
-public abstract record ActorDefinition : NamedDefinition
+public abstract record ActorDef : NamedDef
 {
     public ImmutableDictionary<string, double> BaseStats { get; init; } = ImmutableDictionary<string, double>.Empty;
     public string? SpriteSheetId { get; init; }
     public ImmutableList<BehaviorBinding> Behaviors { get; init; } = [];
 }
 
-public sealed record HeroDefinition : ActorDefinition
+public sealed record HeroDef : ActorDef
 {
     public ImmutableDictionary<string, double> PerLevelStats { get; init; } = ImmutableDictionary<string, double>.Empty;
     public ImmutableList<string> StartingEquipment { get; init; } = [];
@@ -52,7 +52,7 @@ public sealed record HeroDefinition : ActorDefinition
     public ImmutableList<string?> QuickSlots { get; init; } = [];
 }
 
-public sealed record MobDefinition : ActorDefinition
+public sealed record MobDef : ActorDef
 {
     public int Experience { get; init; }
     public int? MaxSpawnLevel { get; init; }
@@ -61,9 +61,9 @@ public sealed record MobDefinition : ActorDefinition
     public string? LootTableId { get; init; }
 }
 
-public sealed record ItemDefinition : NamedDefinition
+public sealed record ItemDef : NamedDef
 {
-    public string Category { get; init; } = "";
+    public string Category { get; init; } = string.Empty;
     public string? Subcategory { get; init; }
     public string? DefaultAction { get; init; }
     public bool CanQuickSlot => !string.IsNullOrWhiteSpace(DefaultAction);
@@ -87,11 +87,11 @@ public sealed record ItemDefinition : NamedDefinition
     public ImmutableDictionary<string, JsonElement> Extra { get; init; } = ImmutableDictionary<string, JsonElement>.Empty;
 }
 
-public sealed record BuffDefinition : NamedDefinition
+public sealed record BuffDef : NamedDef
 {
     public bool IsNegative { get; init; }
     public int DefaultDuration { get; init; }
-    public string StackingPolicy { get; init; } = "refresh";
+    public string StackingPolicy { get; init; } = BuffPolicies.Refresh;
     public ImmutableList<StatModifier> Modifiers { get; init; } = [];
     public ImmutableList<BehaviorBinding> Behaviors { get; init; } = [];
     public string? IconKey { get; init; }
@@ -109,12 +109,12 @@ public sealed record LootEntry
     public int? MaxDepth { get; init; }
 }
 
-public sealed record LootTableDefinition : Definition
+public sealed record LootTableDef : Def
 {
     public ImmutableList<LootEntry> Entries { get; init; } = [];
 }
 
-public sealed record FacilityStateDefinition
+public sealed record FacilityStateDef
 {
     public bool? BlocksMovement { get; init; }
     public bool? BlocksVision { get; init; }
@@ -122,23 +122,23 @@ public sealed record FacilityStateDefinition
     public string? Frame { get; init; }
 }
 
-public sealed record FacilityDefinition : NamedDefinition
+public sealed record FacilityDef : NamedDef
 {
     public bool BlocksMovement { get; init; }
     public bool BlocksVision { get; init; }
     public bool IsInteractable { get; init; }
-    public string SpriteId { get; init; } = "";
-    public string DefaultFrame { get; init; } = "intact";
-    public string DefaultState { get; init; } = "intact";
+    public string SpriteId { get; init; } = string.Empty;
+    public string DefaultFrame { get; init; } = FacilityStates.Intact;
+    public string DefaultState { get; init; } = FacilityStates.Intact;
     public ImmutableList<BehaviorBinding> Behaviors { get; init; } = [];
-    public ImmutableDictionary<string, FacilityStateDefinition> States { get; init; }
-        = ImmutableDictionary<string, FacilityStateDefinition>.Empty;
+    public ImmutableDictionary<string, FacilityStateDef> States { get; init; }
+        = ImmutableDictionary<string, FacilityStateDef>.Empty;
 }
 
 public sealed record SpriteAnimation(ImmutableList<int> Frames, double Fps);
-public sealed record SpriteSheetDefinition : Definition
+public sealed record SpriteSheetDef : Def
 {
-    public string TexturePath { get; init; } = "";
+    public string TexturePath { get; init; } = string.Empty;
     public int FrameWidth { get; init; }
     public int FrameHeight { get; init; }
     public double PixelsPerTile { get; init; } = 16.0;
@@ -150,71 +150,71 @@ public sealed record SpriteSheetDefinition : Definition
     public ImmutableDictionary<string, SpriteAnimation> Animations { get; init; } = ImmutableDictionary<string, SpriteAnimation>.Empty;
 }
 
-public sealed record EnchantmentDefinition : NamedDefinition
+public sealed record EnchantmentDef : NamedDef
 {
-    public string Kind { get; init; } = "";
-    public string Rarity { get; init; } = "common";
+    public string Kind { get; init; } = string.Empty;
+    public string Rarity { get; init; } = EnchantmentRarities.Common;
     public bool IsCurse { get; init; }
-    public string ColorHex { get; init; } = "#FFFFFF";
+    public string ColorHex { get; init; } = DefDefaults.EnchantmentColor;
     public double ProcChance { get; init; } = 0.25;
     public ImmutableList<BehaviorBinding> Behaviors { get; init; } = [];
 }
 
-public sealed record AlchemyRecipeDefinition : Definition
+public sealed record AlchemyRecipeDef : Def
 {
-    public string Category { get; init; } = "";
-    public string OutputItemId { get; init; } = "";
+    public string Category { get; init; } = string.Empty;
+    public string OutputItemId { get; init; } = string.Empty;
     public int OutputCount { get; init; } = 1;
     public int EnergyCost { get; init; }
     public ImmutableList<string> Ingredients { get; init; } = [];
 }
 
-public sealed record GuideEntryDefinition : Definition
+public sealed record GuideEntryDef : Def
 {
-    public string Section { get; init; } = "";
+    public string Section { get; init; } = string.Empty;
     public int Order { get; init; }
-    public string TitleKey { get; init; } = "";
-    public string BodyKey { get; init; } = "";
+    public string TitleKey { get; init; } = string.Empty;
+    public string BodyKey { get; init; } = string.Empty;
     public string? IconKey { get; init; }
 }
 
-public sealed record BadgeDefinition : NamedDefinition
+public sealed record BadgeDef : NamedDef
 {
     public int Order { get; init; }
     public string? IconKey { get; init; }
-    public string ConditionType { get; init; } = "";
+    public string ConditionType { get; init; } = string.Empty;
     public string? ConditionTarget { get; init; }
     public int ConditionCount { get; init; } = 1;
 }
 
-public sealed record ChangelogEntryDefinition : Definition
+public sealed record ChangelogEntryDef : Def
 {
     [System.Diagnostics.CodeAnalysis.SetsRequiredMembers]
-    public ChangelogEntryDefinition() => Id = "";
-    public string IconType { get; init; } = "icon";
-    public string IconKey { get; init; } = "";
-    public string TitleKey { get; init; } = "";
-    public string BodyKey { get; init; } = "";
+    public ChangelogEntryDef() => Id = string.Empty;
+    public string IconType { get; init; } = ChangelogIconTypes.Icon;
+    public string IconKey { get; init; } = string.Empty;
+    public string TitleKey { get; init; } = string.Empty;
+    public string BodyKey { get; init; } = string.Empty;
     public ImmutableList<string> Pages { get; init; } = [];
 }
 
-public sealed record ChangelogSectionDefinition
+public sealed record ChangelogSectionDef
 {
-    public string Type { get; init; } = "new"; // major / new / changes / buffs / nerfs
-    public string TitleKey { get; init; } = "";
-    public string ColorHex { get; init; } = "";
-    public ImmutableList<ChangelogEntryDefinition> Entries { get; init; } = [];
+    public string Type { get; init; } = ChangelogSectionTypes.New;
+    public string TitleKey { get; init; } = string.Empty;
+    public string ColorHex { get; init; } = string.Empty;
+    public ImmutableList<ChangelogEntryDef> Entries { get; init; } = [];
 }
 
-public sealed record ChangelogVersionDefinition : Definition
+public sealed record ChangelogVersionDef : Def
 {
-    public string Version { get; init; } = "";
+    public string Version { get; init; } = string.Empty;
     public int Order { get; init; }
     public bool IsMajor { get; init; }
-    public string TabGroup { get; init; } = "";
-    public string TitleKey { get; init; } = "";
-    public string SummaryKey { get; init; } = "";
-    public string ColorHex { get; init; } = "#FFFF44";
-    public ImmutableList<ChangelogEntryDefinition> Entries { get; init; } = [];
-    public ImmutableList<ChangelogSectionDefinition> Sections { get; init; } = [];
+    public string TabGroup { get; init; } = string.Empty;
+    public string TitleKey { get; init; } = string.Empty;
+    public string SummaryKey { get; init; } = string.Empty;
+    public string ColorHex { get; init; } = DefDefaults.ChangelogColor;
+    public ImmutableList<ChangelogEntryDef> Entries { get; init; } = [];
+    public ImmutableList<ChangelogSectionDef> Sections { get; init; } = [];
 }

@@ -112,13 +112,13 @@ public class DungeonCombatTests
             Assert.True(game.Execute(new WaitCommand()));
             Assert.Equal(hp, hero.Hp);
         }
-        Assert.DoesNotContain(hero.Buffs, b => b.Definition.Id == "base:bleeding");
+        Assert.DoesNotContain(hero.Buffs, b => b.Def.Id == "base:bleeding");
         Assert.True(game.Execute(new UseItemCommand(game.Item("potion_healing").Id)));
         Assert.Equal(hero.MaxHp, hero.Hp);
         Assert.True(game.Execute(new UseItemCommand(game.Item("potion_invisibility").Id)));
-        Assert.Contains(hero.Buffs, b => b.Definition.Id == "base:invisibility");
+        Assert.Contains(hero.Buffs, b => b.Def.Id == "base:invisibility");
         for (int i = 0; i < 7; i++) Assert.True(game.Execute(new WaitCommand()));
-        Assert.DoesNotContain(hero.Buffs, b => b.Definition.Id == "base:invisibility");
+        Assert.DoesNotContain(hero.Buffs, b => b.Def.Id == "base:invisibility");
     }
 
     [Fact]

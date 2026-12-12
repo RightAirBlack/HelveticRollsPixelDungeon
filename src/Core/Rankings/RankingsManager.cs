@@ -2,6 +2,7 @@ using System.Globalization;
 using System.Text.Json;
 using HelveticRolls.Core.Actors;
 using HelveticRolls.Core.Common;
+using HelveticRolls.Core.Data;
 using HelveticRolls.Core.Items;
 using HelveticRolls.Core.Save;
 
@@ -37,7 +38,7 @@ public sealed class RankingsManager(string directory, ISaveStorage? storage = nu
             return Data;
         }
 
-        Data = JsonSerializer.Deserialize<RankingsData>(_storage.ReadText(_path), SaveManager.JsonOptions)
+        Data = SaveManager.DeserializeCompat<RankingsData>(_storage.ReadText(_path))
             ?? throw new InvalidDataException("Rankings file contains no data.");
         return Data;
     }
@@ -57,12 +58,12 @@ public sealed class RankingsManager(string directory, ISaveStorage? storage = nu
     {
         int upgradeFactor = Math.Max(1, 1 + item.UpgradeLevel);
         int qty = Math.Max(1, item.Quantity);
-        return item.Definition.Category switch
+        return item.Def.Category switch
         {
-            "weapon" or "armor" or "gun" => 20 * Math.Max(1, item.Definition.Tier) * upgradeFactor,
-            "ring" or "artifact" or "wand" => 50 * upgradeFactor,
-            "potion" or "scroll" or "bomb" or "elixir" or "brew" or "spell" => 30 * qty,
-            "gold" => 0,
+            ItemCategories.Weapon or ItemCategories.Armor or ItemCategories.Gun => 20 * Math.Max(1, item.Def.Tier) * upgradeFactor,
+            ItemCategories.Ring or ItemCategories.Artifact or ItemCategories.Wand => 50 * upgradeFactor,
+            ItemCategories.Potion or ItemCategories.Scroll or ItemCategories.Bomb or ItemCategories.Elixir or ItemCategories.Brew or ItemCategories.Spell => 30 * qty,
+            ItemCategories.Gold => 0,
             _ => 15 * qty
         };
     }
@@ -107,7 +108,7 @@ public sealed class RankingsManager(string directory, ISaveStorage? storage = nu
 
         var quickSlots = new List<RankingItemSnapshot>();
         var quickSeenIds = new HashSet<string>(StringComparer.Ordinal);
-        if (session.Hero.Inventory.Items.FirstOrDefault(i => i.Definition.Category == "trinket") is { } trinket
+        if (session.Hero.Inventory.Items.FirstOrDefault(i => i.Def.Category == ItemCategories.Trinket) is { } trinket
             && quickSeenIds.Add(trinket.Id))
         {
             quickSlots.Add(ToSnapshot(trinket, session.Hero.Inventory.EquippedSlotOf(trinket)));
@@ -130,10 +131,10 @@ public sealed class RankingsManager(string directory, ISaveStorage? storage = nu
             Win = win,
             Score = breakdown.TotalScore,
             ScoreBreakdown = breakdown,
-            HeroId = session.Hero.Definition.Id,
+            HeroId = session.Hero.Def.Id,
             ArmorTier = session.Hero.ArmorTier,
             HeroLevel = session.Hero.Level,
-            Strength = (int)session.Hero.Stats.GetFinal("base:strength"),
+            Strength = (int)session.Hero.Stats.GetFinal(BaseStatIds.Strength),
             Depth = Math.Max(1, Math.Max(session.RunStats.DeepestFloor, session.Map.Depth)),
             RegionId = session.Region.Id,
             CauseId = win ? "victory" : session.RunStats.DeathCauseId,
@@ -184,7 +185,7 @@ public sealed class RankingsManager(string directory, ISaveStorage? storage = nu
     }
 
     private static RankingItemSnapshot ToSnapshot(ItemInstance item, EquipmentSlot? slot) =>
-        new(slot, item.Definition.Id, item.UpgradeLevel, item.Quantity,
+        new(slot, item.Def.Id, item.UpgradeLevel, item.Quantity,
             item.BlessedType, item.EnchantmentId, item.Charges, item.MaxCharges,
             item.IsIdentified, item.BlessedTypeKnown);
 }

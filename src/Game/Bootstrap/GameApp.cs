@@ -51,7 +51,8 @@ public sealed class GameApp : IDisposable
     {
         CurrentLocale = locale;
         Textures.ClearCache();
-        Files = new GodotDataFileProvider("res://data/base", "user://mods");
+        UI.RichTextSpriteResolver.ClearCache();
+        Files = new GodotDataFileProvider();
         var loader = new ModLoader(Files);
         Data = loader.Load(Files.BaseDataVirtualPath, Files.GlobalizedModsPath, locale);
         Diagnostics = Data.Database.ValidateReferences();
@@ -101,8 +102,15 @@ public sealed class GameApp : IDisposable
     public string BbCode(string key, IReadOnlyDictionary<string, object?>? args = null) =>
         Data.RichText.FormatToBbCode(Text(key, args));
 
+    /// <summary>参数替换先于标签解析，外部路径、名称和消息需逐字显示并保留原有反斜杠。</summary>
+    internal static string EscapeRichTextLiteral(string value) =>
+        value.Replace("[", @"\[").Replace("]", @"\]").Replace("$", @"\$");
+
+    public RichTextDocument ParseRichText(string source, object? args = null) =>
+        Data.RichText.Parse(source, Data.Localization, args);
+
     /// <summary>在指定槽位开启一局新游戏并绑定 Permadeath 与自动换层存档。</summary>
-    public GameSession StartNewGame(int slot, long? seed = null, string heroId = "base:warrior", string regionId = "base:sewers")
+    public GameSession StartNewGame(int slot, long? seed = null, string heroId = BaseActorIds.Warrior, string regionId = BaseRegionIds.Sewers)
     {
         DisposeCurrentSession();
         long actualSeed = seed ?? DungeonSeed.RandomSeed();
@@ -129,6 +137,7 @@ public sealed class GameApp : IDisposable
     public bool SaveCurrentSlot()
     {
         if (CurrentSession == null || CurrentSlot is < 1 or > SaveConstants.MaxSlots) return false;
+        if (CurrentSession.HasPendingWorldTurns) CurrentSession.CompletePendingWorldTurns();
         return Saves.Save(CurrentSlot, CurrentSession, Data.LoadedMods);
     }
 
@@ -172,21 +181,21 @@ public sealed class GameApp : IDisposable
 
         session.Events.Subscribe<ItemPickedUpEvent>(e =>
         {
-            if (Data.Database.Items.TryGet(e.DefinitionId, out var def)
-                && (def.Identifiable != true || session.IdentificationState.IsTypeIdentified(e.DefinitionId)))
+            if (Data.Database.Items.TryGet(e.DefId, out var def)
+                && (def.Identifiable != true || session.IdentificationState.IsTypeIdentified(e.DefId)))
             {
-                Journal.RecordItemSeen(e.DefinitionId);
+                Journal.RecordItemSeen(e.DefId);
                 SaveJournalSafe();
             }
         });
         session.Events.Subscribe<ItemIdentifiedEvent>(e =>
         {
-            Journal.RecordItemSeen(e.DefinitionId);
+            Journal.RecordItemSeen(e.DefId);
             SaveJournalSafe();
         });
         session.Events.Subscribe<ItemUsedEvent>(e =>
         {
-            Journal.RecordItemUsed(e.DefinitionId);
+            Journal.RecordItemUsed(e.DefId);
             SaveJournalSafe();
         });
         session.Events.Subscribe<EnchantmentTriggeredEvent>(e =>
@@ -196,7 +205,7 @@ public sealed class GameApp : IDisposable
         });
         session.Events.Subscribe<MobKilledEvent>(e =>
         {
-            Journal.RecordMobKilled(e.MobDefinitionId);
+            Journal.RecordMobKilled(e.MobDefId);
             SaveJournalSafe();
         });
         session.Events.Subscribe<AlchemyCraftedEvent>(e =>
@@ -241,12 +250,12 @@ public sealed class GameApp : IDisposable
         foreach (var item in session.Hero.Inventory.Items)
         {
             if (item.IsIdentified)
-                Journal.RecordItemSeen(item.Definition.Id);
+                Journal.RecordItemSeen(item.Def.Id);
             if (item.IsIdentified && !string.IsNullOrEmpty(item.EnchantmentId))
                 Journal.RecordEnchantmentSeen(item.EnchantmentId);
         }
         foreach (var mob in session.Mobs)
-            Journal.RecordMobSeen(mob.Definition.Id);
+            Journal.RecordMobSeen(mob.Def.Id);
         SaveJournalSafe();
     }
 }

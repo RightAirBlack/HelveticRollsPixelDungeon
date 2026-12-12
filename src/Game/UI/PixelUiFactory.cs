@@ -1,5 +1,6 @@
 using Godot;
 using HelveticRolls.Core.Actors;
+using HelveticRolls.Core.Data;
 using HelveticRollsPixelDungeon.Bootstrap;
 
 namespace HelveticRollsPixelDungeon.UI;
@@ -409,6 +410,51 @@ public static class PixelUiFactory
 
     private static readonly Dictionary<ulong, Image> AtlasImageCache = [];
 
+    /// <summary>数据包重载时释放旧图集的像素副本和依赖纹理 RID 的裁剪结果。</summary>
+    internal static void ClearFrameCaches()
+    {
+        AtlasImageCache.Clear();
+        TrimmedTextures.Clear();
+    }
+
+    private static Rect2I GetFrameRegion(AtlasTexture frame) => new(
+        (int)MathF.Floor(frame.Region.Position.X),
+        (int)MathF.Floor(frame.Region.Position.Y),
+        Math.Max(1, (int)MathF.Round(frame.Region.Size.X)),
+        Math.Max(1, (int)MathF.Round(frame.Region.Size.Y)));
+
+    /// <summary>只缓存整张图集的解压结果，返回独立的帧像素供裁剪或缩放，避免修改共享原图。</summary>
+    /// <param name="tex">原始纹理或图集帧。</param>
+    /// <returns>与图集边界相交的区域，读取失败或完全越界时返回空值。</returns>
+    internal static Image? ReadTextureImage(Texture2D tex)
+    {
+        if (tex is not AtlasTexture frame)
+        {
+            var image = tex.GetImage();
+            if (image == null || image.IsEmpty()) return null;
+            return image.IsCompressed() && image.Decompress() != Error.Ok ? null : image;
+        }
+
+        if (frame.Atlas is not { } atlas || !GodotObject.IsInstanceValid(atlas)) return null;
+        ulong id = atlas.GetRid().Id;
+        if (!AtlasImageCache.TryGetValue(id, out var source) || source.IsEmpty())
+        {
+            source = atlas.GetImage();
+            if (source == null || source.IsEmpty()) return null;
+            if (source.IsCompressed() && source.Decompress() != Error.Ok) return null;
+            AtlasImageCache[id] = source;
+        }
+
+        var region = GetFrameRegion(frame);
+        int left = Math.Clamp(region.Position.X, 0, source.GetWidth());
+        int top = Math.Clamp(region.Position.Y, 0, source.GetHeight());
+        int right = Math.Clamp(region.End.X, 0, source.GetWidth());
+        int bottom = Math.Clamp(region.End.Y, 0, source.GetHeight());
+        return right > left && bottom > top
+            ? source.GetRegion(new Rect2I(left, top, right - left, bottom - top))
+            : null;
+    }
+
     /// <summary>
     /// 对任意物品纹理（包括 AtlasTexture）裁掉透明留白，返回原始 1x 有效像素纹理以保证在物品槽中统一整数放大且居中。
     /// 注意：Godot 4 中同一张 Atlas 切出的 AtlasTexture 会共享同一份底层 Atlas RID，因此必须将 Atlas RID + Region 共同作为缓存键。
@@ -417,46 +463,21 @@ public static class PixelUiFactory
     {
         if (tex == null) return null;
 
-        Image? subImg = null;
         string cacheKey;
-        if (tex is AtlasTexture at && at.Atlas != null)
+        if (tex is AtlasTexture at)
         {
-            var regionRect = new Rect2I(
-                (int)MathF.Floor(at.Region.Position.X),
-                (int)MathF.Floor(at.Region.Position.Y),
-                Math.Max(1, (int)MathF.Round(at.Region.Size.X)),
-                Math.Max(1, (int)MathF.Round(at.Region.Size.Y)));
-            ulong atlasId = at.Atlas.GetRid().Id;
+            if (at.Atlas is not { } atlas || !GodotObject.IsInstanceValid(atlas)) return null;
+            var regionRect = GetFrameRegion(at);
+            ulong atlasId = atlas.GetRid().Id;
             cacheKey = $"trimmed_atlas|{atlasId}|{regionRect.Position.X},{regionRect.Position.Y},{regionRect.Size.X},{regionRect.Size.Y}";
-            if (TrimmedTextures.TryGetValue(cacheKey, out var cachedAtlas)) return cachedAtlas;
-
-            if (!AtlasImageCache.TryGetValue(atlasId, out var atlasImg) || atlasImg.IsEmpty())
-            {
-                atlasImg = at.Atlas.GetImage();
-                if (atlasImg != null && !atlasImg.IsEmpty())
-                {
-                    if (atlasImg.IsCompressed()) atlasImg.Decompress();
-                    AtlasImageCache[atlasId] = atlasImg;
-                }
-            }
-
-            if (atlasImg != null && !atlasImg.IsEmpty())
-            {
-                int rx = Math.Clamp(regionRect.Position.X, 0, Math.Max(0, atlasImg.GetWidth() - 1));
-                int ry = Math.Clamp(regionRect.Position.Y, 0, Math.Max(0, atlasImg.GetHeight() - 1));
-                int rw = Math.Clamp(regionRect.Size.X, 1, Math.Max(1, atlasImg.GetWidth() - rx));
-                int rh = Math.Clamp(regionRect.Size.Y, 1, Math.Max(1, atlasImg.GetHeight() - ry));
-                subImg = atlasImg.GetRegion(new Rect2I(rx, ry, rw, rh));
-            }
         }
         else
         {
             cacheKey = $"trimmed_tex|{tex.GetRid().Id}|{tex.GetWidth()}x{tex.GetHeight()}";
-            if (TrimmedTextures.TryGetValue(cacheKey, out var cachedPlain)) return cachedPlain;
         }
 
-        if (subImg == null || subImg.IsEmpty())
-            subImg = tex.GetImage();
+        if (TrimmedTextures.TryGetValue(cacheKey, out var cached) && GodotObject.IsInstanceValid(cached)) return cached;
+        using var subImg = ReadTextureImage(tex);
         if (subImg == null || subImg.IsEmpty()) return null;
 
         var used = subImg.GetUsedRect();
@@ -612,7 +633,7 @@ public static class PixelUiFactory
     }
 
     public static ImageTexture? GetHeroClassIcon(string? heroId, int scale = 2) =>
-        heroId == "base:warrior" ? GetItemSheetFrame(98, scale) : null;
+        heroId == BaseActorIds.Warrior ? GetItemSheetFrame(98, scale) : null;
 
     public static string ResolveHeroSpritePath(string? heroId)
     {
@@ -655,8 +676,8 @@ public static class PixelUiFactory
 
     public static Texture2D? GetBuffIcon(Buff buff, bool large, int scale = 3)
     {
-        if (buff.Definition.IconKey is not { } iconKey) return null;
-        if (!GameApp.Instance.Data.Database.Sprites.TryGet("base:buff_icons", out var sheet))
+        if (buff.Def.IconKey is not { } iconKey) return null;
+        if (!GameApp.Instance.Data.Database.Sprites.TryGet(BaseVisualIds.BuffIcons, out var sheet))
             return null;
 
         if (sheet.Frames.TryGetValue(iconKey, out int frameIdx))

@@ -1,4 +1,5 @@
 using HelveticRolls.Core.Common;
+using HelveticRolls.Core.Data;
 using HelveticRolls.Core.World;
 
 namespace HelveticRolls.Core.Actors;
@@ -118,13 +119,13 @@ public class Blob : Actor
     {
         if (Level == null || Cur == null || Off == null) return;
 
-        if (BlobTypeId == "base:fire")
+        if (BlobTypeId == BaseBlobIds.Fire)
         {
             EvolveFire();
             return;
         }
 
-        if (BlobTypeId == "base:freezing")
+        if (BlobTypeId == BaseBlobIds.Freezing)
         {
             EvolveFreezing();
             return;
@@ -143,7 +144,7 @@ public class Blob : Actor
         int right = Math.Min(Level.Width - 2, Area.X + Area.Width);
 
         int newTop = int.MaxValue, newLeft = int.MaxValue, newRight = int.MinValue, newBottom = int.MinValue;
-        var freezingBlob = _session != null && _session.Blobs.TryGetValue("base:freezing", out var fb) ? fb : null;
+        var freezingBlob = _session != null && _session.Blobs.TryGetValue(BaseBlobIds.Freezing, out var fb) ? fb : null;
 
         for (int y = top; y <= bottom; y++)
         {
@@ -200,10 +201,10 @@ public class Blob : Actor
     private void BurnTerrainCell(GridPoint p)
     {
         if (Level == null) return;
-        if (Level.TryGetFacilityAt(p, out var fac) && fac.Definition.Tags.Contains("door"))
+        if (Level.TryGetFacilityAt(p, out var fac) && fac.Def.Tags.Contains(DefTags.Door))
         {
-            if (fac.Definition.States.ContainsKey("open"))
-                Level.SetFacilityState(p, "open");
+            if (fac.Def.States.ContainsKey(FacilityStates.Open))
+                Level.SetFacilityState(p, FacilityStates.Open);
             Level[p] = TerrainType.Floor;
         }
         else if (Level[p].IsFlammable())
@@ -221,7 +222,7 @@ public class Blob : Actor
         int right = Math.Min(Level.Width - 2, Area.X + Area.Width - 1);
 
         int newTop = int.MaxValue, newLeft = int.MaxValue, newRight = int.MinValue, newBottom = int.MinValue;
-        var fireBlob = _session != null && _session.Blobs.TryGetValue("base:fire", out var fb) ? fb : null;
+        var fireBlob = _session != null && _session.Blobs.TryGetValue(BaseBlobIds.Fire, out var fb) ? fb : null;
 
         for (int y = top; y <= bottom; y++)
         {

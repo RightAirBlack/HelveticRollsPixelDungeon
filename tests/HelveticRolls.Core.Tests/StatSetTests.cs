@@ -14,7 +14,7 @@ public class StatSetTests
         """)).Database.Stats);
 
     [Fact]
-    public void DynamicDefinitionsHaveIndependentBasesAndCaches()
+    public void DynamicDefsHaveIndependentBasesAndCaches()
     {
         var stats = Create();
         Assert.Equal(10, stats.GetBase("magic:mana"));

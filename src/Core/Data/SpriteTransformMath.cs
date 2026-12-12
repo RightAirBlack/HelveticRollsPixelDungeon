@@ -5,7 +5,7 @@ public readonly record struct ResolvedSpriteTransform(double ScaleX, double Scal
 
 public static class SpriteTransformMath
 {
-    public static ResolvedSpriteTransform Compute(SpriteSheetDefinition def, int frameWidthPx, int frameHeightPx,
+    public static ResolvedSpriteTransform Compute(SpriteSheetDef def, int frameWidthPx, int frameHeightPx,
         double targetTilePixels = 16.0)
     {
         ArgumentNullException.ThrowIfNull(def);
@@ -25,7 +25,7 @@ public static class SpriteTransformMath
             (def.OffsetTiles[1] - height * def.Pivot[1]) * targetTilePixels);
     }
 
-    internal static void Validate(SpriteSheetDefinition def)
+    internal static void Validate(SpriteSheetDef def)
     {
         if (!double.IsFinite(def.PixelsPerTile) || def.PixelsPerTile <= 0)
             throw new ArgumentException("pixels_per_tile must be finite and positive.");

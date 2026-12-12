@@ -1,4 +1,5 @@
 using HelveticRolls.Core.Common;
+using HelveticRolls.Core.Data;
 
 namespace HelveticRolls.Core.World.Generation;
 
@@ -17,7 +18,7 @@ public sealed class CavernLayoutStrategy : ILayoutStrategy
 
         for (int attempt = 0; attempt < 6; attempt++)
         {
-            double fillChance = LevelFeatures.Integer(context.Region, "cavern_open_percent", 54) / 100.0;
+            double fillChance = LevelFeatures.Integer(context.Region, RegionKeys.CavernOpenPercent, 54) / 100.0;
             for (int y = 0; y < h; y++)
             for (int x = 0; x < w; x++)
                 grid[x, y] = x > 0 && x < w - 1 && y > 0 && y < h - 1 && random.Chance(fillChance);

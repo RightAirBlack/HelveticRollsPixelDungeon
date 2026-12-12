@@ -26,7 +26,7 @@ public partial class JournalDialog : Control
     private readonly GameApp _app = GameApp.Instance;
 
     private GameSession? _session;
-    private IReadOnlyList<string> _logs = [];
+    private IReadOnlyList<(string Source, object? Args)> _logs = [];
     private bool _titleMode;
     private JournalTabKind[] _tabs = [];
     private int _activeTabIdx;
@@ -49,7 +49,7 @@ public partial class JournalDialog : Control
     private PanelContainer _detailPanel = null!;
     private ItemSlotControl _detailSlot = null!;
     private Label _detailTitle = null!;
-    private RichTextLabel _detailBody = null!;
+    private PixelRichText _detailBody = null!;
 
     public event Action? Closed;
 
@@ -120,7 +120,7 @@ public partial class JournalDialog : Control
         _detailOverlay.AddChild(center);
         center.SetAnchorsAndOffsetsPreset(LayoutPreset.FullRect);
 
-        _detailPanel = new PanelContainer { CustomMinimumSize = new Vector2(360f, 0f) };
+        _detailPanel = new PanelContainer();
         center.AddChild(_detailPanel);
 
         var box = new VBoxContainer();
@@ -143,14 +143,13 @@ public partial class JournalDialog : Control
         _detailTitle.AddThemeColorOverride("font_color", new Color(1f, 0.88f, 0.35f));
         top.AddChild(_detailTitle);
 
-        _detailBody = new RichTextLabel
-        {
-            BbcodeEnabled = true,
-            FitContent = true,
-            ScrollActive = false
-        };
-        _detailBody.AddThemeFontSizeOverride("normal_font_size", 14);
+        _detailBody = new PixelRichText();
         box.AddChild(_detailBody);
+        AdaptiveWindowHelper.Bind(_detailOverlay, _detailPanel, _detailBody, new()
+        {
+            BaseLogicalWidth = 145f,
+            OnApplyLayout = layout => _detailSlot.CustomMinimumSize = Vector2.One * MathF.Max(36f, 18f * layout.Scale)
+        });
     }
 
     public void OpenFromTitle(int tabIndex = 0)
@@ -165,7 +164,7 @@ public partial class JournalDialog : Control
         Visible = true;
     }
 
-    public void Open(GameSession session, IReadOnlyList<string> logs, int tab = 0)
+    public void Open(GameSession session, IReadOnlyList<(string Source, object? Args)> logs, int tab = 0)
     {
         _session = session;
         _logs = logs;
@@ -185,7 +184,7 @@ public partial class JournalDialog : Control
         Visible = true;
     }
 
-    public void OpenAlchemyGuide(GameSession? session = null, IReadOnlyList<string>? logs = null)
+    public void OpenAlchemyGuide(GameSession? session = null, IReadOnlyList<(string Source, object? Args)>? logs = null)
     {
         if (session != null)
             Open(session, logs ?? [], 3);
@@ -268,13 +267,6 @@ public partial class JournalDialog : Control
 
             RebuildTabs(scale, chromeScale, panelW, titleFullscreenMode: false);
         }
-
-        _detailPanel.CustomMinimumSize = new Vector2(MathF.Min(_panel.CustomMinimumSize.X * 0.88f, 440f), 0f);
-        _detailPanel.AddThemeStyleboxOverride("panel",
-            PixelUiFactory.GetChromeStyle(ChromeType.Window, chromeScale));
-        float detailSide = MathF.Max(36f, 18f * Math.Max(2, scale));
-        _detailSlot.CustomMinimumSize = new Vector2(detailSide, detailSide);
-        _detailSlot.Size = new Vector2(detailSide, detailSide);
 
         RebuildTabContent(chromeScale, landscape);
     }
@@ -392,26 +384,28 @@ public partial class JournalDialog : Control
 
     private void BuildLogTab()
     {
-        var view = new RichTextLabel
+        var view = new PixelRichText
         {
-            BbcodeEnabled = true,
+            BaseFontSize = 16,
+            FitContent = false,
+            ScrollActive = true,
             ScrollFollowing = true,
             SizeFlagsVertical = SizeFlags.ExpandFill
         };
-        view.AddThemeFontSizeOverride("normal_font_size", 16);
-        view.Text = string.Join("\n", _logs);
+        view.SetRichTextLines(_logs);
         _contentHost.AddChild(view);
     }
 
     private void BuildFloorTab()
     {
         if (_session == null) return;
-        var view = new RichTextLabel
+        var view = new PixelRichText
         {
-            BbcodeEnabled = true,
+            BaseFontSize = 16,
+            FitContent = false,
+            ScrollActive = true,
             SizeFlagsVertical = SizeFlags.ExpandFill
         };
-        view.AddThemeFontSizeOverride("normal_font_size", 16);
 
         var map = _session.Map;
         int exploredCount = map.Explored.Count(e => e);
@@ -419,19 +413,15 @@ public partial class JournalDialog : Control
         int livingMobs = _session.Mobs.Count(m => m.IsAlive);
         int groundItems = map.GroundItems.Count;
 
-        string floorTitle = _app.Text("ui.hud.floor", new Dictionary<string, object?>
+        view.SetRichText($"[b]$ui.hud.floor[/b]\n\n${_session.Region.DescriptionKey}\n\n$ui.journal.floor_desc", new
         {
-            ["region"] = _app.Text(_session.Region.NameKey),
-            ["depth"] = map.Depth
+            region = $"${_session.Region.NameKey}",
+            depth = map.Depth,
+            explored = exploredCount,
+            total = totalCells,
+            mobs = livingMobs,
+            items = groundItems
         });
-        string floorDesc = _app.Text("ui.journal.floor_desc", new Dictionary<string, object?>
-        {
-            ["explored"] = exploredCount,
-            ["total"] = totalCells,
-            ["mobs"] = livingMobs,
-            ["items"] = groundItems
-        });
-        view.Text = $"[b]{floorTitle}[/b]\n\n{_app.BbCode(_session.Region.DescriptionKey)}\n\n{floorDesc}";
         _contentHost.AddChild(view);
     }
 
@@ -551,7 +541,7 @@ public partial class JournalDialog : Control
         Color unseenIconTint = new(0.18f, 0.18f, 0.22f, 0.92f);
         Color unseenCornerTint = new(0.24f, 0.24f, 0.28f, 0.65f);
 
-        void PopulateItemGroup(string groupTitleKey, ItemDefinition[] items)
+        void PopulateItemGroup(string groupTitleKey, ItemDef[] items)
         {
             if (items.Length == 0) return;
             AddGroupHeader(body, _app.Text(groupTitleKey), items.Count(i => unlockAll || progress.SeenItems.ContainsKey(i.Id)), items.Length);
@@ -567,7 +557,7 @@ public partial class JournalDialog : Control
                 Texture2D? cornerTex = ItemDisplayHelper.ResolveCornerIconTexture(def.Id);
                 Texture2D? baseTex = holderFrame >= 0
                     ? PixelUiFactory.GetTrimmedItemSheetFrame(holderFrame, 1)
-                    : ItemDisplayHelper.ResolveDefinitionIcon(_app, def);
+                    : ItemDisplayHelper.ResolveDefIcon(_app, def);
 
                 Color iconTint = seen ? Colors.White : unseenIconTint;
                 Color cornerTint = seen ? Colors.White : unseenCornerTint;
@@ -579,21 +569,25 @@ public partial class JournalDialog : Control
                 {
                     if (!seen)
                     {
-                        ShowEntryDetail(_app.Text("ui.journal.locked_title"), baseTex, cornerTex, _app.Text("ui.journal.unseen_item_hint"), darken: true);
+                        ShowEntryDetail(_app.Text("ui.journal.locked_title"), baseTex, cornerTex, "$ui.journal.unseen_item_hint", darken: true);
                         return;
                     }
-                    var lines = new List<string> { _app.BbCode(captured.DescriptionKey) };
+                    var lines = new List<string> { $"${captured.DescriptionKey}" };
                     if (captured.Tier > 0)
-                        lines.Add($"\n[color=#B8D4FF]{_app.Text("ui.journal.stat_tier", new Dictionary<string, object?> { ["tier"] = captured.Tier })}[/color]");
+                        lines.Add("\n[color #B8D4FF]$ui.journal.stat_tier[/color]");
                     if (captured.StrengthRequirement > 0)
-                        lines.Add($"[color=#D2F4C8]{_app.Text("ui.bag.need_str", new Dictionary<string, object?> { ["str"] = captured.StrengthRequirement })}[/color]");
-                    string aspects = ItemDisplayHelper.FormatAspects(
-                        _app,
-                        captured.Aspects.ToDictionary(kv => HelveticRolls.Core.Items.AspectExtensions.Parse(kv.Key), kv => kv.Value));
-                    if (!string.IsNullOrEmpty(aspects))
-                        lines.Add($"[color=#C8C8D8]{_app.Text("ui.bag.aspects", new Dictionary<string, object?> { ["aspects"] = aspects })}[/color]");
-                    lines.Add($"\n[color=#FFE488]{_app.Text("ui.journal.use_count", new Dictionary<string, object?> { ["count"] = uses })}[/color]");
-                    ShowEntryDetail(_app.Text(captured.NameKey), baseTex, cornerTex, string.Join("\n", lines), darken: false);
+                        lines.Add("[color #D2F4C8]$ui.bag.need_str[/color]");
+                    if (captured.Aspects.Count > 0)
+                        lines.Add("[color #C8C8D8]$ui.bag.aspects[/color]");
+                    lines.Add("\n[color #FFE488]$ui.journal.use_count[/color]");
+                    ShowEntryDetail(_app.Text(captured.NameKey), baseTex, cornerTex, string.Join("\n", lines), darken: false, new
+                    {
+                        tier = captured.Tier,
+                        str = captured.StrengthRequirement,
+                        aspects = new AspectList(captured.Aspects.ToDictionary(
+                            kv => HelveticRolls.Core.Items.AspectExtensions.Parse(kv.Key), kv => kv.Value)),
+                        count = uses
+                    });
                 };
                 grid.AddChild(slot);
             }
@@ -601,7 +595,11 @@ public partial class JournalDialog : Control
 
         if (_catalogSubTab == 0)
         {
-            string[] cats = ["weapon", "gun", "armor", "ring", "artifact", "trinket", "misc_equipment"];
+            string[] cats =
+            [
+                ItemCategories.Weapon, ItemCategories.Gun, ItemCategories.Armor, ItemCategories.Ring,
+                ItemCategories.Artifact, ItemCategories.Trinket, ItemCategories.MiscEquipment
+            ];
             var allEquip = _app.Data.Database.Items.Where(i => cats.Contains(i.Category)).ToArray();
             AddCatalogTotalHeader(body, _app.Text(subKeys[0]), allEquip.Count(i => unlockAll || progress.SeenItems.ContainsKey(i.Id)), allEquip.Length);
 
@@ -617,28 +615,32 @@ public partial class JournalDialog : Control
         }
         else if (_catalogSubTab == 1)
         {
-            string[] cats = ["potion", "scroll", "stone", "food", "missile", "wand", "spell", "bomb", "misc_consumable"];
+            string[] cats =
+            [
+                ItemCategories.Potion, ItemCategories.Scroll, ItemCategories.Stone, ItemCategories.Food,
+                ItemCategories.Missile, ItemCategories.Wand, ItemCategories.Spell, ItemCategories.Bomb, ItemCategories.MiscConsumable
+            ];
             var allCons = _app.Data.Database.Items.Where(i => cats.Contains(i.Category)).ToArray();
             AddCatalogTotalHeader(body, _app.Text(subKeys[1]), allCons.Count(i => unlockAll || progress.SeenItems.ContainsKey(i.Id)), allCons.Length);
 
             var basePotions = allCons
-                .Where(i => i.Category == "potion" && ItemDisplayHelper.ResolveCornerIconIndex(i.Id) >= 0)
+                .Where(i => i.Category == ItemCategories.Potion && ItemDisplayHelper.ResolveCornerIconIndex(i.Id) >= 0)
                 .OrderBy(i => ItemDisplayHelper.ResolveCornerIconIndex(i.Id))
                 .ToArray();
             PopulateItemGroup("ui.journal.group.potion_base", basePotions);
 
             var brews = allCons
-                .Where(i => i.Category == "potion" && ItemDisplayHelper.ResolveCornerIconIndex(i.Id) < 0)
+                .Where(i => i.Category == ItemCategories.Potion && ItemDisplayHelper.ResolveCornerIconIndex(i.Id) < 0)
                 .OrderBy(i => i.Id, StringComparer.Ordinal)
                 .ToArray();
             PopulateItemGroup("ui.journal.group.brew_elixir", brews);
 
             foreach (string cat in cats)
             {
-                if (cat == "potion") continue;
+                if (cat == ItemCategories.Potion) continue;
                 var items = allCons
                     .Where(i => i.Category == cat)
-                    .OrderBy(i => i.Category == "scroll" ? ItemDisplayHelper.ResolveCornerIconIndex(i.Id) : 0)
+                    .OrderBy(i => i.Category == ItemCategories.Scroll ? ItemDisplayHelper.ResolveCornerIconIndex(i.Id) : 0)
                     .ThenBy(i => i.Tier)
                     .ThenBy(i => i.Id, StringComparer.Ordinal)
                     .ToArray();
@@ -659,7 +661,7 @@ public partial class JournalDialog : Control
                 int kills = progress.KilledMobs.GetValueOrDefault(mob.Id);
                 Texture2D? tex = null;
                 if (!string.IsNullOrEmpty(mob.SpriteSheetId) && _app.Data.Database.Sprites.TryGet(mob.SpriteSheetId, out var sheet))
-                    tex = _app.Textures.GetNamedFrame(sheet, "idle");
+                    tex = _app.Textures.GetNamedFrame(sheet, SpriteKeys.Idle);
                 var captured = mob;
                 var slot = new ItemSlotControl(slotSize, slotScale);
                 slot.BindCustomVisual(tex, null, cellBg, seen ? Colors.White : unseenIconTint, clickable: true);
@@ -667,14 +669,13 @@ public partial class JournalDialog : Control
                 {
                     if (!seen)
                     {
-                        ShowEntryDetail(_app.Text("ui.journal.locked_title"), tex, null, _app.Text("ui.journal.unseen_mob_hint"), darken: true);
+                        ShowEntryDetail(_app.Text("ui.journal.locked_title"), tex, null, "$ui.journal.unseen_mob_hint", darken: true);
                         return;
                     }
-                    double maxHp = captured.BaseStats.GetValueOrDefault("base:max_hp", 0);
-                    string info = $"{_app.BbCode(captured.DescriptionKey)}\n\n" +
-                                  $"[color=#B8D4FF]{_app.Text("ui.journal.mob_hp", new Dictionary<string, object?> { ["hp"] = (int)maxHp })}[/color]\n" +
-                                  $"[color=#FFE488]{_app.Text("ui.journal.kill_count", new Dictionary<string, object?> { ["count"] = kills })}[/color]";
-                    ShowEntryDetail(_app.Text(captured.NameKey), tex, null, info, darken: false);
+                    double maxHp = captured.BaseStats.GetValueOrDefault(BaseStatIds.MaxHp, 0);
+                    string info = $"${captured.DescriptionKey}\n\n[color #B8D4FF]$ui.journal.mob_hp[/color]\n" +
+                                  "[color #FFE488]$ui.journal.kill_count[/color]";
+                    ShowEntryDetail(_app.Text(captured.NameKey), tex, null, info, darken: false, new { hp = (int)maxHp, count = kills });
                 };
                 grid.AddChild(slot);
             }
@@ -692,7 +693,7 @@ public partial class JournalDialog : Control
             foreach (var grp in groups)
             {
                 var list = grp.OrderBy(e => e.Id, StringComparer.Ordinal).ToArray();
-                string gTitle = grp.Key.Kind == "weapon"
+                string gTitle = grp.Key.Kind == EnchantmentKinds.Weapon
                     ? _app.Text(grp.Key.IsCurse ? "ui.journal.ench.weapon_curse" : "ui.journal.ench.weapon")
                     : _app.Text(grp.Key.IsCurse ? "ui.journal.ench.armor_curse" : "ui.journal.ench.armor");
                 AddGroupHeader(body, gTitle, list.Count(e => unlockAll || progress.SeenEnchantments.Contains(e.Id)), list.Length);
@@ -700,11 +701,11 @@ public partial class JournalDialog : Control
                 var grid = CreateCatalogGrid(cols);
                 body.AddChild(grid);
 
-                int holder = grp.Key.Kind == "weapon" ? ItemSlotControl.FrameWeaponHolder : ItemSlotControl.FrameArmorHolder;
+                int holder = grp.Key.Kind == EnchantmentKinds.Weapon ? ItemSlotControl.FrameWeaponHolder : ItemSlotControl.FrameArmorHolder;
                 Texture2D? enchIcon = PixelUiFactory.GetTrimmedItemSheetFrame(holder, 1);
                 Color activeTint = grp.Key.IsCurse
                     ? new Color(0.92f, 0.36f, 0.52f)
-                    : (grp.Key.Kind == "weapon" ? new Color(0.55f, 0.88f, 1f) : new Color(1f, 0.86f, 0.42f));
+                    : (grp.Key.Kind == EnchantmentKinds.Weapon ? new Color(0.55f, 0.88f, 1f) : new Color(1f, 0.86f, 0.42f));
 
                 foreach (var ench in list)
                 {
@@ -716,10 +717,10 @@ public partial class JournalDialog : Control
                     {
                         if (!seen)
                         {
-                            ShowEntryDetail(_app.Text("ui.journal.locked_title"), enchIcon, null, _app.Text("ui.journal.unseen_ench_hint"), darken: true);
+                            ShowEntryDetail(_app.Text("ui.journal.locked_title"), enchIcon, null, "$ui.journal.unseen_ench_hint", darken: true);
                             return;
                         }
-                        ShowEntryDetail(_app.Text(captured.NameKey), enchIcon, null, _app.BbCode(captured.DescriptionKey), darken: false);
+                        ShowEntryDetail(_app.Text(captured.NameKey), enchIcon, null, $"${captured.DescriptionKey}", darken: false);
                     };
                     grid.AddChild(slot);
                 }
@@ -798,13 +799,13 @@ public partial class JournalDialog : Control
         gTitle.AddThemeColorOverride("font_color", new Color(1f, 0.88f, 0.35f));
         rightVbox.AddChild(gTitle);
 
-        var gBody = new RichTextLabel
+        var gBody = new PixelRichText
         {
-            BbcodeEnabled = true,
+            FitContent = false,
+            ScrollActive = true,
             SizeFlagsVertical = SizeFlags.ExpandFill
         };
-        gBody.AddThemeFontSizeOverride("normal_font_size", 15);
-        gBody.Text = _app.BbCode(selected.BodyKey);
+        gBody.SetRichText($"${selected.BodyKey}");
         rightVbox.AddChild(gBody);
     }
 
@@ -822,7 +823,7 @@ public partial class JournalDialog : Control
         tab.Bind(_session, inAlchemyScene: false, availW, scale);
     }
 
-    private void ShowEntryDetail(string title, Texture2D? tex, Texture2D? cornerTex, string bbcodeBody, bool darken)
+    private void ShowEntryDetail(string title, Texture2D? tex, Texture2D? cornerTex, string source, bool darken, object? args = null)
     {
         _detailTitle.Text = title;
         _detailSlot.Visible = tex != null;
@@ -836,7 +837,7 @@ public partial class JournalDialog : Control
                 darken ? new Color(0.24f, 0.24f, 0.28f, 0.65f) : Colors.White,
                 clickable: false);
         }
-        _detailBody.Text = bbcodeBody;
+        _detailBody.SetRichText(source, args);
         _detailOverlay.Visible = true;
     }
 

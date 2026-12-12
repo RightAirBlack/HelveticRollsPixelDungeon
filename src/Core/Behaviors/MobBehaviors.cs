@@ -1,5 +1,6 @@
 using System.Text.Json;
 using HelveticRolls.Core.Actors;
+using HelveticRolls.Core.Data;
 using HelveticRolls.Core.Events;
 using HelveticRolls.Core.World;
 
@@ -15,7 +16,7 @@ internal sealed class SleepingAi : IMobBehavior
         if (mob.VisibleTarget != null || mob.Alerted && mob.LastKnownTarget != null) mob.Notice();
         else mob.State = MobState.Wandering;
         mob.Alerted = false;
-        mob.ActionCost = p.TryGetNumber("wake_cost", 1);
+        mob.ActionCost = p.TryGetNumber(BehaviorParameters.WakeCost, 1);
         return true;
     }
 }
@@ -26,7 +27,7 @@ internal sealed class PassiveAi : IMobBehavior
     {
         if (mob.State != MobState.Passive) return false;
         if (mob.RecentlyAttackedBy is { IsAlive: true } attacker && p.ValueKind == JsonValueKind.Object
-            && p.TryGetProperty("wake_on_damage", out var wake) && wake.GetBoolean())
+            && p.TryGetProperty(BehaviorParameters.WakeOnDamage, out var wake) && wake.GetBoolean())
         {
             mob.State = MobState.Hunting;
             mob.LastKnownTarget = attacker.Position;
@@ -40,8 +41,8 @@ internal sealed class FleeingAi : IMobBehavior
 {
     public bool TakeTurn(Mob mob, JsonElement p)
     {
-        bool afraid = mob.HasTag("terror") || mob.HasTag("terrified") || mob.HasTag("dread");
-        bool lowHp = mob.Hp <= mob.MaxHp * p.TryGetNumber("flee_fraction", 0);
+        bool afraid = mob.HasTag(DefTags.Terror) || mob.HasTag(DefTags.Terrified) || mob.HasTag(DefTags.Dread);
+        bool lowHp = mob.Hp <= mob.MaxHp * p.TryGetNumber(BehaviorParameters.FleeFraction, 0);
         if (mob.State != MobState.Fleeing && !afraid && !(lowHp && mob.VisibleTarget != null))
             return false;
 
@@ -75,7 +76,7 @@ internal sealed class HuntingAi : IMobBehavior
         if (mob.VisibleTarget is { } target)
         {
             mob.LastKnownTarget = target.Position;
-            if (mob.Position.ChebyshevDistance(target.Position) <= p.TryGetInt("attack_range", 1))
+            if (mob.Position.ChebyshevDistance(target.Position) <= p.TryGetInt(BehaviorParameters.AttackRange, 1))
                 mob.ActionCost = mob.Session.Combat.Melee(mob, target);
             else
                 mob.GetCloser(target.Position);
@@ -115,7 +116,7 @@ internal sealed class WaterHealAi : IMobBehavior
     {
         if (mob.Map![mob.Position].IsWater())
         {
-            int amount = p.TryGetInt("water_heal", p.TryGetInt("amount", 1));
+            int amount = p.TryGetInt(BehaviorParameters.WaterHeal, p.TryGetInt(BehaviorParameters.Amount, 1));
             if (amount > 0)
                 mob.Heal(amount, "water_heal");
         }
@@ -130,7 +131,7 @@ internal sealed class GooPumpChargeAi : IMobBehavior
     {
         var session = mob.Session;
         var target = mob.CurrentTarget;
-        int radius = p.Int("radius");
+        int radius = p.Int(BehaviorParameters.Radius);
 
         if (mob.ChargeRemaining > 0)
         {
@@ -138,11 +139,11 @@ internal sealed class GooPumpChargeAi : IMobBehavior
             {
                 bool hits = target != null && mob.CanSee(target) && mob.Position.ChebyshevDistance(target.Position) <= radius;
                 if (hits)
-                    session.Combat.Strike(mob, target!, session.Random.NextInt(p.Int("min"), p.Int("max") + 1),
+                    session.Combat.Strike(mob, target!, session.Random.NextInt(p.Int(BehaviorParameters.Min), p.Int(BehaviorParameters.Max) + 1),
                         "pumped_up", messageKey: "boss.stomp");
                 else if (target != null)
                     session.Events.Publish(new CombatEvent(mob.Id, target.Id, false, false, 0, "boss.evaded", "pumped_up"));
-                mob.ChargeCooldown = p.Int("cooldown");
+                mob.ChargeCooldown = p.Int(BehaviorParameters.Cooldown);
             }
             return true;
         }
@@ -150,7 +151,7 @@ internal sealed class GooPumpChargeAi : IMobBehavior
         if (mob.ChargeCooldown > 0) mob.ChargeCooldown--;
         else if (mob.State == MobState.Hunting && target != null && mob.CanSee(target) && mob.Position.ChebyshevDistance(target.Position) <= radius)
         {
-            mob.ChargeRemaining = p.Int("charge_turns");
+            mob.ChargeRemaining = p.Int(BehaviorParameters.ChargeTurns);
             session.Events.Publish(new BossChargeEvent(mob.Id, mob.Position, radius, mob.ChargeRemaining, "boss.charge"));
             return true;
         }
@@ -173,7 +174,7 @@ internal sealed class InflictBuff : IMobBehavior
 {
     public void OnHit(Mob mob, Character target, JsonElement p)
     {
-        if (mob.Session.Random.Chance(p.Number("chance"))) target.ApplyBuff(p.Text("buff_id"));
+        if (mob.Session.Random.Chance(p.Number(BehaviorParameters.Chance))) target.ApplyBuff(p.Text(BehaviorParameters.BuffId));
     }
 }
 
@@ -181,19 +182,19 @@ internal sealed class SplitOnHit : IMobBehavior
 {
     public void OnDamaged(Mob mob, Character attacker, JsonElement p)
     {
-        if (mob.Hp < p.Int("min_hp") || !mob.Session.Random.Chance(p.Number("chance"))) return;
+        if (mob.Hp < p.Int(BehaviorParameters.MinHp) || !mob.Session.Random.Chance(p.Number(BehaviorParameters.Chance))) return;
         var cells = mob.Position.Neighbors8().Where(q => mob.Session.CanStep(mob, q)
             && mob.Map![q].IsPassable()).ToArray();
         if (cells.Length == 0) return;
-        var child = mob.Session.SpawnMob(mob.Template.Id, cells[mob.Session.Random.NextInt(cells.Length)]);
+        var child = mob.Session.SpawnMob(mob.Def.Id, cells[mob.Session.Random.NextInt(cells.Length)]);
         child.GivesRewards = false;
         child.State = MobState.Hunting;
         child.AlertOnDamage(attacker);
         child.Postpone(1);
         int half = mob.Hp / 2;
-        child.Stats.SetBase("base:max_hp", half);
-        child.Stats.SetBase("base:hp", half);
-        mob.Stats.SetBase("base:hp", mob.Hp - half);
+        child.Stats.SetBase(BaseStatIds.MaxHp, half);
+        child.Stats.SetBase(BaseStatIds.Hp, half);
+        mob.Stats.SetBase(BaseStatIds.Hp, mob.Hp - half);
     }
 }
 

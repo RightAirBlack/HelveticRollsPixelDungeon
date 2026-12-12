@@ -2,6 +2,7 @@ using System.Text.Json;
 using HelveticRolls.Core.Data;
 using HelveticRolls.Core.Localization;
 using HelveticRolls.Core.Mods;
+using static HelveticRolls.Core.Data.RichTextConstants;
 
 namespace HelveticRolls.Core.Tests;
 
@@ -36,17 +37,23 @@ public class LocalizationTests
     }
 
     [Theory]
-    [InlineData("<dmg>1<heal>2</heal>3</dmg>", "[b]1[i]2[/i]3[/b]")]
-    [InlineData("<dmg>[b]<heal>x", "[b][lb]b[rb][i]x[/i][/b]")]
-    [InlineData("<dmg>x</heal>y</dmg>", "[b]x</heal>y[/b]")]
-    [InlineData("<unknown>z</unknown> [x]", "<unknown>z</unknown> [lb]x[rb]")]
-    [InlineData("</dmg> << []", "</dmg> << [lb][rb]")]
+    [InlineData($"[{StyleDmg}]1[{StyleHeal}]2[/{StyleHeal}]3[/{StyleDmg}]",
+        $"[{Bold}]1[{Italic}]2[/{Italic}]3[/{Bold}]")]
+    [InlineData($@"[{StyleDmg}]\[{Bold}\][{StyleHeal}]x",
+        $"[{Bold}]{BbLeftBracket}{Bold}{BbRightBracket}[{Italic}]x[/{Italic}][/{Bold}]")]
+    [InlineData($"[{StyleDmg}]x[/{StyleHeal}]y[/{StyleDmg}]",
+        $"[{Bold}]x{BbLeftBracket}/{StyleHeal}{BbRightBracket}y[/{Bold}]")]
+    [InlineData(@"[unknown]z[/unknown] \[x\]",
+        $"{BbLeftBracket}unknown{BbRightBracket}z{BbLeftBracket}/unknown{BbRightBracket} {BbLeftBracket}x{BbRightBracket}")]
+    [InlineData($"[/{StyleDmg}] << []", $"{BbLeftBracket}/{StyleDmg}{BbRightBracket} << {BbLeftBracket}{BbRightBracket}")]
     public void StylesHandleNestingMalformedTagsAndLiteralBrackets(string input, string output)
     {
         var data = TestPacks.Load(
-            ("base/richtext/styles.json", """[{"id":"dmg","open":"[b]","close":"[/b]"}]"""),
-            ("mods/fonts/mod.json", """{"id":"fonts"}"""),
-            ("mods/fonts/richtext/extra.json", """{"id":"heal","open":"[i]","close":"[/i]"}"""));
+            ($"{DataCategories.BaseNamespace}/{DataCategories.RichText}/styles.json",
+                $$"""[{"id":"{{StyleDmg}}","open":"[{{Bold}}]","close":"[/{{Bold}}]"}]"""),
+            ($"{DataCategories.Mods}/fonts/mod.json", """{"id":"fonts"}"""),
+            ($"{DataCategories.Mods}/fonts/{DataCategories.RichText}/extra.json",
+                $$"""{"id":"{{StyleHeal}}","open":"[{{Italic}}]","close":"[/{{Italic}}]"}"""));
         Assert.Equal(output, data.RichText.FormatToBbCode(input));
     }
 
@@ -54,20 +61,22 @@ public class LocalizationTests
     public void ShippedUtf8DataLoadsThroughThePhysicalProviderAndFormatsACombatMessage()
     {
         string directory = Path.Combine(AppContext.BaseDirectory, "data");
-        var data = new ModLoader(new PhysicalFileProvider()).Load(Path.Combine(directory, "base"), Path.Combine(directory, "mods"));
+        var data = new ModLoader(new PhysicalFileProvider()).Load(Path.Combine(directory, DataCategories.BaseNamespace),
+            Path.Combine(directory, DataCategories.Mods));
         Assert.Empty(data.Database.ValidateReferences());
-        string[] ids = ["max_hp", "hp", "strength", "accuracy", "evasion", "attack_min", "attack_max", "defense_min",
-            "defense_max", "move_speed", "attack_speed", "view_distance", "max_hunger", "hunger", "exp", "level"];
-        foreach (var id in ids) Assert.True(data.Database.Stats.TryGet("base:" + id, out _));
-        foreach (var id in new[] { "dmg", "heal", "item", "warn", "mob", "info" })
+        string[] ids = [BaseStatIds.MaxHp, BaseStatIds.Hp, BaseStatIds.Strength, BaseStatIds.Accuracy, BaseStatIds.Evasion,
+            BaseStatIds.AttackMin, BaseStatIds.AttackMax, BaseStatIds.DefenseMin, BaseStatIds.DefenseMax, BaseStatIds.MoveSpeed,
+            BaseStatIds.AttackSpeed, BaseStatIds.ViewDistance, BaseStatIds.MaxHunger, BaseStatIds.Hunger, BaseStatIds.Exp, BaseStatIds.Level];
+        foreach (var id in ids) Assert.True(data.Database.Stats.TryGet(id, out _));
+        foreach (var id in new[] { StyleDmg, StyleHeal, StyleItem, StyleWarn, StyleMob, StyleInfo })
             Assert.True(data.Styles.TryGet(id, out _));
 
         var args = new { attacker = "战士", target = "下水道老鼠", damage = 5 };
-        Assert.Equal("战士击中[color=#FF9999]下水道老鼠[/color]，造成[color=#FF5555][b]5[/b][/color]点伤害。",
-            data.RichText.FormatToBbCode(data.Localization.T("combat.hit", args)));
-        Assert.Equal("生命", data.Localization.T(data.Database.Stats["base:hp"].NameKey));
+        Assert.Equal($"战士击中[{Color}=#FF9999]下水道老鼠[/{Color}]，造成[{Color}=#FF5555][{Bold}]5[/{Bold}][/{Color}]点伤害。",
+            data.RichText.FormatToBbCode("$combat.hit", data.Localization, args));
+        Assert.Equal("生命", data.Localization.T(data.Database.Stats[BaseStatIds.Hp].NameKey));
         data.Localization.SetLocale("en_US");
-        Assert.Equal("Health", data.Localization.T(data.Database.Stats["base:hp"].NameKey));
+        Assert.Equal("Health", data.Localization.T(data.Database.Stats[BaseStatIds.Hp].NameKey));
         Assert.All(data.Database.Stats, stat => Assert.NotEqual(stat.NameKey, data.Localization.T(stat.NameKey)));
     }
 

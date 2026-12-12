@@ -112,14 +112,14 @@ public sealed class RankingsTests
 
         // 饰品默认放在快捷栏展示位最前方，且快捷栏中保留卷轴的真实鉴定状态
         Assert.Equal(3, record.QuickSlotItems.Count);
-        Assert.Equal("base:eye_of_newt", record.QuickSlotItems[0].DefinitionId);
-        var snapScroll = Assert.Single(record.QuickSlotItems, s => s.DefinitionId == "base:scroll_lullaby");
+        Assert.Equal("base:eye_of_newt", record.QuickSlotItems[0].DefId);
+        var snapScroll = Assert.Single(record.QuickSlotItems, s => s.DefId == "base:scroll_lullaby");
         Assert.False(snapScroll.IsIdentified);
         Assert.False(snapScroll.BlessedTypeKnown);
 
         var reloaded = new RankingsManager("mem://saves", storage);
         reloaded.Load();
-        var reloadedScroll = Assert.Single(reloaded.Data.Records[0].QuickSlotItems, s => s.DefinitionId == "base:scroll_lullaby");
+        var reloadedScroll = Assert.Single(reloaded.Data.Records[0].QuickSlotItems, s => s.DefId == "base:scroll_lullaby");
         Assert.False(reloadedScroll.IsIdentified);
         Assert.False(reloadedScroll.BlessedTypeKnown);
     }

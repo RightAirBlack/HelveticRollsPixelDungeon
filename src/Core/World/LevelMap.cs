@@ -30,12 +30,12 @@ public sealed partial class LevelMap
     public IReadOnlyCollection<GridPoint> Traps => _traps;
 
     public LevelMap(int width, int height, string regionId, int depth, long seed,
-        IDataRegistry<FacilityDefinition>? facilities = null)
+        IDefRegistry<FacilityDef>? facilities = null)
     {
         ArgumentOutOfRangeException.ThrowIfNegativeOrZero(width);
         ArgumentOutOfRangeException.ThrowIfNegativeOrZero(height);
         (Width, Height, RegionId, Depth, Seed) = (width, height, regionId, depth, seed);
-        _definitions = facilities;
+        _defs = facilities;
         _terrain = new TerrainType[checked(width * height)];
         Terrain = Array.AsReadOnly(_terrain);
         Explored = new bool[_terrain.Length];

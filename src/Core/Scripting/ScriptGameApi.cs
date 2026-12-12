@@ -1,6 +1,7 @@
 using System.Text.Json;
 using HelveticRolls.Core.Actors;
 using HelveticRolls.Core.Common;
+using HelveticRolls.Core.Data;
 using HelveticRolls.Core.Events;
 using HelveticRolls.Core.Items;
 using HelveticRolls.Core.World;
@@ -69,12 +70,12 @@ internal sealed class ScriptGameApi(GameSession session, Action checkBudget)
                 session.Events.Publish(new GameMessageEvent(session.Localization.T(Str(1), values)));
                 return JsValue.Undefined;
             case "getHero":
-                return Snapshot(Hero is {} h ? new HeroSnapshotDto(Ids.ActorId(h.Id), h.Definition.Id, h.Position.X,
-                    h.Position.Y, h.Hp, h.MaxHp, h.Level, session.Map.Depth, h.Stat("hunger")) : null);
+                return Snapshot(Hero is {} h ? new HeroSnapshotDto(Ids.ActorId(h.Id), h.Def.Id, h.Position.X,
+                    h.Position.Y, h.Hp, h.MaxHp, h.Level, session.Map.Depth, h.Stats.GetFinal(BaseStatIds.Hunger)) : null);
             case "getActor":
                 if (args.Length < 2 || args[1].IsNull() || args[1].IsUndefined()) return Snapshot(null);
                 int id = Int(1);
-                return Snapshot(Ids.Actor(session, id) is {} a ? new ActorSnapshotDto(id, a.Definition.Id, a is Hero,
+                return Snapshot(Ids.Actor(session, id) is {} a ? new ActorSnapshotDto(id, a.Def.Id, a is Hero,
                     a.Position.X, a.Position.Y, a.Hp, a.MaxHp, a.IsAlive) : null);
             case "getTile":
             case "getFacilityAt":
@@ -90,9 +91,9 @@ internal sealed class ScriptGameApi(GameSession session, Action checkBudget)
                 else
                 {
                     string filter = Str(3);
-                    facility = map.FindNearestFacility(q, f => f.Definition.Id == filter || f.Definition.Tags.Contains(filter));
+                    facility = map.FindNearestFacility(q, f => f.Def.Id == filter || f.Def.Tags.Contains(filter));
                 }
-                return Snapshot(facility is {} f ? new FacilitySnapshotDto(Ids.FacilityId(f), f.Definition.Id,
+                return Snapshot(facility is {} f ? new FacilitySnapshotDto(Ids.FacilityId(f), f.Def.Id,
                     f.Position.X, f.Position.Y, f.State, f.IsBlockingMovement, f.IsBlockingVision) : null);
             default: throw new ArgumentException($"Unknown game API: {name}.");
         }

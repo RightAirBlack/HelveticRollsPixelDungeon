@@ -67,8 +67,9 @@ public partial class DungeonSceneController : Control
     private Button _menuBtn = null!;
 
     // 底部日志 + Toolbar
-    private RichTextLabel _recentLogView = null!;
-    private readonly List<string> _logHistory = [];
+    private PixelRichText _recentLogView = null!;
+    private const int MaxRecentLogs = 4;
+    private readonly List<(string Source, object? Args)> _logHistory = [];
     private readonly QuickSlotUi[] _quickSlots = new QuickSlotUi[4];
     private Button _waitBtn = null!;
     private Button _searchBtn = null!;
@@ -167,13 +168,14 @@ public partial class DungeonSceneController : Control
         _input.ItemPickedUp += PlayPickupFlightAnimation;
         _input.CommandExecuted += RefreshHud;
         _input.RestingChanged += sleeping => _renderer.SetSleeping(sleeping);
-        _input.RestingMessage += key => AppendLog(_app.BbCode(key));
-        _input.AutoExploreMessage += key => AppendLog(_app.BbCode(key));
+        _input.RestingMessage += key => AppendLog($"${key}");
+        _input.AutoExploreMessage += key => AppendLog($"${key}");
         _renderer.FloatingTextRequested += SpawnScreenFloatingText;
+        _renderer.HeroAnimationFinished += CompletePendingWorldTurnsIfReady;
 
-        AppendLog(_app.BbCode("ui.welcome"));
+        AppendLog("$ui.welcome");
         foreach (var warn in _app.PendingLoadWarnings)
-            AppendLog(_app.BbCode("ui.slots.mod_warning", new Dictionary<string, object?> { ["message"] = warn.Message }));
+            AppendLog("$ui.slots.mod_warning", new { message = GameApp.EscapeRichTextLiteral(warn.Message) });
 
         PlayFloorIntro(_session.Map.Depth);
         RefreshHud();
@@ -181,8 +183,11 @@ public partial class DungeonSceneController : Control
 
     public override void _Process(double delta)
     {
+        if (_session.HasPendingWorldTurns && !_renderer.IsHeroAnimating)
+            CompletePendingWorldTurnsIfReady();
+
         if (IsInstanceValid(_input) && IsInstanceValid(_renderer))
-            _input.IsAnimationBlocking = _renderer.IsVisualTimelineBusy;
+            _input.IsAnimationBlocking = _renderer.IsVisualTimelineBusy || _session.HasPendingWorldTurns;
 
         if (_lowHpWarnPulse)
         {
@@ -294,8 +299,7 @@ public partial class DungeonSceneController : Control
         BuildHud();
         BuildOverlays();
         RefreshHud();
-        int recentStart = Math.Max(0, _logHistory.Count - 4);
-        _recentLogView.Text = string.Join("\n", _logHistory.Skip(recentStart));
+        _recentLogView.SetRichTextLines(_logHistory.TakeLast(MaxRecentLogs));
 
         if (reopenSettings)
             _settingsDialog.Open();
@@ -755,16 +759,17 @@ public partial class DungeonSceneController : Control
         aboveBar.OffsetBottom = aboveToolbarOffset;
         root.AddChild(aboveBar);
 
-        _recentLogView = new RichTextLabel
+        _recentLogView = new PixelRichText
         {
-            BbcodeEnabled = true,
+            BaseFontSize = 16,
+            SyncScrollState = false,
+            ScrollFollowing = true,
             FitContent = true,
             ScrollActive = false,
             SizeFlagsHorizontal = SizeFlags.ExpandFill,
             SizeFlagsVertical = SizeFlags.ShrinkEnd,
             MouseFilter = MouseFilterEnum.Ignore
         };
-        _recentLogView.AddThemeFontSizeOverride("normal_font_size", 16);
 
         var contextHolder = new VBoxContainer { MouseFilter = MouseFilterEnum.Ignore, Alignment = BoxContainer.AlignmentMode.End };
         _contextBtn = new Button
@@ -1105,12 +1110,17 @@ public partial class DungeonSceneController : Control
         // 原版 InventoryDialog (WndBag + WndUseItem)
         _inventoryDialog = new InventoryDialog();
         _inventoryDialog.Closed += UpdateBlockingState;
-        _inventoryDialog.StatusMessage += msg => AppendLog(msg);
+        _inventoryDialog.StatusMessage += AppendLog;
         _inventoryDialog.TargetingRequested += BeginTargeting;
         _inventoryDialog.ActionExecuted += () =>
         {
-            _renderer.RefreshDynamicState();
-            RefreshHud();
+            if (!_renderer.IsHeroAnimating && _session.HasPendingWorldTurns)
+                CompletePendingWorldTurnsIfReady();
+            else
+            {
+                _renderer.RefreshDynamicState();
+                RefreshHud();
+            }
         };
         _modalLayer.AddChild(_inventoryDialog);
 
@@ -1222,52 +1232,39 @@ public partial class DungeonSceneController : Control
         _subscriptions.Add(_session.Events.Subscribe<FloorChangedEvent>(e => PlayFloorIntro(e.Depth)));
         _subscriptions.Add(_session.Events.Subscribe<SearchPerformedEvent>(ev =>
         {
-            if (ev.DiscoveredCells.Count > 0) AppendLog(_app.BbCode("ui.search.noticed"));
+            if (ev.DiscoveredCells.Count > 0) AppendLog("$ui.search.noticed");
         }));
-        _subscriptions.Add(_session.Events.Subscribe<GameMessageEvent>(e => AppendLog(_app.BbCode(e.MessageKey))));
+        _subscriptions.Add(_session.Events.Subscribe<GameMessageEvent>(AppendGameMessage));
         _subscriptions.Add(_session.Events.Subscribe<CombatEvent>(e =>
-        {
-            string attacker = ResolveActorName(e.AttackerId);
-            string target = ResolveActorName(e.TargetId);
-            AppendLog(_app.BbCode(e.MessageKey, new Dictionary<string, object?>
+            AppendLog($"${e.MessageKey}", new
             {
-                ["attacker"] = attacker,
-                ["target"] = target,
-                ["damage"] = e.Damage
-            }));
-        }));
-        _subscriptions.Add(_session.Events.Subscribe<BossChargeEvent>(e => AppendLog(_app.BbCode(e.MessageKey))));
-        _subscriptions.Add(_session.Events.Subscribe<LevelUpEvent>(e =>
-            AppendLog(_app.BbCode("log.level", new Dictionary<string, object?> { ["level"] = e.Level }))));
-        _subscriptions.Add(_session.Events.Subscribe<RegionClearedEvent>(_ => AppendLog(_app.BbCode("log.cleared"))));
+                attacker = ResolveActorNameSource(e.AttackerId),
+                target = ResolveActorNameSource(e.TargetId),
+                damage = e.Damage
+            })));
+        _subscriptions.Add(_session.Events.Subscribe<BossChargeEvent>(e => AppendLog($"${e.MessageKey}")));
+        _subscriptions.Add(_session.Events.Subscribe<LevelUpEvent>(e => AppendLog("$log.level", new { level = e.Level })));
+        _subscriptions.Add(_session.Events.Subscribe<RegionClearedEvent>(_ => AppendLog("$log.cleared")));
         _subscriptions.Add(_session.Events.Subscribe<AlchemyPotOpenedEvent>(_ => CallDeferred(nameof(OpenAlchemyPotModal))));
         _subscriptions.Add(_session.Events.Subscribe<ItemIdentifiedEvent>(e =>
         {
-            if (_app.Data.Database.Items.TryGet(e.DefinitionId, out var def))
-                AppendLog(_app.BbCode("log.identified", new Dictionary<string, object?> { ["item"] = _app.Text(def.NameKey) }));
+            if (_app.Data.Database.Items.TryGet(e.DefId, out var def))
+                AppendLog("$log.identified", new { item = $"${def.NameKey}" });
         }));
         _subscriptions.Add(_session.Events.Subscribe<AlchemyCraftedEvent>(e =>
         {
             if (_app.Data.Database.Items.TryGet(e.OutputItemId, out var def))
-                AppendLog(_app.BbCode("log.alchemy_crafted", new Dictionary<string, object?>
-                {
-                    ["item"] = _app.Text(def.NameKey),
-                    ["count"] = e.OutputCount
-                }));
+                AppendLog("$log.alchemy_crafted", new { item = $"${def.NameKey}", count = e.OutputCount });
         }));
         _subscriptions.Add(_session.Events.Subscribe<ItemEnergizedEvent>(e =>
         {
-            if (_app.Data.Database.Items.TryGet(e.ItemDefinitionId, out var def))
-                AppendLog(_app.BbCode("log.alchemy_energized", new Dictionary<string, object?>
-                {
-                    ["item"] = _app.Text(def.NameKey),
-                    ["energy"] = e.EnergyGained
-                }));
+            if (_app.Data.Database.Items.TryGet(e.ItemDefId, out var def))
+                AppendLog("$log.alchemy_energized", new { item = $"${def.NameKey}", energy = e.EnergyGained });
         }));
         _subscriptions.Add(_session.Events.Subscribe<EnchantmentTriggeredEvent>(e =>
         {
             if (_app.Data.Database.Enchantments.TryGet(e.EnchantmentId, out var ench))
-                AppendLog(_app.BbCode("log.enchant_triggered", new Dictionary<string, object?> { ["enchant"] = _app.Text(ench.NameKey) }));
+                AppendLog("$log.enchant_triggered", new { enchant = $"${ench.NameKey}" });
         }));
         _subscriptions.Add(_session.Events.Subscribe<GameStateChangedEvent>(_ => CallDeferred(nameof(ShowEndStateIfFinished))));
     }
@@ -1280,19 +1277,27 @@ public partial class DungeonSceneController : Control
         UpdateBlockingState();
     }
 
-    private string ResolveActorName(string actorId)
+    /// <summary>脚本也会发布原文或已插值的消息，仅为可查到的翻译键添加引用前缀。</summary>
+    private void AppendGameMessage(GameMessageEvent message)
     {
-        if (actorId == _session.Hero.Id) return _app.Text(_session.Hero.Definition.NameKey);
-        var mob = _session.Mobs.FirstOrDefault(m => m.Id == actorId);
-        return mob != null ? _app.Text(mob.Definition.NameKey) : actorId;
+        string source = message.MessageKey;
+        AppendLog(_app.Text(source) == source ? source : $"${source}");
     }
 
-    private void AppendLog(string bbcode)
+    /// <summary>记录事件发生时的名字键，角色离场后仍能按当前语言回放日志。</summary>
+    private string ResolveActorNameSource(string actorId)
     {
-        _logHistory.Add(bbcode);
+        if (actorId == _session.Hero.Id) return $"${_session.Hero.Def.NameKey}";
+        var mob = _session.Mobs.FirstOrDefault(m => m.Id == actorId);
+        return mob != null ? $"${mob.Def.NameKey}" : GameApp.EscapeRichTextLiteral(actorId);
+    }
+
+    /// <summary>历史记录与 HUD 共用模板和参数，分别限制保留条数。</summary>
+    private void AppendLog(string source, object? args = null)
+    {
+        _logHistory.Add((source, args));
         if (_logHistory.Count > 60) _logHistory.RemoveAt(0);
-        int recentStart = Math.Max(0, _logHistory.Count - 4);
-        _recentLogView.Text = string.Join("\n", _logHistory.Skip(recentStart));
+        _recentLogView.AppendRichText(source, args, MaxRecentLogs);
         if (_journalDialog.Visible) _journalDialog.Refresh();
     }
 
@@ -1301,7 +1306,7 @@ public partial class DungeonSceneController : Control
         var hero = _session.Hero;
         if (_lastAvatarTier == hero.ArmorTier) return;
         _lastAvatarTier = hero.ArmorTier;
-        _avatarRect.Texture = PixelUiFactory.GetHeroAvatar(PixelUiFactory.ResolveHeroSpritePath(hero.Definition.Id), _lastAvatarTier, _uiScale);
+        _avatarRect.Texture = PixelUiFactory.GetHeroAvatar(PixelUiFactory.ResolveHeroSpritePath(hero.Def.Id), _lastAvatarTier, _uiScale);
     }
 
     private void RefreshHud()
@@ -1323,7 +1328,7 @@ public partial class DungeonSceneController : Control
         _levelText.Text = $"lv. {hero.Level}";
         _strText.Text = _app.Text("ui.hud.str", new Dictionary<string, object?>
         {
-            ["str"] = (int)hero.Stats.GetFinal("base:strength")
+            ["str"] = (int)hero.Stats.GetFinal(BaseStatIds.Strength)
         });
 
         _hungerLabel.Text = _app.Text("hunger." + hero.HungerStage.ToString().ToLowerInvariant());
@@ -1352,7 +1357,7 @@ public partial class DungeonSceneController : Control
                 SizeFlagsVertical = SizeFlags.ShrinkCenter,
                 StretchMode = TextureButton.StretchModeEnum.Keep,
                 TextureFilter = TextureFilterEnum.Nearest,
-                TooltipText = _app.Text(buff.Definition.NameKey),
+                TooltipText = _app.Text(buff.Def.NameKey),
                 MouseFilter = MouseFilterEnum.Stop
             };
             buffBtn.Pressed += () => OpenBuffInfo(capturedBuff);
@@ -1368,8 +1373,8 @@ public partial class DungeonSceneController : Control
 
         // 3. 顶部居中 BossHealthBar
         var activeBoss = _session.Mobs.FirstOrDefault(m =>
-            m.IsAlive && (m.Definition.Tags.Contains("boss", StringComparer.OrdinalIgnoreCase)
-                          || m.Definition.Behaviors.Any(b => b.BehaviorId.Contains("boss", StringComparison.OrdinalIgnoreCase))
+            m.IsAlive && (m.Def.Tags.Contains(DefTags.Boss, StringComparer.OrdinalIgnoreCase)
+                          || m.Def.Behaviors.Any(b => b.BehaviorId.Contains(BehaviorIds.BossMarker, StringComparison.OrdinalIgnoreCase))
                           || m.IsCharging));
         if (activeBoss != null && (_bossEncounteredOnFloor || hero.FieldOfView.Contains(activeBoss.Position) || activeBoss.Hp < activeBoss.MaxHp))
         {
@@ -1377,7 +1382,7 @@ public partial class DungeonSceneController : Control
             _bossBarRoot.Visible = true;
             float bRatio = Math.Clamp(activeBoss.Hp / MathF.Max(1f, activeBoss.MaxHp), 0f, 1f);
             _bossHpClip.Size = new Vector2(MathF.Round(47f * _uiScale * bRatio), 4f * _uiScale);
-            _bossHpText.Text = $"{_app.Text(activeBoss.Definition.NameKey)} {activeBoss.Hp}/{activeBoss.MaxHp}";
+            _bossHpText.Text = $"{_app.Text(activeBoss.Def.NameKey)} {activeBoss.Hp}/{activeBoss.MaxHp}";
         }
         else
         {
@@ -1390,7 +1395,7 @@ public partial class DungeonSceneController : Control
         _exploreBtn.TooltipText = FormatActionTooltip(_app.Text("ui.settings.input.action.auto_explore"), "auto_explore");
         _bagBtn.TooltipText = FormatActionTooltip(_app.Text("ui.inventory"), "open_inventory");
 
-        int heroStrength = (int)hero.Stats.GetFinal("base:strength");
+        int heroStrength = (int)hero.Stats.GetFinal(BaseStatIds.Strength);
         for (int i = 0; i < 4; i++)
         {
             string slotAction = $"quickslot_{i + 1}";
@@ -1418,8 +1423,8 @@ public partial class DungeonSceneController : Control
                     : null;
 
                 BadgeEntry? strengthBadge = null;
-                bool showCorner = item.IsIdentified || item.Definition.Identifiable != true;
-                Texture2D? cornerTex = showCorner ? ItemDisplayHelper.ResolveCornerIconTexture(item.Definition.Id) : null;
+                bool showCorner = item.IsIdentified || item.Def.Identifiable != true;
+                Texture2D? cornerTex = showCorner ? ItemDisplayHelper.ResolveCornerIconTexture(item.Def.Id) : null;
                 if (cornerTex != null)
                 {
                     slotUi.Badges.SetTopRightIcon(cornerTex);
@@ -1427,9 +1432,9 @@ public partial class DungeonSceneController : Control
                 else
                 {
                     slotUi.Badges.SetTopRightIcon(null);
-                    if (item.Definition.StrengthRequirement > 0)
+                    if (item.Def.StrengthRequirement > 0)
                     {
-                        int req = item.Definition.StrengthRequirement;
+                        int req = item.Def.StrengthRequirement;
                         Color strColor = heroStrength >= req ? new Color(0.95f, 0.96f, 1f) : new Color(1f, 0.27f, 0.27f);
                         strengthBadge = new BadgeEntry($":{req}", strColor);
                     }
@@ -1614,18 +1619,18 @@ public partial class DungeonSceneController : Control
         slotUi.ItemIcon.Visible = true;
     }
 
-    private Texture2D? ResolvePlaceholderIcon(ItemDefinition def)
+    private Texture2D? ResolvePlaceholderIcon(ItemDef def)
     {
-        string sheetId = def.SpriteSheetId ?? "base:items_sheet";
+        string sheetId = def.SpriteSheetId ?? BaseVisualIds.ItemsSheet;
         if (!_app.Data.Database.Sprites.TryGet(sheetId, out var sheet))
             return null;
 
         bool identified = def.Identified || def.Identifiable != true || _session.IdentificationState.IsTypeIdentified(def.Id);
         string key = !identified
-            ? (_session.IdentificationState.GetAppearanceKey(def.Id) ?? def.IconKey ?? "default")
-            : (def.IconKey ?? "default");
+            ? (_session.IdentificationState.GetAppearanceKey(def.Id) ?? def.IconKey ?? SpriteKeys.Default)
+            : (def.IconKey ?? SpriteKeys.Default);
         return _app.Textures.GetNamedFrame(sheet, key)
-            ?? _app.Textures.GetNamedFrame(sheet, def.IconKey ?? "default");
+            ?? _app.Textures.GetNamedFrame(sheet, def.IconKey ?? SpriteKeys.Default);
     }
 
     private void HandleQuickSlotLeftClick(int index)
@@ -1660,12 +1665,12 @@ public partial class DungeonSceneController : Control
         string? itemId = _session.Hero.Inventory.QuickSlots[index];
         if (itemId == null || _session.Hero.Inventory.Find(itemId) is not { } item) return;
 
-        string? action = item.Definition.DefaultAction?.ToLowerInvariant();
+        string? action = item.Def.DefaultAction?.ToLowerInvariant();
         if (string.IsNullOrWhiteSpace(action)) return;
 
         switch (action)
         {
-            case "shoot":
+            case ItemActions.Shoot:
                 if (_session.Hero.Inventory.EquippedSlotOf(item) == null)
                     ExecuteSimpleCommand(new EquipItemCommand(item.Id));
                 else if (item.Charges <= 0)
@@ -1674,26 +1679,26 @@ public partial class DungeonSceneController : Control
                     BeginTargeting(item, TargetingActionKind.ShootGun);
                 return;
 
-            case "zap":
+            case ItemActions.Zap:
                 if (item.Charges > 0)
                     BeginTargeting(item, TargetingActionKind.ZapWand);
                 return;
 
-            case "activate":
+            case ItemActions.Activate:
                 if (_session.Hero.Inventory.EquippedSlotOf(item) == null)
                     ExecuteSimpleCommand(new EquipItemCommand(item.Id));
-                else if (item.Definition.Behaviors.Any(b => b.BehaviorId == "chains_pull"))
+                else if (item.Def.Behaviors.Any(b => b.BehaviorId == BehaviorIds.ChainsPull))
                     BeginTargeting(item, TargetingActionKind.ActivateArtifact);
                 else
                     ExecuteSimpleCommand(new ActivateArtifactCommand(item.Id));
                 return;
 
-            case "throw":
+            case ItemActions.Throw:
                 BeginTargeting(item, TargetingActionKind.ThrowItem);
                 return;
         }
 
-        if (item.Definition.TargetFilter != null)
+        if (item.Def.TargetFilter != null)
         {
             CloseAllModalsExcept(_inventoryDialog);
             _inventoryDialog.OpenForItemTarget(_session, item);
@@ -1701,20 +1706,16 @@ public partial class DungeonSceneController : Control
             return;
         }
 
-        if (_renderer.IsVisualTimelineBusy) return;
-        if (_session.Execute(new UseItemCommand(item.Id)))
-        {
-            _renderer.RefreshDynamicState();
-            _camera.UpdateHeroPosition(DungeonRenderer.GridToWorldCenter(_session.Hero.Position));
-            RefreshHud();
-        }
-        else if (item.Definition.Behaviors.Any(b => b.Trigger is null or "use"))
+        if (_renderer.IsVisualTimelineBusy || _session.HasPendingWorldTurns) return;
+        if (SubmitHeroAction(new UseItemCommand(item.Id)))
+            return;
+        if (item.Def.Behaviors.Any(b => b.Trigger is null or BehaviorTriggers.Use))
         {
             CloseAllModalsExcept(_inventoryDialog);
             _inventoryDialog.OpenForItemTarget(_session, item);
             UpdateBlockingState();
         }
-        else if (item.Definition.Behaviors.Any(b => b.Trigger is "throw_hit" or "shatter"))
+        else if (item.Def.Behaviors.Any(b => b.Trigger is BehaviorTriggers.ThrowHit or BehaviorTriggers.Shatter))
         {
             BeginTargeting(item, TargetingActionKind.ThrowItem);
         }
@@ -1728,13 +1729,8 @@ public partial class DungeonSceneController : Control
         if (groundItem != null)
         {
             var snapshot = _session.GroundItem(groundItem.ItemInstanceId);
-            if (_session.Execute(new PickUpCommand()))
-            {
+            if (SubmitHeroAction(new PickUpCommand()))
                 PlayPickupFlightAnimation(snapshot, pos);
-                _renderer.RefreshDynamicState();
-                _camera.UpdateHeroPosition(DungeonRenderer.GridToWorldCenter(_session.Hero.Position));
-                RefreshHud();
-            }
         }
         else if (pos == map.ExitPos && !map.IsExitLocked)
         {
@@ -1749,9 +1745,9 @@ public partial class DungeonSceneController : Control
     /// <summary>原版拾取抛物线飞向背包按钮动画。</summary>
     private void PlayPickupFlightAnimation(ItemInstance item, GridPoint worldCell)
     {
-        string sid = item.Definition.SpriteSheetId ?? "base:items_sheet";
+        string sid = item.Def.SpriteSheetId ?? BaseVisualIds.ItemsSheet;
         if (!_app.Data.Database.Sprites.TryGet(sid, out var sheet)) return;
-        var tex = _app.Textures.GetNamedFrame(sheet, item.Definition.IconKey ?? "default");
+        var tex = _app.Textures.GetNamedFrame(sheet, item.Def.IconKey ?? SpriteKeys.Default);
         if (tex == null) return;
 
         Vector2 startScreen = _renderer.GridToScreenPosition(worldCell);
@@ -1781,15 +1777,37 @@ public partial class DungeonSceneController : Control
         tween.TweenCallback(Callable.From(() => flyer.QueueFree()));
     }
 
-    private void ExecuteSimpleCommand(IGameCommand cmd)
+    private void ExecuteSimpleCommand(IGameCommand cmd) => SubmitHeroAction(cmd);
+
+    /// <summary>
+    /// 统一提交英雄指令并对齐动画时序：有英雄动作或飞行弹道时先刷新镜头与 HUD，
+    /// 等 <see cref="DungeonRenderer.HeroAnimationFinished"/> 触发后再推进怪物与环境回合。
+    /// </summary>
+    /// <param name="cmd">要执行的英雄指令。</param>
+    /// <returns>是否成功消耗英雄时间执行。</returns>
+    private bool SubmitHeroAction(IGameCommand cmd)
     {
-        if (_session.State != SessionState.Playing || _renderer.IsVisualTimelineBusy) return;
-        if (_session.Execute(cmd))
-        {
-            _renderer.RefreshDynamicState();
-            _camera.UpdateHeroPosition(DungeonRenderer.GridToWorldCenter(_session.Hero.Position));
+        if (_session.State != SessionState.Playing || _renderer.IsVisualTimelineBusy || _session.HasPendingWorldTurns)
+            return false;
+        if (!_session.BeginHeroAction(cmd))
+            return false;
+
+        _camera.UpdateHeroPosition(DungeonRenderer.GridToWorldCenter(_session.Hero.Position));
+        if (!_renderer.IsHeroAnimating && _session.HasPendingWorldTurns)
+            CompletePendingWorldTurnsIfReady();
+        else
             RefreshHud();
-        }
+        return true;
+    }
+
+    private void CompletePendingWorldTurnsIfReady()
+    {
+        if (!_session.HasPendingWorldTurns || _renderer.IsHeroAnimating) return;
+        _session.CompletePendingWorldTurns();
+        _renderer.RefreshDynamicState();
+        _camera.UpdateHeroPosition(DungeonRenderer.GridToWorldCenter(_session.Hero.Position));
+        _input.NotifyWorldTurnCompleted();
+        RefreshHud();
     }
 
     private void ToggleInventory()
@@ -1808,7 +1826,8 @@ public partial class DungeonSceneController : Control
     {
         if (!IsInstanceValid(_floatingTextLayer)) return;
         Vector2 screenPos = _renderer.GetGlobalTransformWithCanvas() * req.WorldPos;
-        _floatingTextLayer.Show(screenPos, req, _uiScale);
+        float cameraZoom = IsInstanceValid(_camera) ? _camera.Zoom.X : _uiScale;
+        _floatingTextLayer.Show(screenPos, req, _uiScale, cameraZoom);
     }
 
     private void OnExamineOrSearchPressed()
@@ -1869,7 +1888,7 @@ public partial class DungeonSceneController : Control
         if (item == null || _session.State != SessionState.Playing) return;
         if (cell == _session.Hero.Position && kind != TargetingActionKind.ActivateArtifact)
         {
-            AppendLog(_app.BbCode("ui.target.invalid_self"));
+            AppendLog("$ui.target.invalid_self");
             return;
         }
 

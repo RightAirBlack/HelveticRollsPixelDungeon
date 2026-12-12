@@ -46,6 +46,7 @@ public partial class DungeonInputController : Node
     private string? _heldMoveAction;
     private GridPoint _heldMoveDir;
     private double _heldMoveTimer;
+    private bool _advancingFromTurnComplete;
 
     private bool _waitKeyHeld;
     private double _waitKeyHoldTime;
@@ -263,6 +264,22 @@ public partial class DungeonInputController : Node
             }
         }
 
+        if (_heldMoveAction != null && _heldMoveDir != default)
+        {
+            if (!kb.IsActionHeld(_heldMoveAction))
+            {
+                _heldMoveAction = null;
+                _heldMoveDir = default;
+            }
+            else if (_heldMoveTimer > 0)
+            {
+                _heldMoveTimer -= delta;
+            }
+        }
+
+        if (IsAnimationBlocking || Session.HasPendingWorldTurns)
+            return;
+
         if (IsResting)
         {
             ProcessResting(delta);
@@ -275,22 +292,10 @@ public partial class DungeonInputController : Node
             return;
         }
 
-        if (_heldMoveAction != null && _heldMoveDir != default)
+        if (_heldMoveAction != null && _heldMoveDir != default && _heldMoveTimer <= 0)
         {
-            if (!kb.IsActionHeld(_heldMoveAction))
-            {
-                _heldMoveAction = null;
-                _heldMoveDir = default;
-            }
-            else
-            {
-                _heldMoveTimer -= delta;
-                if (_heldMoveTimer <= 0)
-                {
-                    _heldMoveTimer = MoveHoldRepeatInterval;
-                    ExecuteAndNotify(new MoveCommand(_heldMoveDir));
-                }
-            }
+            _heldMoveTimer = MoveHoldRepeatInterval;
+            ExecuteAndNotify(new MoveCommand(_heldMoveDir));
         }
 
         if (_pendingAction != PendingWalkAction.None)
@@ -343,6 +348,7 @@ public partial class DungeonInputController : Node
                     CancelAutoWalk();
                     return;
                 }
+                if (Session.HasPendingWorldTurns) return;
                 if (hero.Hp < _walkLastHp || CheckSpottedNewEnemyAndUpdate())
                 {
                     CancelAutoWalk();
@@ -353,7 +359,7 @@ public partial class DungeonInputController : Node
             }
             case PendingWalkAction.InteractFacility:
             {
-                if (_walkGoal is not { } facPos || !map.TryGetFacilityAt(facPos, out var fac) || !fac.Definition.IsInteractable)
+                if (_walkGoal is not { } facPos || !map.TryGetFacilityAt(facPos, out var fac) || !fac.Def.IsInteractable)
                 {
                     CancelAutoWalk();
                     return;
@@ -370,6 +376,7 @@ public partial class DungeonInputController : Node
                     CancelAutoWalk();
                     return;
                 }
+                if (Session.HasPendingWorldTurns) return;
                 if (hero.Hp < _walkLastHp || CheckSpottedNewEnemyAndUpdate())
                 {
                     CancelAutoWalk();
@@ -398,6 +405,7 @@ public partial class DungeonInputController : Node
                     CancelAutoWalk();
                     return;
                 }
+                if (Session.HasPendingWorldTurns) return;
                 if (hero.Position == goal)
                 {
                     CompleteArrivalAction(goal);
@@ -541,6 +549,7 @@ public partial class DungeonInputController : Node
             return;
         }
 
+        if (Session.HasPendingWorldTurns) return;
         if (Session.State != SessionState.Playing)
         {
             StopAutoExplore();
@@ -620,9 +629,9 @@ public partial class DungeonInputController : Node
             if (_exploreIgnoredItems.Contains(ground.Position)) continue;
             if (!Session.Map.Explored[Session.Map.Index(ground.Position)]) continue;
             var item = Session.GroundItem(ground.ItemInstanceId);
-            if (!item.Definition.Stackable) continue;
+            if (!item.Def.Stackable) continue;
             if (hero.Inventory.Items.Any(inv =>
-                    inv.Definition.Id == item.Definition.Id
+                    inv.Def.Id == item.Def.Id
                     && inv.UpgradeLevel == item.UpgradeLevel
                     && inv.IsIdentified == item.IsIdentified))
                 return true;
@@ -979,7 +988,7 @@ public partial class DungeonInputController : Node
         }
 
         // 可交互设施：相邻则直接交互，已探索的远距离设施则走至相邻格后交互。
-        if (map.TryGetFacilityAt(target, out var fac) && fac.Definition.IsInteractable)
+        if (map.TryGetFacilityAt(target, out var fac) && fac.Def.IsInteractable)
         {
             if (heroPos.ChebyshevDistance(target) == 1)
             {
@@ -1071,21 +1080,86 @@ public partial class DungeonInputController : Node
 
     private bool ExecuteAndNotify(IGameCommand command)
     {
-        if (Session == null) return false;
+        if (Session == null || Session.HasPendingWorldTurns || (Renderer?.IsVisualTimelineBusy ?? false)) return false;
         int prevDepth = Session.Map.Depth;
-        bool ok = Session.Execute(command);
+        bool ok = Session.BeginHeroAction(command);
         if (ok)
         {
-            if (!ReferenceEquals(Session, _trackedSession) || Session.Map.Depth != prevDepth || _pendingAction == PendingWalkAction.None)
-            {
-                _trackedSession = Session;
-                _trackedDepth = Session.Map.Depth;
-                _knownVisibleEnemyIds = GetVisibleEnemyIds();
-            }
-            Renderer?.RefreshDynamicState();
             Camera?.UpdateHeroPosition(DungeonRenderer.GridToWorldCenter(Session.Hero.Position));
+            if ((Renderer == null || !Renderer.IsHeroAnimating) && Session.HasPendingWorldTurns)
+            {
+                Session.CompletePendingWorldTurns();
+                if (!ReferenceEquals(Session, _trackedSession) || Session.Map.Depth != prevDepth || _pendingAction == PendingWalkAction.None)
+                {
+                    _trackedSession = Session;
+                    _trackedDepth = Session.Map.Depth;
+                    _knownVisibleEnemyIds = GetVisibleEnemyIds();
+                }
+                Renderer?.RefreshDynamicState();
+                Camera?.UpdateHeroPosition(DungeonRenderer.GridToWorldCenter(Session.Hero.Position));
+            }
             CommandExecuted?.Invoke();
         }
         return ok;
+    }
+
+    /// <summary>
+    /// 在英雄动画结束并推进完挂起的世界回合后，刷新视野敌情，
+    /// 并同帧无缝衔接自动探索、长距离寻路或长按连续移动，消除每步之间的空等停顿。
+    /// </summary>
+    public void NotifyWorldTurnCompleted()
+    {
+        if (Session == null) return;
+        if (!ReferenceEquals(Session, _trackedSession) || Session.Map.Depth != _trackedDepth || _pendingAction == PendingWalkAction.None)
+        {
+            _trackedSession = Session;
+            _trackedDepth = Session.Map.Depth;
+            _knownVisibleEnemyIds = GetVisibleEnemyIds();
+        }
+        else if (Session.Hero.Hp < _walkLastHp || CheckSpottedNewEnemyAndUpdate())
+        {
+            CancelAutoWalk();
+        }
+
+        if (_advancingFromTurnComplete || IsUiBlocking || Session.State != SessionState.Playing
+            || Session.HasPendingWorldTurns || (Renderer?.IsVisualTimelineBusy ?? false))
+            return;
+
+        _advancingFromTurnComplete = true;
+        try
+        {
+            if (IsAutoExploring)
+            {
+                _exploreStepTimer = 0;
+                ProcessAutoExplore(0);
+                return;
+            }
+
+            if (_pendingAction != PendingWalkAction.None)
+            {
+                _walkStepTimer = 0;
+                ProcessAutoWalkStep();
+                return;
+            }
+
+            if (_heldMoveAction != null && _heldMoveDir != default)
+            {
+                var kb = GameApp.Instance.Settings.KeyBindings;
+                if (!kb.IsActionHeld(_heldMoveAction))
+                {
+                    _heldMoveAction = null;
+                    _heldMoveDir = default;
+                }
+                else if (_heldMoveTimer <= 0)
+                {
+                    _heldMoveTimer = MoveHoldRepeatInterval;
+                    ExecuteAndNotify(new MoveCommand(_heldMoveDir));
+                }
+            }
+        }
+        finally
+        {
+            _advancingFromTurnComplete = false;
+        }
     }
 }

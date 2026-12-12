@@ -47,11 +47,11 @@ public sealed class JournalManager(string directory, ISaveStorage? storage = nul
             var target = badge.ConditionTarget;
             int progress = badge.ConditionType switch
             {
-                "item_seen" => target == null ? Progress.SeenItems.Count : Progress.SeenItems.ContainsKey(target) ? 1 : 0,
-                "mob_killed" => target == null ? Progress.KilledMobs.Values.Sum() : Progress.KilledMobs.GetValueOrDefault(target),
-                "depth_reached" => Progress.MaxDepthReached,
-                "craft_count" => Progress.TotalCraftCount,
-                "victory" => Progress.Victories,
+                BadgeConditions.ItemSeen => target == null ? Progress.SeenItems.Count : Progress.SeenItems.ContainsKey(target) ? 1 : 0,
+                BadgeConditions.MobKilled => target == null ? Progress.KilledMobs.Values.Sum() : Progress.KilledMobs.GetValueOrDefault(target),
+                BadgeConditions.DepthReached => Progress.MaxDepthReached,
+                BadgeConditions.CraftCount => Progress.TotalCraftCount,
+                BadgeConditions.Victory => Progress.Victories,
                 _ => -1
             };
             if (progress >= Math.Max(1, badge.ConditionCount) && Progress.UnlockedBadges.Add(badge.Id)) unlocked.Add(badge.Id);

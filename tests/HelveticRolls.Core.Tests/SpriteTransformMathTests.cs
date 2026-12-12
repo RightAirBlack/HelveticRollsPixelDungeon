@@ -11,7 +11,7 @@ public class SpriteTransformMathTests
     [InlineData(64, 128, 64, 0.25, 2)]
     public void DensityPreservesLogicalSizeAndBottomCenter(int w, int h, double density, double scale, int height)
     {
-        var sheet = new SpriteSheetDefinition { Id = "test:sheet", PixelsPerTile = density };
+        var sheet = new SpriteSheetDef { Id = "test:sheet", PixelsPerTile = density };
         Assert.Equal(new ResolvedSpriteTransform(scale, scale, 1, height, -8, -height * 16),
             SpriteTransformMath.Compute(sheet, w, h));
     }
@@ -19,7 +19,7 @@ public class SpriteTransformMathTests
     [Fact]
     public void ScalePivotAndOffsetsUseTheTargetPixelGrid()
     {
-        var sheet = new SpriteSheetDefinition { Id = "test:sheet", Scale = [1.5, 0.75], Pivot = [0.25, 1],
+        var sheet = new SpriteSheetDef { Id = "test:sheet", Scale = [1.5, 0.75], Pivot = [0.25, 1],
             OffsetTiles = [0.125, -0.5] };
         Assert.Equal(new ResolvedSpriteTransform(3, 1.5, 1.5, 1.5, -8, -64),
             SpriteTransformMath.Compute(sheet, 16, 32, 32));

@@ -58,7 +58,7 @@ public class ModScriptTests
         Assert.Contains("hello altar", test.Messages);
         Assert.Contains("remove", test.Messages);
         Assert.Equal(14, game.Hero.Hp);
-        Assert.Equal(6, game.Hero.Inventory.Items.Where(i => i.Definition.Id == "base:throwing_stone").Sum(i => i.Quantity));
+        Assert.Equal(6, game.Hero.Inventory.Items.Where(i => i.Def.Id == "base:throwing_stone").Sum(i => i.Quantity));
     }
 
     [Fact]
@@ -205,7 +205,7 @@ public class ModScriptTests
         game.Hero.Stats.SetBase("base:attack_min", 2);
         game.Hero.Stats.SetBase("base:attack_max", 2);
         var weapon = game.Item("worn_shortsword");
-        game.Hero.Stats.SetBase("base:strength", weapon.Definition.StrengthRequirement);
+        game.Hero.Stats.SetBase("base:strength", weapon.Def.StrengthRequirement);
         var stone = game.Item("throwing_stone");
         int count = stone.Quantity;
         Assert.False(game.Execute(new ThrowItemCommand(stone.Id, pos)));
@@ -215,8 +215,8 @@ public class ModScriptTests
         int dealt = 100 - rat.Hp;
         Assert.Contains("melee:" + dealt, test.Messages);
         Assert.Equal(0, dealt % 2);
-        Assert.InRange(dealt, 2 * (2 + (int)weapon.Definition.BaseValues["attack_min"]),
-            2 * (2 + (int)weapon.Definition.BaseValues["attack_max"]));
+        Assert.InRange(dealt, 2 * (2 + (int)weapon.Def.BaseValues["attack_min"]),
+            2 * (2 + (int)weapon.Def.BaseValues["attack_max"]));
         Assert.Equal(game.Hero.MaxHp, game.Hero.Hp);
     }
 

@@ -18,7 +18,7 @@ public class ShippedSpritesIntegrityTests
         Assert.Empty(db.ValidateReferences());
         using var catalog = JsonDocument.Parse(File.ReadAllBytes(Path.Combine(root.FullName, "docs", "asset_catalog.json")));
         var sewers = catalog.RootElement.GetProperty("environment").GetProperty("regions").GetProperty("sewers");
-        SpriteSheetDefinition CheckTexture(JsonElement asset)
+        SpriteSheetDef CheckTexture(JsonElement asset)
         {
             string path = asset.GetProperty("path").GetString()!;
             Assert.StartsWith("res://assets/environment/sewers/", path);

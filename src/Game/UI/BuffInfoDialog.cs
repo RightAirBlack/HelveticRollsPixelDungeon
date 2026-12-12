@@ -7,14 +7,14 @@ namespace HelveticRollsPixelDungeon.UI;
 
 public partial class BuffInfoDialog : Control
 {
-    private const int UiScale = 3;
     private readonly GameApp _app = GameApp.Instance;
 
-    private PanelContainer _panel = null!;
+    private AdaptiveWindowHandle _adaptiveHandle = null!;
+    private Buff? _buff;
     private TextureRect _iconRect = null!;
     private Label _titleLabel = null!;
     private Label _durationLabel = null!;
-    private RichTextLabel _descLabel = null!;
+    private PixelRichText _descLabel = null!;
 
     public event Action? Closed;
 
@@ -37,14 +37,13 @@ public partial class BuffInfoDialog : Control
         AddChild(center);
         center.SetAnchorsAndOffsetsPreset(LayoutPreset.FullRect);
 
-        _panel = new PanelContainer { MouseFilter = MouseFilterEnum.Stop };
-        _panel.AddThemeStyleboxOverride("panel", PixelUiFactory.GetChromeStyle(ChromeType.Window, UiScale));
-        center.AddChild(_panel);
+        var panel = new PanelContainer { MouseFilter = MouseFilterEnum.Stop };
+        center.AddChild(panel);
         PixelUiFactory.ConfigureFullscreenModal(this);
 
         var box = new VBoxContainer();
         box.AddThemeConstantOverride("separation", 10);
-        _panel.AddChild(box);
+        panel.AddChild(box);
 
         var header = new HBoxContainer();
         header.AddThemeConstantOverride("separation", 10);
@@ -62,57 +61,52 @@ public partial class BuffInfoDialog : Control
         var nameCol = new VBoxContainer { SizeFlagsHorizontal = SizeFlags.ExpandFill };
         header.AddChild(nameCol);
 
-        _titleLabel = new Label();
-        _titleLabel.AddThemeFontSizeOverride("font_size", 20);
+        _titleLabel = new Label { AutowrapMode = TextServer.AutowrapMode.WordSmart };
         _titleLabel.AddThemeColorOverride("font_color", new Color(1f, 0.88f, 0.45f));
         nameCol.AddChild(_titleLabel);
 
-        _durationLabel = new Label();
-        _durationLabel.AddThemeFontSizeOverride("font_size", 13);
+        _durationLabel = new Label { AutowrapMode = TextServer.AutowrapMode.WordSmart };
         _durationLabel.AddThemeColorOverride("font_color", new Color(0.75f, 0.9f, 1f));
         nameCol.AddChild(_durationLabel);
 
-        _descLabel = new RichTextLabel
-        {
-            BbcodeEnabled = true,
-            FitContent = true,
-            SizeFlagsVertical = SizeFlags.ExpandFill
-        };
+        _descLabel = new PixelRichText();
         box.AddChild(_descLabel);
+        _adaptiveHandle = AdaptiveWindowHelper.Bind(this, panel, _descLabel, new()
+        {
+            BaseLogicalWidth = 125f,
+            CompactMinLogicalWidth = 96f,
+            OnApplyLayout = ApplyLayout
+        });
+    }
+
+    /// <summary>按当前边框倍率重新取图，标题与剩余回合随正文一起缩放。</summary>
+    private void ApplyLayout(AdaptiveWindowLayout layout)
+    {
+        if (_buff == null) return;
+        _iconRect.Texture = PixelUiFactory.GetBuffIcon(_buff, large: true, scale: layout.ChromeScale);
+        _iconRect.Visible = _iconRect.Texture != null;
+        _iconRect.CustomMinimumSize = Vector2.One * (16f * layout.ChromeScale + 8f);
+        _titleLabel.AddThemeFontSizeOverride("font_size", layout.FontSize + 4);
+        _durationLabel.AddThemeFontSizeOverride("font_size", Math.Max(12, layout.FontSize - 3));
     }
 
     public void Open(Buff buff)
     {
-        var viewSize = GetViewportRect().Size;
-        if (viewSize.X <= 1f || viewSize.Y <= 1f) viewSize = new Vector2(1152f, 648f);
-        int scale = PixelUiFactory.GetEffectiveUiScale(viewSize);
-        int chromeScale = Math.Clamp(scale, 2, 3);
-        float panelW = PixelUiFactory.ComputeAdaptiveWindowWidth(viewSize, scale, ChromeType.Window, chromeScale, 125f, 0f, 0.88f);
-        _panel.CustomMinimumSize = new Vector2(panelW, 0f);
-        _panel.AddThemeStyleboxOverride("panel", PixelUiFactory.GetChromeStyle(ChromeType.Window, chromeScale));
-
-        if (PixelUiFactory.GetBuffIcon(buff, large: true, scale: UiScale) is { } iconTex)
-        {
-            _iconRect.Texture = iconTex;
-            _iconRect.Visible = true;
-        }
-        else
-        {
-            _iconRect.Visible = false;
-        }
-
-        _titleLabel.Text = _app.Text(buff.Definition.NameKey);
+        _buff = buff;
+        _titleLabel.Text = _app.Text(buff.Def.NameKey);
         _durationLabel.Text = buff.Remaining > 0
             ? _app.Text("ui.buff_info.remaining", new Dictionary<string, object?> { ["turns"] = buff.Remaining })
             : _app.Text("ui.buff_info.permanent");
-        _descLabel.Text = _app.BbCode(buff.Definition.DescriptionKey);
+        _descLabel.SetRichText($"${buff.Def.DescriptionKey}");
         Visible = true;
+        _adaptiveHandle.RequestRelayout();
     }
 
     public void Close()
     {
         if (!Visible) return;
         Visible = false;
+        _buff = null;
         Closed?.Invoke();
     }
 

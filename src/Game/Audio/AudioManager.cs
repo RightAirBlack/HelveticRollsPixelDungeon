@@ -1,5 +1,6 @@
 using Godot;
 using HelveticRolls.Core.Actors;
+using HelveticRolls.Core.Data;
 using HelveticRolls.Core.Events;
 using HelveticRollsPixelDungeon.Bootstrap;
 
@@ -226,8 +227,8 @@ public partial class AudioManager : Node
 
         _subscriptions.Add(session.Events.Subscribe<ItemPickedUpEvent>(e =>
         {
-            if (e.DefinitionId == "base:gold") PlaySfx("gold");
-            else if (e.DefinitionId == "base:dewdrop") PlaySfx("dewdrop");
+            if (e.DefId == BaseItemIds.Gold) PlaySfx("gold");
+            else if (e.DefId == BaseItemIds.Dewdrop) PlaySfx("dewdrop");
             else PlaySfx("item");
         }));
 
@@ -271,7 +272,7 @@ public partial class AudioManager : Node
         if (_boundSession == null) return;
         string? bgm = _boundSession.Region.BgmId;
         if (depth == _boundSession.Region.BossDepth
-            && _boundSession.Region.Extra.TryGetValue("boss_bgm_id", out var bossBgm))
+            && _boundSession.Region.Extra.TryGetValue(RegionKeys.BossBgmId, out var bossBgm))
             bgm = bossBgm.GetString();
         PlayBgm(bgm);
     }

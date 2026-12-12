@@ -1,4 +1,5 @@
 using HelveticRolls.Core.Common;
+using HelveticRolls.Core.Data;
 
 namespace HelveticRolls.Core.World.Generation;
 
@@ -23,9 +24,9 @@ public sealed class StandardDecorationStrategy : IDecorationStrategy
                 if (weights.Length == 0) break;
                 switch (random.PickWeighted(weights))
                 {
-                    case "water": pools.Add(room.Center); break;
-                    case "grass": thickets.Add(room.Center); break;
-                    case "treasure": map[room.Center] = TerrainType.Pedestal; break;
+                    case GenerationIds.Water: pools.Add(room.Center); break;
+                    case GenerationIds.Grass: thickets.Add(room.Center); break;
+                    case GenerationIds.Treasure: map[room.Center] = TerrainType.Pedestal; break;
                 }
             }
 

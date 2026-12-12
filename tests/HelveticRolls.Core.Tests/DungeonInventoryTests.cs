@@ -23,7 +23,7 @@ public class DungeonInventoryTests
         Assert.True(game.Execute(new ThrowItemCommand(stone.Id, new(3, 4))));
         Assert.True(game.Execute(new MoveCommand(new(1, 0))));
         Assert.Equal(TerrainType.Grass, game.Map[game.Hero.Position]);
-        var tossed = game.Map.GroundItems.Single(i => game.GroundItem(i.ItemInstanceId).Definition.Id == stone.Definition.Id);
+        var tossed = game.Map.GroundItems.Single(i => game.GroundItem(i.ItemInstanceId).Def.Id == stone.Def.Id);
         Assert.True(game.Execute(new PickUpCommand(tossed.ItemInstanceId)));
         Assert.Equal(2, stone.Quantity);
         Assert.Equal(stone.Id, inventory.QuickSlots[2]);

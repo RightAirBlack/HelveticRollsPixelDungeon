@@ -16,30 +16,37 @@ public sealed class ModLoader(IDataFileProvider files)
         CommentHandling = JsonCommentHandling.Skip, AllowTrailingCommas = true
     };
 
+    /// <summary>按依赖顺序合并基础包和启用的模组，并收集本地化文本与脚本文件。</summary>
+    /// <param name="baseDirectory">基础数据包的根目录。</param>
+    /// <param name="modsDirectory">包含各个模组子目录的目录。</param>
+    /// <param name="locale">本地化服务的初始语言。</param>
+    /// <returns>本次加载的数据快照与模组信息。</returns>
     public LoadedGameData Load(string baseDirectory, string modsDirectory, string locale = "zh_CN")
     {
         var packages = LoadOrder(baseDirectory, modsDirectory);
         var database = new GameDatabase(
-            Registry<StatDefinition>("stats", packages), Registry<RegionDefinition>("regions", packages),
-            Registry<HeroDefinition>("heroes", packages), Registry<MobDefinition>("mobs", packages),
-            Registry<ItemDefinition>("items", packages), Registry<BuffDefinition>("buffs", packages),
-            Registry<LootTableDefinition>("loot_tables", packages), Registry<SpriteSheetDefinition>("sprites", packages))
+            Registry<StatDef>(DataCategories.Stats, packages), Registry<RegionDef>(DataCategories.Regions, packages),
+            Registry<HeroDef>(DataCategories.Heroes, packages), Registry<MobDef>(DataCategories.Mobs, packages),
+            Registry<ItemDef>(DataCategories.Items, packages), Registry<BuffDef>(DataCategories.Buffs, packages),
+            Registry<LootTableDef>(DataCategories.LootTables, packages), Registry<SpriteSheetDef>(DataCategories.Sprites, packages))
         {
-            Enchantments = Registry<EnchantmentDefinition>("enchantments", packages),
-            AlchemyRecipes = Registry<AlchemyRecipeDefinition>("alchemy_recipes", packages),
-            GuideEntries = Registry<GuideEntryDefinition>("guidebook", packages),
-            Badges = Registry<BadgeDefinition>("badges", packages),
-            Changelogs = Registry<ChangelogVersionDefinition>("changelogs", packages),
-            Facilities = Registry<FacilityDefinition>("facilities", packages)
+            Enchantments = Registry<EnchantmentDef>(DataCategories.Enchantments, packages),
+            AlchemyRecipes = Registry<AlchemyRecipeDef>(DataCategories.AlchemyRecipes, packages),
+            GuideEntries = Registry<GuideEntryDef>(DataCategories.Guidebook, packages),
+            Badges = Registry<BadgeDef>(DataCategories.Badges, packages),
+            Changelogs = Registry<ChangelogVersionDef>(DataCategories.Changelogs, packages),
+            Facilities = Registry<FacilityDef>(DataCategories.Facilities, packages)
         };
-        var styles = Registry<RichTextStyle>("richtext", packages);
+        var styles = Registry<RichTextStyleDef>(DataCategories.RichText, packages);
+        var emojis = Registry<RichTextEmojiDef>(DataCategories.Emojis, packages);
         var localization = new JsonLocalizationService(locale);
         foreach (var package in packages)
-            foreach (string path in JsonFiles(package, "i18n"))
+            foreach (string path in JsonFiles(package, DataCategories.I18n))
                 ReadObjects(path, obj => localization.Merge(Path.GetFileNameWithoutExtension(path), obj));
 
-        return new(database, packages.Select(p => p.Manifest).ToImmutableList(), localization, styles, new(styles))
+        return new(database, packages.Select(p => p.Manifest).ToImmutableList(), localization, styles, new(styles, emojis))
         {
+            Emojis = emojis,
             ScriptFiles = packages.SelectMany(ReadScripts).ToImmutableList()
         };
     }
@@ -53,8 +60,8 @@ public sealed class ModLoader(IDataFileProvider files)
         {
             try
             {
-                CheckPhysicalPath(package.Directory, "scripts");
-                string dir = root + "scripts";
+                CheckPhysicalPath(package.Directory, DataCategories.Scripts);
+                string dir = root + DataCategories.Scripts;
                 // 物理目录只枚举一层，避免递归进入链接；虚拟提供器的 Files 默认递归。
                 var entries = files is PhysicalFileProvider
                     ? (Directory.Exists(dir) ? Directory.EnumerateFiles(dir) : []) : files.Files(dir);
@@ -65,7 +72,7 @@ public sealed class ModLoader(IDataFileProvider files)
             }
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidDataException)
             {
-                return [new(id, "scripts", null, ex.Message)];
+                return [new(id, DataCategories.Scripts, null, ex.Message)];
             }
         }
         return paths.Select(relative =>
@@ -102,9 +109,9 @@ public sealed class ModLoader(IDataFileProvider files)
     private List<Package> LoadOrder(string baseDirectory, string modsDirectory)
     {
         var root = ReadPackage(baseDirectory, "manifest.json");
-        if (root.Manifest.Id != "base" || root.Manifest.Dependencies.Count != 0)
+        if (root.Manifest.Id != DataCategories.BaseNamespace || root.Manifest.Dependencies.Count != 0)
             throw new InvalidDataException("The base package must have ID base and load independently.");
-        Dictionary<string, Package> enabled = new(StringComparer.Ordinal) { ["base"] = root };
+        Dictionary<string, Package> enabled = new(StringComparer.Ordinal) { [DataCategories.BaseNamespace] = root };
         foreach (string directory in files.Directories(modsDirectory).Order(StringComparer.Ordinal))
         {
             if (!files.FileExists(Join(directory, "mod.json"))) continue;
@@ -122,7 +129,7 @@ public sealed class ModLoader(IDataFileProvider files)
         // 基础包固定为第一项。每次只在所有依赖都已完成的候选中按 load_order、id 取第一项；
         // 不能把整个结果按这两项再排序，否则会把低 load_order 的子包移到依赖之前。
         List<Package> ordered = [root];
-        HashSet<string> done = new(StringComparer.Ordinal) { "base" };
+        HashSet<string> done = new(StringComparer.Ordinal) { DataCategories.BaseNamespace };
         var pending = enabled.Values.Where(p => p != root).OrderBy(p => p.Manifest.LoadOrder)
             .ThenBy(p => p.Manifest.Id, StringComparer.Ordinal).ToList();
         while (pending.Count > 0)
@@ -160,7 +167,12 @@ public sealed class ModLoader(IDataFileProvider files)
         return new(manifest, directory);
     }
 
-    private IDataRegistry<T> Registry<T>(string category, List<Package> packages) where T : Definition
+    /// <summary>按加载顺序替换或修补同 ID 的 JSON 记录，再解码并校验最终定义。</summary>
+    /// <typeparam name="T">当前目录中的定义类型。</typeparam>
+    /// <param name="category">数据包内的定义目录名。</param>
+    /// <param name="packages">已按依赖和优先级排序的数据包。</param>
+    /// <returns>记录每个定义最后写入来源的只读注册表。</returns>
+    private IDefRegistry<T> Registry<T>(string category, List<Package> packages) where T : Def
     {
         Dictionary<string, Entry> entries = new(StringComparer.Ordinal);
         foreach (var package in packages)
@@ -169,7 +181,7 @@ public sealed class ModLoader(IDataFileProvider files)
                 ReadObjects(path, obj =>
                 {
                     string id = obj["id"]?.GetValue<string>() ?? throw new JsonException("Missing id.");
-                    if (category == "richtext")
+                    if (category is DataCategories.RichText or DataCategories.Emojis)
                     {
                         if (!RichTextFormatter.IsTagName(id)) throw new JsonException($"Invalid semantic tag: {id}.");
                     }
@@ -190,23 +202,32 @@ public sealed class ModLoader(IDataFileProvider files)
                 });
         }
 
-        return new DataRegistry<T>(entries.Select(pair =>
+        return new DefRegistry<T>(entries.Select(pair =>
         {
             var entry = pair.Value;
-            var definition = Decode<T>(entry.Json, $"{entry.Path} ({pair.Key})");
-            if (definition is SpriteSheetDefinition sprite)
+            var def = Decode<T>(entry.Json, $"{entry.Path} ({pair.Key})");
+            if (def is RichTextStyleDef { Color: { } color } && !RichTextFormatter.IsColor(color))
+                throw new InvalidDataException($"{entry.Path} ({pair.Key}): Expected a #RRGGBB color.");
+            if (def is RichTextEmojiDef emoji)
+            {
+                if (string.IsNullOrWhiteSpace(emoji.Text) && string.IsNullOrWhiteSpace(emoji.Sprite))
+                    throw new InvalidDataException($"{entry.Path} ({pair.Key}): Emoji requires text or a sprite.");
+                if (emoji.Scale is float scale && (scale <= 0 || !float.IsFinite(scale)))
+                    throw new InvalidDataException($"{entry.Path} ({pair.Key}): Emoji scale must be positive and finite.");
+            }
+            if (def is SpriteSheetDef sprite)
             {
                 try { SpriteTransformMath.Validate(sprite); }
                 catch (ArgumentException ex) { throw new InvalidDataException($"{entry.Path} ({pair.Key}): {ex.Message}", ex); }
             }
-            if (definition is StatDefinition stat)
+            if (def is StatDef stat)
             {
                 double min = stat.MinValue ?? double.NegativeInfinity;
                 double max = stat.MaxValue ?? double.PositiveInfinity;
                 if (min > max || (stat.IsInteger && Math.Ceiling(min) > Math.Floor(max)))
                     throw new InvalidDataException($"{entry.Path} ({pair.Key}): The stat range contains no valid values.");
             }
-            return (definition, entry.Source);
+            return (def, entry.Source);
         }));
     }
 
@@ -258,7 +279,7 @@ public sealed class ModLoader(IDataFileProvider files)
 
     private static T Decode<T>(JsonNode node, string path)
     {
-        try { return node.Deserialize<T>(DefinitionJson.Options) ?? throw new JsonException("The definition is null."); }
+        try { return node.Deserialize<T>(DefJson.Options) ?? throw new JsonException("The definition is null."); }
         catch (JsonException ex) { throw new InvalidDataException($"{path}: {ex.Message}", ex); }
     }
 }

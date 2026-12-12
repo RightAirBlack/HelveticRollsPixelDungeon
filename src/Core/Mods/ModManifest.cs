@@ -20,7 +20,8 @@ public sealed record ModManifest
 public sealed record ModScriptFile(string ModId, string Path, string? Source, string? Error = null);
 
 public sealed record LoadedGameData(GameDatabase Database, ImmutableList<ModManifest> LoadedMods,
-    JsonLocalizationService Localization, IDataRegistry<RichTextStyle> Styles, RichTextFormatter RichText)
+    JsonLocalizationService Localization, IDefRegistry<RichTextStyleDef> Styles, RichTextFormatter RichText)
 {
+    public IDefRegistry<RichTextEmojiDef> Emojis { get; init; } = new DefRegistry<RichTextEmojiDef>([]);
     public ImmutableList<ModScriptFile> ScriptFiles { get; init; } = [];
 }

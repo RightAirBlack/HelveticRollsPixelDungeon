@@ -69,8 +69,6 @@ public partial class FloatingTextLayer : Control
         public float TimeLeft { get; set; }
     }
 
-    private Texture2D? _iconSheet;
-    private readonly Dictionary<FloatingTextIcon, AtlasTexture> _iconFrames = [];
     private readonly List<ActiveEntry> _active = [];
     private readonly Dictionary<string, List<ActiveEntry>> _stacks = new(StringComparer.Ordinal);
 
@@ -78,7 +76,6 @@ public partial class FloatingTextLayer : Control
     {
         MouseFilter = MouseFilterEnum.Ignore;
         SetAnchorsPreset(LayoutPreset.FullRect);
-        LoadIconSheet();
     }
 
     public override void _ExitTree() => Clear();
@@ -94,25 +91,42 @@ public partial class FloatingTextLayer : Control
         _stacks.Clear();
     }
 
-    public void Show(Vector2 screenPos, FloatingTextRequest req, int uiScale)
+    /// <summary>
+    /// 在指定屏幕坐标生成一条 HUD 飘字，结合相机缩放与 UI 缩放预放大 7×7 像素图标以贴合字号。
+    /// </summary>
+    /// <param name="screenPos">目标锚定的屏幕坐标。</param>
+    /// <param name="req">飘字文本、颜色、图标与叠放键。</param>
+    /// <param name="uiScale">当前 HUD 整数倍缩放。</param>
+    /// <param name="cameraZoom">当前地牢相机缩放倍率（<= 0 时回退至 uiScale）。</param>
+    public void Show(Vector2 screenPos, FloatingTextRequest req, int uiScale, float cameraZoom = 0f)
     {
-        int iconScale = Math.Clamp(uiScale, 2, 4);
+        float worldScale = cameraZoom > 0.1f ? cameraZoom : Math.Clamp(uiScale, 2, 4);
+        float effectiveScale = Math.Clamp(MathF.Max(worldScale, uiScale), 2f, 6f);
+        bool hasText = !string.IsNullOrEmpty(req.Text);
+        bool isAscii = hasText && IsAscii(req.Text);
+        int fontSize = isAscii
+            ? Math.Clamp((int)MathF.Round(effectiveScale * 5f + 3f), 16, 30)
+            : Math.Clamp((int)MathF.Round(effectiveScale * 5f + 4f), 17, 30);
+        int iconScale = hasText
+            ? Math.Clamp((int)MathF.Ceiling(MathF.Max(effectiveScale, (fontSize + 4f) / IconSize)), 3, 6)
+            : Math.Clamp((int)MathF.Round(effectiveScale) + 1, 4, 6);
+
         var container = new HBoxContainer
         {
             MouseFilter = MouseFilterEnum.Ignore,
             Alignment = BoxContainer.AlignmentMode.Center
         };
-        container.AddThemeConstantOverride("separation", Math.Max(2, iconScale));
+        container.AddThemeConstantOverride("separation", Math.Max(3, iconScale));
 
         TextureRect? iconRect = null;
-        if (GetIconTexture(req.Icon) is { } iconTex)
+        if (GetScaledIconTexture(req.Icon, iconScale) is { } iconTex)
         {
             float iconPx = IconSize * iconScale;
             iconRect = new TextureRect
             {
                 Texture = iconTex,
-                ExpandMode = TextureRect.ExpandModeEnum.IgnoreSize,
-                StretchMode = TextureRect.StretchModeEnum.KeepAspectCentered,
+                ExpandMode = TextureRect.ExpandModeEnum.KeepSize,
+                StretchMode = TextureRect.StretchModeEnum.KeepCentered,
                 TextureFilter = TextureFilterEnum.Nearest,
                 CustomMinimumSize = new Vector2(iconPx, iconPx),
                 SizeFlagsVertical = SizeFlags.ShrinkCenter,
@@ -123,13 +137,8 @@ public partial class FloatingTextLayer : Control
         }
 
         Label? label = null;
-        if (!string.IsNullOrEmpty(req.Text))
+        if (hasText)
         {
-            bool isAscii = IsAscii(req.Text);
-            int fontSize = isAscii
-                ? Math.Clamp(uiScale * 4 + 4, 14, 22)
-                : Math.Clamp(uiScale * 4 + 4, 15, 22);
-
             label = new Label
             {
                 Text = req.Text,
@@ -177,7 +186,7 @@ public partial class FloatingTextLayer : Control
         {
             Container = container,
             StackKey = req.StackKey,
-            RiseSpeed = 36f * (iconScale * 0.5f),
+            RiseSpeed = 16f * effectiveScale,
             ShouldScale = req.ShouldScale,
             TimeLeft = Lifespan
         };
@@ -284,36 +293,20 @@ public partial class FloatingTextLayer : Control
         }
     }
 
-    private void LoadIconSheet()
-    {
-        if (_iconSheet != null) return;
-        _iconSheet = GD.Load<Texture2D>(IconsPath);
-        if (_iconSheet == null)
-            GD.PushWarning($"[UI] Failed to load floating text icons texture: {IconsPath}");
-    }
-
-    private AtlasTexture? GetIconTexture(FloatingTextIcon icon)
+    private static Texture2D? GetScaledIconTexture(FloatingTextIcon icon, int scale)
     {
         if (icon == FloatingTextIcon.None) return null;
-        if (_iconFrames.TryGetValue(icon, out var cached)) return cached;
-
-        if (_iconSheet == null) LoadIconSheet();
-        if (_iconSheet == null) return null;
+        var src = PixelUiFactory.GetSourceImage(IconsPath);
+        if (src == null) return null;
 
         int index = (int)icon;
-        int cols = Math.Max(1, _iconSheet.GetWidth() / IconSize);
+        int cols = Math.Max(1, src.GetWidth() / IconSize);
         int x = (index % cols) * IconSize;
         int y = (index / cols) * IconSize;
-        if (x + IconSize > _iconSheet.GetWidth() || y + IconSize > _iconSheet.GetHeight())
+        if (x + IconSize > src.GetWidth() || y + IconSize > src.GetHeight())
             return null;
 
-        var atlas = new AtlasTexture
-        {
-            Atlas = _iconSheet,
-            Region = new Rect2(x, y, IconSize, IconSize)
-        };
-        _iconFrames[icon] = atlas;
-        return atlas;
+        return PixelUiFactory.GetScaledTexture(IconsPath, new Rect2I(x, y, IconSize, IconSize), scale);
     }
 
     private static bool IsAscii(string text)

@@ -1,9 +1,11 @@
 using System.Collections.Immutable;
 using System.Text;
 using System.Text.Json;
+using System.Text.Json.Nodes;
 using System.Text.Json.Serialization;
 using HelveticRolls.Core.Actors;
 using HelveticRolls.Core.Behaviors;
+using HelveticRolls.Core.Data;
 using HelveticRolls.Core.Events;
 using HelveticRolls.Core.Items;
 using HelveticRolls.Core.Mods;
@@ -73,6 +75,43 @@ public sealed class SaveManager
         return Path.Combine(_savesDirectory, $"slot_{slot}.json");
     }
 
+    /// <summary>兼容 DefinitionId 改名为 DefId 前写入的存档和排行榜，避免旧键 definition_id 导致定义 ID 丢失。</summary>
+    /// <typeparam name="T">存档或排行榜的数据类型。</typeparam>
+    /// <param name="json">文件中的原始 JSON 文本。</param>
+    /// <returns>反序列化后的数据，根节点为空时返回默认值。</returns>
+    internal static T? DeserializeCompat<T>(string json)
+    {
+        if (!json.Contains("\"definition_id\"", StringComparison.Ordinal))
+            return JsonSerializer.Deserialize<T>(json, JsonOptions);
+
+        var root = JsonNode.Parse(json);
+        if (root is null) return default;
+
+        MigrateDefinitionIds(root);
+        return root.Deserialize<T>(JsonOptions);
+    }
+
+    /// <summary>递归迁移嵌套对象和数组中的旧键，已有 def_id 时保留其原值。</summary>
+    /// <param name="node">当前待迁移的 JSON 节点。</param>
+    private static void MigrateDefinitionIds(JsonNode? node)
+    {
+        if (node is JsonObject obj)
+        {
+            if (obj.TryGetPropertyValue("definition_id", out var id) && !obj.ContainsKey("def_id"))
+            {
+                obj.Remove("definition_id");
+                obj["def_id"] = id;
+            }
+            foreach (var property in obj)
+                MigrateDefinitionIds(property.Value);
+        }
+        else if (node is JsonArray array)
+        {
+            foreach (var child in array)
+                MigrateDefinitionIds(child);
+        }
+    }
+
     /// <summary>枚举全部 4 个槽位摘要，损坏的 JSON 会标记 IsCorrupted 而不会抛出异常。</summary>
     public IReadOnlyList<SaveSlotInfo> ListSlots()
     {
@@ -87,7 +126,7 @@ public sealed class SaveManager
             }
             try
             {
-                var data = JsonSerializer.Deserialize<SaveGameData>(_storage.ReadText(path), JsonOptions);
+                var data = DeserializeCompat<SaveGameData>(_storage.ReadText(path));
                 if (data == null)
                 {
                     list.Add(new SaveSlotInfo { Slot = slot, Exists = true, IsCorrupted = true, ErrorMessage = "Save content is empty." });
@@ -105,11 +144,11 @@ public sealed class SaveManager
                     Level = data.Level,
                     Seed = data.Seed,
                     ArmorTier = data.SavedArmorTier ?? ArmorTierResolver.ResolveById(
-                        data.Hero.Inventory.Items.FirstOrDefault(i => i.EquippedSlot == EquipmentSlot.Armor)?.DefinitionId),
-                    Hp = legacyStats ? (int)stats.GetValueOrDefault("base:hp") : data.Hp,
-                    MaxHp = legacyStats ? (int)stats.GetValueOrDefault("base:max_hp") : data.MaxHp,
-                    Strength = legacyStats ? (int)stats.GetValueOrDefault("base:strength") : data.Strength,
-                    Experience = legacyStats ? (int)stats.GetValueOrDefault("base:exp") : data.Experience,
+                        data.Hero.Inventory.Items.FirstOrDefault(i => i.EquippedSlot == EquipmentSlot.Armor)?.DefId),
+                    Hp = legacyStats ? (int)stats.GetValueOrDefault(BaseStatIds.Hp) : data.Hp,
+                    MaxHp = legacyStats ? (int)stats.GetValueOrDefault(BaseStatIds.MaxHp) : data.MaxHp,
+                    Strength = legacyStats ? (int)stats.GetValueOrDefault(BaseStatIds.Strength) : data.Strength,
+                    Experience = legacyStats ? (int)stats.GetValueOrDefault(BaseStatIds.Exp) : data.Experience,
                     ExperienceToNextLevel = data.ExperienceToNextLevel,
                     Depth = data.Depth,
                     RegionId = data.RegionId,
@@ -150,7 +189,7 @@ public sealed class SaveManager
         SaveGameData? data;
         try
         {
-            data = JsonSerializer.Deserialize<SaveGameData>(_storage.ReadText(path), JsonOptions);
+            data = DeserializeCompat<SaveGameData>(_storage.ReadText(path));
         }
         catch (Exception ex)
         {
@@ -219,7 +258,7 @@ public sealed class SaveManager
 
         foreach (var mod in currentMods)
         {
-            if (!savedIds.Contains(mod.Id) && mod.Id != "base")
+            if (!savedIds.Contains(mod.Id) && mod.Id != DataCategories.BaseNamespace)
             {
                 warnings.Add(new SaveWarning("mod_added",
                     $"Newly enabled mod \"{mod.Id}\" (v{mod.Version}) was absent from this save.",

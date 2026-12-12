@@ -490,19 +490,19 @@ public partial class SettingsDialog : Control
         AddTabTitle(box, _app.Text("ui.settings.data.title"), scale);
 
         string savesDir = ProjectSettings.GlobalizePath("user://saves");
-        var info = new RichTextLabel
-        {
-            BbcodeEnabled = true,
-            FitContent = true,
-            ScrollActive = false
-        };
-        info.AddThemeFontSizeOverride("normal_font_size", Math.Clamp(scale * 3 + 5, 12, 16));
+        var info = new PixelRichText { BaseFontSize = Math.Clamp(scale * 3 + 5, 12, 16) };
 
         var modNames = string.Join("、", _app.Data.LoadedMods.Select(m => $"{m.Name} ({m.Id} v{m.Version})"));
-        info.Text =
-            $"[color=#FFE488]{_app.Text("ui.settings.data.saves_path")}[/color]\n{savesDir}\n\n" +
-            $"[color=#FFE488]{_app.Text("ui.settings.data.mods_path")}[/color]\n{_app.Files.GlobalizedModsPath}\n\n" +
-            $"[color=#FFE488]{_app.Text("ui.settings.data.loaded_mods", new Dictionary<string, object?> { ["count"] = _app.Data.LoadedMods.Count })}[/color]\n{modNames}";
+        info.SetRichText(
+            "[color #FFE488]$ui.settings.data.saves_path[/color]\n{savesPath}\n\n" +
+            "[color #FFE488]$ui.settings.data.mods_path[/color]\n{modsPath}\n\n" +
+            "[color #FFE488]$ui.settings.data.loaded_mods[/color]\n{modNames}", new
+            {
+                savesPath = GameApp.EscapeRichTextLiteral(savesDir),
+                modsPath = GameApp.EscapeRichTextLiteral(_app.Files.GlobalizedModsPath),
+                count = _app.Data.LoadedMods.Count,
+                modNames = GameApp.EscapeRichTextLiteral(modNames)
+            });
         box.AddChild(info);
 
         var (reloadBtn, _) = PixelUiFactory.CreateStyledButton(

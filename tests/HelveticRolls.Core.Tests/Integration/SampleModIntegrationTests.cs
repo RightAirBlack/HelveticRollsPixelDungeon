@@ -78,11 +78,11 @@ public sealed class SampleModIntegrationTests
         Assert.True(session.Map.AddFacility(displayInstance));
         Assert.True(session.Map.TryGetFacilityAt(displayPos, out _));
         Assert.Single(session.Map.GetFacilitiesByTag("sweet"));
-        Assert.Equal("display-01", session.Map.FindNearestFacility(session.Hero.Position, f => f.Definition.Id == displayDef.Id)!.Id);
+        Assert.Equal("display-01", session.Map.FindNearestFacility(session.Hero.Position, f => f.Def.Id == displayDef.Id)!.Id);
 
         // 互动展示台获得“奶油瑞士卷”。
         Assert.True(session.Execute(new InteractCommand(displayPos)));
-        var roll = session.Hero.Inventory.Items.FirstOrDefault(i => i.Definition.Id == "swiss_roll_sample:swiss_roll_cake");
+        var roll = session.Hero.Inventory.Items.FirstOrDefault(i => i.Def.Id == "swiss_roll_sample:swiss_roll_cake");
         Assert.NotNull(roll);
 
         // 英雄先扣血、消耗饥饿，再吃瑞士卷验证内置 restore_hunger + JS sweet_blessing 同时生效。

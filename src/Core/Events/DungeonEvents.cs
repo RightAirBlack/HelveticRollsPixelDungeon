@@ -7,23 +7,23 @@ public sealed record CombatEvent(string AttackerId, string TargetId, bool Hit, b
 public sealed record BuffChangedEvent(string ActorId, string BuffId, bool Applied) : IGameEvent;
 public sealed record HealthChangedEvent(string ActorId, int Delta, string Cause) : IGameEvent;
 public sealed record LevelUpEvent(string HeroId, int Level) : IGameEvent;
-public sealed record ItemDroppedEvent(string InstanceId, string DefinitionId, GridPoint Position) : IGameEvent;
+public sealed record ItemDroppedEvent(string InstanceId, string DefId, GridPoint Position) : IGameEvent;
 public sealed record BossChargeEvent(string MobId, GridPoint Center, int Radius, int Turns, string MessageKey) : IGameEvent;
 public sealed record RegionClearedEvent(string RegionId, int Depth) : IGameEvent;
 public sealed record FloorChangedEvent(int Depth) : IGameEvent;
 
-public sealed record ItemIdentifiedEvent(string InstanceId, string DefinitionId) : IGameEvent;
-public sealed record ItemPickedUpEvent(string InstanceId, string DefinitionId) : IGameEvent;
-public sealed record ItemUsedEvent(string InstanceId, string DefinitionId) : IGameEvent;
+public sealed record ItemIdentifiedEvent(string InstanceId, string DefId) : IGameEvent;
+public sealed record ItemPickedUpEvent(string InstanceId, string DefId) : IGameEvent;
+public sealed record ItemUsedEvent(string InstanceId, string DefId) : IGameEvent;
 public sealed record EnchantmentTriggeredEvent(string AttackerId, string TargetId, string EnchantmentId, string Kind) : IGameEvent;
 public sealed record AlchemyPotOpenedEvent(GridPoint Position, int HeroEnergy) : IGameEvent;
 public sealed record AlchemyCraftedEvent(string RecipeId, string OutputItemId, int OutputCount, int RemainingEnergy) : IGameEvent;
-public sealed record ItemEnergizedEvent(string ItemDefinitionId, int EnergyGained, int TotalEnergy) : IGameEvent;
-public sealed record ProjectileFiredEvent(string SourceId, string ItemDefinitionId, GridPoint From, GridPoint To, string Kind) : IGameEvent;
-public sealed record MobKilledEvent(string MobDefinitionId, GridPoint Position) : IGameEvent;
+public sealed record ItemEnergizedEvent(string ItemDefId, int EnergyGained, int TotalEnergy) : IGameEvent;
+public sealed record ProjectileFiredEvent(string SourceId, string ItemDefId, GridPoint From, GridPoint To, string Kind) : IGameEvent;
+public sealed record MobKilledEvent(string MobDefId, GridPoint Position) : IGameEvent;
 
 // 阶段 5：纯数据视觉/音效领域事件（零 Godot 依赖），供渲染层与音频层还原原版打击与演出细节。
-public sealed record ItemVisualActionEvent(string ActorId, string ItemDefinitionId, string ActionKind, GridPoint Position, string? SoundId = null) : IGameEvent;
+public sealed record ItemVisualActionEvent(string ActorId, string ItemDefId, string ActionKind, GridPoint Position, string? SoundId = null) : IGameEvent;
 public sealed record BeamVisualEvent(string SourceId, GridPoint From, GridPoint To, string BeamKind, string? ColorHex = null) : IGameEvent;
 public sealed record LightningArcsEvent(string SourceId, IReadOnlyList<(GridPoint From, GridPoint To)> Arcs) : IGameEvent;
 public sealed record ConeVisualEvent(string SourceId, GridPoint Origin, GridPoint Target, IReadOnlyList<GridPoint> Cells, string ConeKind) : IGameEvent;

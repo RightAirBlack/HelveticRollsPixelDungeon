@@ -34,7 +34,7 @@ public partial class MainMenuController : Control
     private PanelContainer _modsPanel = null!;
     private Label _modsTitleLabel = null!;
     private Label _modsPathLabel = null!;
-    private RichTextLabel _modsBodyLabel = null!;
+    private PixelRichText _modsBodyLabel = null!;
     private SettingsDialog _settingsDialog = null!;
     private RankingsDialog _rankingsDialog = null!;
     private JournalDialog _journalDialog = null!;
@@ -368,7 +368,6 @@ public partial class MainMenuController : Control
         center.SetAnchorsAndOffsetsPreset(LayoutPreset.FullRect);
 
         _modsPanel = new PanelContainer { MouseFilter = MouseFilterEnum.Stop };
-        _modsPanel.AddThemeStyleboxOverride("panel", PixelUiFactory.GetChromeStyle(ChromeType.Window, 3));
         center.AddChild(_modsPanel);
 
         var box = new VBoxContainer();
@@ -387,7 +386,7 @@ public partial class MainMenuController : Control
         };
         header.AddChild(icon);
 
-        _modsTitleLabel = new Label { SizeFlagsHorizontal = SizeFlags.ExpandFill };
+        _modsTitleLabel = new Label { SizeFlagsHorizontal = SizeFlags.ExpandFill, AutowrapMode = TextServer.AutowrapMode.WordSmart };
         _modsTitleLabel.AddThemeFontSizeOverride("font_size", 22);
         _modsTitleLabel.AddThemeColorOverride("font_color", new Color(1f, 0.88f, 0.45f));
         header.AddChild(_modsTitleLabel);
@@ -396,12 +395,23 @@ public partial class MainMenuController : Control
         _modsPathLabel.AddThemeFontSizeOverride("font_size", 14);
         box.AddChild(_modsPathLabel);
 
-        _modsBodyLabel = new RichTextLabel
-        {
-            BbcodeEnabled = true,
-            SizeFlagsVertical = SizeFlags.ExpandFill
-        };
+        _modsBodyLabel = new PixelRichText { FitContent = false, ScrollActive = true, SizeFlagsVertical = SizeFlags.ExpandFill };
         box.AddChild(_modsBodyLabel);
+        AdaptiveWindowHelper.Bind(_modsOverlay, _modsPanel, _modsBodyLabel, new()
+        {
+            BaseLogicalWidth = 200f,
+            MaxViewportHeightRatio = 0.82f,
+            LimitRichTextHeight = false,
+            OnApplyLayout = ApplyModsLayout
+        });
+    }
+
+    /// <summary>保留列表窗口高度，长路径换行后由列表滚动显示其余条目。</summary>
+    private void ApplyModsLayout(AdaptiveWindowLayout layout)
+    {
+        var margins = PixelUiFactory.GetChromeMargins(ChromeType.Window, layout.ChromeScale);
+        float height = MathF.Min(160f * layout.Scale, layout.MaxContentHeight + margins.Top + margins.Bottom);
+        _modsPanel.CustomMinimumSize = new Vector2(layout.PanelWidth, height);
     }
 
     private void BuildSettingsDialog()
@@ -475,24 +485,22 @@ public partial class MainMenuController : Control
             ["path"] = _app.Files.GlobalizedModsPath
         });
 
-        var lines = new List<string>();
+        var lines = new List<(string Source, object? Args)>();
         foreach (var mod in _app.Data.LoadedMods)
         {
             string scriptCount = mod.Scripts.Count > 0 ? $" (JS: {mod.Scripts.Count})" : "";
-            lines.Add($"• [b]{mod.Id}[/b] v{mod.Version} — {mod.Name}{scriptCount}");
+            lines.Add(("• [b]{id}[/b] v{version} — {name}{scriptCount}", new
+            {
+                id = GameApp.EscapeRichTextLiteral(mod.Id),
+                version = GameApp.EscapeRichTextLiteral(mod.Version),
+                name = GameApp.EscapeRichTextLiteral(mod.Name),
+                scriptCount
+            }));
         }
         if (_app.Data.LoadedMods.Count <= 1)
-            lines.Add($"\n[color=#AAAAAA]{_app.Text("ui.menu.no_external_mods")}[/color]");
+            lines.Add(("\n[color #AAAAAA]$ui.menu.no_external_mods[/color]", null));
 
-        _modsBodyLabel.Text = string.Join("\n", lines);
-        var viewSize = GetViewportRect().Size;
-        if (viewSize.X <= 1f || viewSize.Y <= 1f) viewSize = new Vector2(1152f, 648f);
-        int scale = PixelUiFactory.GetEffectiveUiScale(viewSize);
-        int chromeScale = Math.Clamp(scale, 2, 3);
-        float panelW = PixelUiFactory.ComputeAdaptiveWindowWidth(viewSize, scale, ChromeType.Window, chromeScale, 200f, 0f, 0.88f);
-        float panelH = MathF.Min(160f * scale, viewSize.Y * 0.82f);
-        _modsPanel.CustomMinimumSize = new Vector2(panelW, panelH);
-        _modsPanel.AddThemeStyleboxOverride("panel", PixelUiFactory.GetChromeStyle(ChromeType.Window, chromeScale));
+        _modsBodyLabel.SetRichTextLines(lines);
         _modsOverlay.Visible = true;
     }
 

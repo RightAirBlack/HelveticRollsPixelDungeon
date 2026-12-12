@@ -8,7 +8,7 @@ namespace HelveticRolls.Core.Tests;
 
 public class LevelGenerationTests
 {
-    private static readonly RegionDefinition Region = TestPacks.Load(("base/regions/test.json", """
+    private static readonly RegionDef Region = TestPacks.Load(("base/regions/test.json", """
         {"id":"base:test","min_depth":1,"max_depth":5,"boss_depth":5,
          "map_size":{"min_width":34,"max_width":42,"min_height":29,"max_height":35},
          "extra":{"generator_id":"standard_rooms","boss_generator_id":"sewer_boss","min_rooms":6,"max_rooms":9,
@@ -205,7 +205,7 @@ public class LevelGenerationTests
 
     private sealed class CustomArena : ILevelGenerator
     {
-        public void Generate(LevelMap map, RegionDefinition region, IRandomSource random) =>
+        public void Generate(LevelMap map, RegionDef region, IRandomSource random) =>
             map.PlaceStairs(new(1, 1), new(2, 1));
     }
 }

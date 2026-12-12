@@ -52,9 +52,9 @@ public sealed record SaveLoadResult(bool Success, GameSession? Session, SaveGame
 
 public sealed record SavedStatModifier(string SourceId, string StatId, StatOperation Operation, double Value, int Priority);
 
-public sealed record SavedBuff(string DefinitionId, int Remaining, int Age, float? BleedLevel = null);
+public sealed record SavedBuff(string DefId, int Remaining, int Age, float? BleedLevel = null);
 
-public sealed record SavedItem(string Id, string DefinitionId, int Quantity, int UpgradeLevel, bool IsIdentified,
+public sealed record SavedItem(string Id, string DefId, int Quantity, int UpgradeLevel, bool IsIdentified,
     EquipmentSlot? EquippedSlot = null, BlessedType BlessedType = BlessedType.Normal, bool BlessedTypeKnown = false,
     string? EnchantmentId = null, int Charges = 0, int MaxCharges = 0, double PartialCharge = 0,
     float Durability = 0, float MaxDurability = 0, Dictionary<string, int>? Aspects = null,
@@ -84,7 +84,7 @@ public sealed record SavedHero
 public sealed record SavedFacility
 {
     public required string Id { get; init; }
-    public required string DefinitionId { get; init; }
+    public required string DefId { get; init; }
     public required GridPoint Position { get; init; }
     public required TerrainType GroundTerrain { get; init; }
     public required string State { get; init; }
@@ -94,7 +94,7 @@ public sealed record SavedFacility
 public sealed record SavedMob
 {
     public required string Id { get; init; }
-    public required string DefinitionId { get; init; }
+    public required string DefId { get; init; }
     public required GridPoint Position { get; init; }
     public double Time { get; init; }
     public double TickRemainder { get; init; }

@@ -23,7 +23,7 @@
 - **元素气体渲染**：`src/Game/Rendering/Effects/BlobRenderer.cs` 将 Core 层各类活跃 `Blob` 格点渲染为分层像素气体/火焰/电弧与水面特效。
 - **原版事件特效工厂**：`src/Game/Rendering/Effects/VanillaFxFactory.cs` 负责投射物飞行、射线光束（`Beam`）、扇形锥区（`ConeAOE`）、受击闪白、水花波纹与爆炸光效。
 - **视觉时序队列（`src/Game/Rendering/Effects/VisualSequenceQueue.cs`）**：捕获投射物飞行耗时（上限 `0.45s`）并延后同回合产生的受击飘字、流血、死亡动画与音效；`DungeonRenderer.SyncActors()` 在有飞行延迟时先保留死者精灵并标记 `IsDying` 排队播死亡动画，随后再调用 `EndTurnCapture()`。
-- **事件驱动音效**：`src/Game/Audio/AudioManager.cs` 订阅 Core 事件播放打击、爆炸、法杖、投掷与 Buff 音效（其中英雄 `BuffChangedEvent` 依据 `BuffDefinition.IsNegative` 决定是否播放 `"debuff"`）。
+- **事件驱动音效**：`src/Game/Audio/AudioManager.cs` 订阅 Core 事件播放打击、爆炸、法杖、投掷与 Buff 音效（其中英雄 `BuffChangedEvent` 依据 `BuffDef.IsNegative` 决定是否播放 `"debuff"`）。
 - **`src/Game/Rendering/PixelParticleSystem.cs`**：挂载在 `FxLayer`（上限 420 粒子），复刻原版 `Speck.java` 35 种 `SpeckType`（来自 `res://assets/effects/specks.png` 7×7 网格）和 23 种 `ParticleKind` 样式，外加 `EmitRipple`、`EmitSearchRing`、`EmitSleepZzz`。
 - **`src/Game/Rendering/ItemVisualEffects.cs`**：
   - 优先读取物品 JSON `extra` 中的 `glow_color`（Hex）、`glow_period`（秒）、`glow_particle`（对应 `ParticleKind` 枚举名）。

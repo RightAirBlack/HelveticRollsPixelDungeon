@@ -6,13 +6,13 @@ namespace HelveticRolls.Core.World.Generation;
 
 internal static class LevelFeatures
 {
-    internal static int Integer(RegionDefinition region, string field, int fallback) =>
+    internal static int Integer(RegionDef region, string field, int fallback) =>
         region.Extra.TryGetValue(field, out var value) ? value.GetInt32() : fallback;
 
     internal static void CarveFissures(LevelGenerationContext context)
     {
         var (map, region, random) = (context.Map, context.Region, context.Random);
-        double density = region.Extra.TryGetValue("chasm_density", out var field) ? field.GetDouble() : 0.10;
+        double density = region.Extra.TryGetValue(RegionKeys.ChasmDensity, out var field) ? field.GetDouble() : 0.10;
         if (!(density >= 0 && density <= 1))
             throw new InvalidDataException($"{region.Id}: chasm_density must be between zero and one.");
         if (density == 0) return;
@@ -40,13 +40,13 @@ internal static class LevelFeatures
         }
     }
 
-    internal static void Decorate(LevelMap map, RegionDefinition region, IRandomSource random,
+    internal static void Decorate(LevelMap map, RegionDef region, IRandomSource random,
         IEnumerable<GridPoint> area, double defaultWater, double defaultGrass,
         List<GridPoint>? poolSeeds = null, List<GridPoint>? grassSeeds = null)
     {
         double Density(string key, double fallback) =>
             region.Extra.TryGetValue(key, out var value) ? value.GetDouble() : fallback;
-        double water = Density("water_density", defaultWater), grass = Density("grass_density", defaultGrass);
+        double water = Density(RegionKeys.WaterDensity, defaultWater), grass = Density(RegionKeys.GrassDensity, defaultGrass);
         if (!(water >= 0 && grass >= 0 && water + grass <= 1))
             throw new InvalidDataException($"{region.Id}: Water and grass densities must be nonnegative and sum to at most one.");
         var floors = area.Where(p => map[p] == TerrainType.Floor).ToList();
@@ -81,9 +81,9 @@ internal static class LevelFeatures
         }
     }
 
-    internal static void FindPlacements(LevelMap map, RegionDefinition region)
+    internal static void FindPlacements(LevelMap map, RegionDef region)
     {
-        var seen = ShadowcastFov.Scan(map, map.EntrancePos, Integer(region, "entrance_view_radius", 8));
+        var seen = ShadowcastFov.Scan(map, map.EntrancePos, Integer(region, RegionKeys.EntranceViewRadius, 8));
         var area = map.Rooms.Count > 0 ? map.Rooms.SelectMany(room => room.Points())
             : new GridRect(1, 1, map.Width - 2, map.Height - 2).Points();
         foreach (var p in area)

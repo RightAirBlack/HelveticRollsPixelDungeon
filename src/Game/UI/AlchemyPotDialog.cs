@@ -167,7 +167,7 @@ public partial class AlchemyPotDialog : Control
         rootCol.AddChild(benchRow);
 
         float slotSide = Math.Clamp(28f * scale, 52f, 84f);
-        int heroStr = (int)_session!.Hero.Stats.GetFinal("base:strength");
+        int heroStr = (int)_session!.Hero.Stats.GetFinal(BaseStatIds.Strength);
 
         // 左侧输入槽区 + 清空/重复小按钮
         var leftCol = new VBoxContainer { Alignment = BoxContainer.AlignmentMode.Center };
@@ -220,7 +220,7 @@ public partial class AlchemyPotDialog : Control
         toolsRow.AddChild(repeatBtn);
 
         // 匹配全部配方（最多展示 3 条匹配结果）
-        var placed = _inputs.Where(x => x != null).Select(x => x!.Definition).ToArray();
+        var placed = _inputs.Where(x => x != null).Select(x => x!.Def).ToArray();
         var matches = AlchemyRecipeMatcher.FindMatches(_app.Data.Database, placed).Take(3).ToList();
 
         var midCol = new VBoxContainer { Alignment = BoxContainer.AlignmentMode.Center };
@@ -255,7 +255,7 @@ public partial class AlchemyPotDialog : Control
                 var outSlot = new ItemSlotControl(slotSide, Math.Max(2, scale - 1));
                 if (_app.Data.Database.Items.TryGet(recipe.OutputItemId, out var outDef))
                 {
-                    var tex = ItemDisplayHelper.ResolveDefinitionIcon(_app, outDef);
+                    var tex = ItemDisplayHelper.ResolveDefIcon(_app, outDef);
                     var corner = ItemDisplayHelper.ResolveCornerIconTexture(outDef.Id);
                     string title = _app.Text(outDef.NameKey);
                     int previewCount = EstimatePreviewCount(recipe, outDef);
@@ -268,7 +268,7 @@ public partial class AlchemyPotDialog : Control
                         clickable: true,
                         qtyBadge: previewCount > 1 ? previewCount.ToString() : null,
                         tooltip: title);
-                    outSlot.SlotPressed += () => OpenItemInfoModal(title, tex, corner, _app.BbCode(outDef.DescriptionKey));
+                    outSlot.SlotPressed += () => OpenItemInfoModal(title, tex, corner, $"${outDef.DescriptionKey}");
                 }
                 else
                 {
@@ -329,7 +329,7 @@ public partial class AlchemyPotDialog : Control
         energyRow.AddChild(plusBtn);
     }
 
-    private Control CreateCombineWidget(AlchemyRecipeDefinition? recipe, int scale, int chromeScale)
+    private Control CreateCombineWidget(AlchemyRecipeDef? recipe, int scale, int chromeScale)
     {
         var box = new VBoxContainer { Alignment = BoxContainer.AlignmentMode.Center };
         box.AddThemeConstantOverride("separation", 2);
@@ -439,13 +439,12 @@ public partial class AlchemyPotDialog : Control
         PixelUiFactory.ConfigureFullscreenModal(overlay);
     }
 
-    private void OpenItemInfoModal(string title, Texture2D? tex, Texture2D? corner, string bbcodeDesc)
+    private void OpenItemInfoModal(string title, Texture2D? tex, Texture2D? corner, string descriptionSource)
     {
         CloseOverlay(ref _itemInfoOverlay);
         Vector2 viewSize = GetViewportRect().Size;
         if (viewSize.X <= 1f || viewSize.Y <= 1f) viewSize = new Vector2(1152f, 648f);
         int scale = PixelUiFactory.GetEffectiveUiScale(viewSize);
-        int chromeScale = Math.Clamp(scale, 2, 3);
 
         var overlay = new ColorRect { Color = new Color(0f, 0f, 0f, 0.58f) };
         _itemInfoOverlay = overlay;
@@ -461,9 +460,7 @@ public partial class AlchemyPotDialog : Control
         center.SetAnchorsAndOffsetsPreset(LayoutPreset.FullRect);
         overlay.AddChild(center);
 
-        float panelW = PixelUiFactory.ComputeAdaptiveWindowWidth(viewSize, scale, ChromeType.Window, chromeScale, 130f, 0f, 0.86f);
-        var panel = new PanelContainer { CustomMinimumSize = new Vector2(panelW, 0f), MouseFilter = MouseFilterEnum.Stop };
-        panel.AddThemeStyleboxOverride("panel", PixelUiFactory.GetChromeStyle(ChromeType.Window, chromeScale));
+        var panel = new PanelContainer { MouseFilter = MouseFilterEnum.Stop };
         center.AddChild(panel);
 
         var box = new VBoxContainer();
@@ -484,19 +481,18 @@ public partial class AlchemyPotDialog : Control
             SizeFlagsHorizontal = SizeFlags.ExpandFill,
             AutowrapMode = TextServer.AutowrapMode.WordSmart
         };
-        titleLbl.AddThemeFontSizeOverride("font_size", Math.Clamp(scale * 5 + 3, 15, 22));
         titleLbl.AddThemeColorOverride("font_color", new Color(1f, 0.88f, 0.35f));
         header.AddChild(titleLbl);
 
-        var descLbl = new RichTextLabel
-        {
-            BbcodeEnabled = true,
-            FitContent = true,
-            ScrollActive = false,
-            Text = bbcodeDesc
-        };
-        descLbl.AddThemeFontSizeOverride("normal_font_size", Math.Clamp(scale * 4 + 3, 13, 18));
+        var descLbl = new PixelRichText();
+        descLbl.SetRichText(descriptionSource);
         box.AddChild(descLbl);
+        AdaptiveWindowHelper.Bind(overlay, panel, descLbl, new()
+        {
+            BaseLogicalWidth = 130f,
+            MaxViewportWidthRatio = 0.86f,
+            OnApplyLayout = layout => titleLbl.AddThemeFontSizeOverride("font_size", Math.Clamp(layout.Scale * 5 + 3, 15, 22))
+        });
 
         PixelUiFactory.ConfigureFullscreenModal(overlay);
     }
@@ -511,12 +507,12 @@ public partial class AlchemyPotDialog : Control
         Refresh();
     }
 
-    private int EstimatePreviewCount(AlchemyRecipeDefinition recipe, ItemDefinition outDef)
+    private int EstimatePreviewCount(AlchemyRecipeDef recipe, ItemDef outDef)
     {
-        if (outDef.Id == "base:arcane_resin" && _inputs[0] is { } wand)
+        if (outDef.Id == BaseItemIds.ArcaneResin && _inputs[0] is { } wand)
             return Math.Max(2, 2 * (1 + Math.Max(0, wand.UpgradeLevel)));
-        if (outDef.Id == "base:liquid_metal" && _inputs[0] is { } missile)
-            return Math.Max(2, 5 * Math.Max(1, missile.Definition.Tier + 1) * (1 << Math.Min(3, Math.Max(0, missile.UpgradeLevel))) / 4);
+        if (outDef.Id == BaseItemIds.LiquidMetal && _inputs[0] is { } missile)
+            return Math.Max(2, 5 * Math.Max(1, missile.Def.Tier + 1) * (1 << Math.Min(3, Math.Max(0, missile.UpgradeLevel))) / 4);
         return recipe.OutputCount;
     }
 
@@ -563,7 +559,7 @@ public partial class AlchemyPotDialog : Control
             _app.Text("ui.alchemy.energize_pick"),
             item => inv.EquippedSlotOf(item) == null
                     && !item.IsCursed
-                    && AlchemyRecipeMatcher.GetEnergyValue(item.Definition) > 0,
+                    && AlchemyRecipeMatcher.GetEnergyValue(item.Def) > 0,
             picked =>
             {
                 if (_session.Execute(new EnergizeItemCommand(picked.Id)))
@@ -590,7 +586,7 @@ public partial class AlchemyPotDialog : Control
         {
             if (_lastInputIds[i] is not { } defId) continue;
             var item = inv.Items.FirstOrDefault(x =>
-                x.Definition.Id == defId
+                x.Def.Id == defId
                 && inv.EquippedSlotOf(x) == null
                 && !x.IsCursed
                 && usedCounts.GetValueOrDefault(x.Id) < x.Quantity);
@@ -603,11 +599,11 @@ public partial class AlchemyPotDialog : Control
         Refresh();
     }
 
-    private void CraftRecipe(AlchemyRecipeDefinition recipe)
+    private void CraftRecipe(AlchemyRecipeDef recipe)
     {
         if (_session == null) return;
         for (int i = 0; i < 3; i++)
-            _lastInputIds[i] = _inputs[i]?.Definition.Id;
+            _lastInputIds[i] = _inputs[i]?.Def.Id;
 
         var ids = _inputs.Where(x => x != null).Select(x => x!.Id).ToArray();
         if (_session.Execute(new CraftAlchemyCommand(recipe.Id, ids)))

@@ -9,7 +9,7 @@ namespace HelveticRolls.Core.Tests;
 public class SewerDataTests
 {
     [Fact]
-    public void PhysicalPackResolvesEveryDefinitionBehaviorParameterAndBothLocalesIndependently()
+    public void PhysicalPackResolvesEveryDefBehaviorParameterAndBothLocalesIndependently()
     {
         var db = DungeonScenario.Shipped().Database;
         var registry = BehaviorRegistry.CreateDefault();
@@ -45,9 +45,9 @@ public class SewerDataTests
         var zh = ReadLocale("zh_CN");
         var en = ReadLocale("en_US");
         Assert.Equal(zh.Keys.Order(), en.Keys.Order());
-        var definitions = db.Regions.Cast<NamedDefinition>().Concat(db.Heroes).Concat(db.Mobs)
+        var defs = db.Regions.Cast<NamedDef>().Concat(db.Heroes).Concat(db.Mobs)
             .Concat(db.Items).Concat(db.Buffs).Concat(db.Facilities);
-        var required = definitions.SelectMany(d => new[] { d.NameKey, d.DescriptionKey })
+        var required = defs.SelectMany(d => new[] { d.NameKey, d.DescriptionKey })
             .Concat(db.Stats.Select(s => s.NameKey)).Concat(["combat.hit", "combat.miss", "combat.surprise",
                 "hunger.satiated", "hunger.hungry", "hunger.starving", "boss.charge", "boss.stomp", "boss.evaded",
                 "log.cleared", "log.level", "log.heal", "log.item", "ui.playing", "ui.victory", "ui.game_over",

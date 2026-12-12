@@ -42,37 +42,37 @@ public class FacilityTests
     public void AllIndexesAgreeAcrossCollisionsRemovalAndReuse()
     {
         var map = new LevelMap(30, 30, "test", 1, 42);
-        var definition = new FacilityDefinition { Id = "test:pot", Tags = ["pot", "pot", "shared"] };
-        var left = new FacilityInstance("left", definition, new(2, 3));
-        var right = new FacilityInstance("right", definition, new(4, 3));
-        var far = new FacilityInstance("far", definition with { Id = "test:far", Tags = ["shared"] }, new(9, 9));
+        var def = new FacilityDef { Id = "test:pot", Tags = ["pot", "pot", "shared"] };
+        var left = new FacilityInstance("left", def, new(2, 3));
+        var right = new FacilityInstance("right", def, new(4, 3));
+        var far = new FacilityInstance("far", def with { Id = "test:far", Tags = ["shared"] }, new(9, 9));
         foreach (var f in new[] { right, far, left }) Assert.True(map.AddFacility(f));
-        Assert.False(map.AddFacility(new("collision", far.Definition, left.Position)));
-        Assert.False(map.AddFacility(new("outside", definition, new(-1, 3))));
+        Assert.False(map.AddFacility(new("collision", far.Def, left.Position)));
+        Assert.False(map.AddFacility(new("outside", def, new(-1, 3))));
         Assert.False(new LevelMap(30, 30, "test", 2, 42).AddFacility(left));
         Assert.True(map.TryGetFacilityAt(left.Position, out var indexed));
         Assert.Same(left, indexed);
         Assert.True(map.HasFacilityAt(left.Position));
-        Assert.Equal(2, map.GetFacilitiesByDefinition(definition.Id).Count);
+        Assert.Equal(2, map.GetFacilitiesByDef(def.Id).Count);
         Assert.Equal(2, map.GetFacilitiesByTag("pot").Count);
         Assert.Equal(3, map.GetFacilitiesByTag("shared").Count);
         Assert.Same(left, Assert.Single(map.GetFacilitiesInRect(new(2, 3, 1, 1))));
         Assert.Same(left, Assert.Single(map.GetFacilitiesInRect(new(-30, -30, 34, 34))));
         Assert.Empty(map.GetFacilitiesInRect(new(int.MaxValue, int.MaxValue, 1, 1)));
         Assert.Same(left, map.FindNearestFacility(new(3, 3)));
-        Assert.Same(far, map.FindNearestFacility(left.Position, f => f.Definition == far.Definition));
+        Assert.Same(far, map.FindNearestFacility(left.Position, f => f.Def == far.Def));
         Assert.Null(map.FindNearestFacility(left.Position, _ => false));
 
         Assert.True(map.RemoveFacility(left.Position));
         Assert.False(map.RemoveFacility(left.Position));
         Assert.False(map.HasFacilityAt(left.Position));
-        Assert.Same(right, Assert.Single(map.GetFacilitiesByDefinition(definition.Id)));
+        Assert.Same(right, Assert.Single(map.GetFacilitiesByDef(def.Id)));
         Assert.Same(right, Assert.Single(map.GetFacilitiesByTag("pot")));
         Assert.Empty(map.GetFacilitiesInRect(new(2, 3, 1, 1)));
         Assert.Same(right, map.FindNearestFacility(left.Position));
         Assert.True(map.RemoveFacility(right.Position));
         Assert.Empty(map.GetFacilitiesByTag("pot"));
-        Assert.Empty(map.GetFacilitiesByDefinition(definition.Id));
+        Assert.Empty(map.GetFacilitiesByDef(def.Id));
         Assert.Same(far, Assert.Single(map.GetFacilitiesByTag("shared")));
         Assert.True(map.AddFacility(left));
         Assert.Same(left, Assert.Single(map.GetFacilitiesByTag("pot")));
@@ -84,9 +84,9 @@ public class FacilityTests
         var map = new LevelMap(5, 1, "test", 1, 0);
         foreach (var p in new GridRect(0, 0, 5, 1).Points()) map[p] = TerrainType.Floor;
         GridPoint pos = new(2, 0), target = new(4, 0);
-        var definition = new FacilityDefinition { Id = "mod:screen", BlocksMovement = true, BlocksVision = true };
+        var def = new FacilityDef { Id = "mod:screen", BlocksMovement = true, BlocksVision = true };
         ShadowcastFov.Compute(map, default, 5);
-        Assert.True(map.AddFacility(new("screen", definition, pos)));
+        Assert.True(map.AddFacility(new("screen", def, pos)));
         Assert.Equal(TerrainType.Floor, map[pos]);
         Assert.False(map.IsPassable(pos));
         Assert.Empty(AStarPathfinder.FindPath(map, default, target));
@@ -157,26 +157,26 @@ public class FacilityTests
         Assert.False(game.Map.BlocksVision(grassPos));
         game.Map[grassPos] = TerrainType.Water;
         Assert.False(game.Map.HasFacilityAt(grassPos));
-        Assert.Empty(game.Map.GetFacilitiesByDefinition(grass.Definition.Id));
+        Assert.Empty(game.Map.GetFacilitiesByDef(grass.Def.Id));
     }
 
     [Theory]
     [InlineData(1)]
     [InlineData(5)]
-    public void GeneratedFacilityTilesUseTheLoadedDefinitions(int depth)
+    public void GeneratedFacilityTilesUseTheLoadedDefs(int depth)
     {
         var db = DungeonScenario.Shipped().Database;
         var map = new LevelGeneratorRegistry().Generate(db.Regions["base:sewers"], depth, 42, db.Facilities);
-        var doors = map.GetFacilitiesByDefinition("base:door");
+        var doors = map.GetFacilitiesByDef("base:door");
         Assert.NotEmpty(doors);
         Assert.Equal(map.Terrain.Count(t => t.IsDoor()), doors.Count);
-        Assert.All(doors, f => Assert.Same(db.Facilities["base:door"], f.Definition));
-        var grass = map.GetFacilitiesByDefinition("base:high_grass");
+        Assert.All(doors, f => Assert.Same(db.Facilities["base:door"], f.Def));
+        var grass = map.GetFacilitiesByDef("base:high_grass");
         Assert.Equal(map.Terrain.Count(t => t == TerrainType.HighGrass), grass.Count);
         if (depth == 1) Assert.NotEmpty(grass);
         else
         {
-            var pillars = map.GetFacilitiesByDefinition("base:statue");
+            var pillars = map.GetFacilitiesByDef("base:statue");
             Assert.Equal(4, pillars.Count);
             Assert.All(pillars, f => Assert.True(f.IsBlockingMovement && f.IsBlockingVision));
             var statue = new FacilityInstance("statue", db.Facilities["base:statue"], default);

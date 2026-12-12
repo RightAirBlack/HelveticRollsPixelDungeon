@@ -13,7 +13,7 @@ namespace HelveticRolls.Core.Tests;
 
 public sealed class PhaseOneItemTests
 {
-    private static void Definitions(Dictionary<string, string> files)
+    private static void Defs(Dictionary<string, string> files)
     {
         files["mods/test/items/gear.json"] = """
             [
@@ -57,7 +57,7 @@ public sealed class PhaseOneItemTests
             """;
     }
 
-    private static GameSession Start(params string[] inventory) => DungeonScenario.Start(inventory: inventory, patch: Definitions);
+    private static GameSession Start(params string[] inventory) => DungeonScenario.Start(inventory: inventory, patch: Defs);
 
     private static GameSession Restore(GameSession game, Func<SavedItem, SavedItem>? change = null, int energy = 0)
     {
@@ -77,7 +77,7 @@ public sealed class PhaseOneItemTests
         foreach (var item in inv.Items.Where(i => inv.EquippedSlotOf(i) == null))
             Assert.True(game.Execute(new EquipItemCommand(item.Id)));
         Assert.Equal(6, inv.AllEquipped.Count);
-        Assert.Equal("base:" + second, inv.Equipped(EquipmentSlot.Misc)!.Definition.Id);
+        Assert.Equal("base:" + second, inv.Equipped(EquipmentSlot.Misc)!.Def.Id);
         Assert.True(game.Execute(new SwitchWeaponCommand()));
         Assert.Same(game.Item("gun"), inv.Equipped(EquipmentSlot.Weapon));
         Assert.False(game.Execute(new EquipItemToSlotCommand(game.Item("gun").Id, EquipmentSlot.Armor)));
@@ -90,7 +90,7 @@ public sealed class PhaseOneItemTests
     public void CurseLocksEveryRemovalPathUntilCleansed()
     {
         using var initial = Start("cleanse", "gun", "dagger");
-        using var game = Restore(initial, i => i.DefinitionId == "base:worn_shortsword"
+        using var game = Restore(initial, i => i.DefId == "base:worn_shortsword"
             ? i with { BlessedType = BlessedType.Cursed, EnchantmentId = "base:sacrificial" } : i);
         var sword = game.Item("worn_shortsword");
         Assert.False(game.Execute(new DropItemCommand(sword.Id)));
@@ -127,25 +127,25 @@ public sealed class PhaseOneItemTests
     public void TorchDurationAndCursedBlindnessFollowSeed(BlessedType blessing, int duration)
     {
         using var initial = Start("torch");
-        using var baseline = Restore(initial, i => i.DefinitionId == "base:torch" ? i with { BlessedType = blessing } : i);
+        using var baseline = Restore(initial, i => i.DefId == "base:torch" ? i with { BlessedType = blessing } : i);
         foreach (bool roll in new[] { true, false })
         {
             long seed = Enumerable.Range(0, 100).First(n => new SeededRandom(n).Chance(.2) == roll);
             using var game = GameSession.Restore(baseline.ExportSaveData() with { RandomState = seed }, initial.Database, initial.Localization);
             Assert.True(game.Execute(new UseItemCommand(game.Item("torch").Id)));
-            Assert.DoesNotContain(game.Hero.Inventory.Items, i => i.Definition.Id == "base:torch");
+            Assert.DoesNotContain(game.Hero.Inventory.Items, i => i.Def.Id == "base:torch");
             if (blessing == BlessedType.Cursed && roll)
             {
-                Assert.Contains(game.Hero.Buffs, b => b.Definition.Id == "base:blindness");
-                Assert.DoesNotContain(game.Hero.Buffs, b => b.Definition.Id == "base:light");
+                Assert.Contains(game.Hero.Buffs, b => b.Def.Id == "base:blindness");
+                Assert.DoesNotContain(game.Hero.Buffs, b => b.Def.Id == "base:light");
                 Assert.DoesNotContain(new GridPoint(5, 4), game.Hero.FieldOfView);
             }
             else
             {
-                var light = game.Hero.Buffs.Single(b => b.Definition.Id == "base:light");
+                var light = game.Hero.Buffs.Single(b => b.Def.Id == "base:light");
                 Assert.Equal(duration, light.Remaining + light.Age);
                 Assert.Equal(roll && blessing is BlessedType.Divine or BlessedType.Blessed,
-                    game.Hero.Buffs.Any(b => b.Definition.Id == "base:mind_vision"));
+                    game.Hero.Buffs.Any(b => b.Def.Id == "base:mind_vision"));
             }
         }
     }
@@ -162,17 +162,17 @@ public sealed class PhaseOneItemTests
         var other = new RunIdentificationState(game.Database, 42);
         var potion = game.Item("potion_healing");
         Assert.False(potion.IsIdentified);
-        Assert.Equal(other.GetAppearanceKey(potion.Definition.Id), potion.AppearanceKey);
+        Assert.Equal(other.GetAppearanceKey(potion.Def.Id), potion.AppearanceKey);
         List<ItemIdentifiedEvent> events = [];
         game.Events.Subscribe<ItemIdentifiedEvent>(events.Add);
         Assert.True(game.Execute(new UseItemCommand(potion.Id)));
         Assert.True(potion.IsIdentified);
-        Assert.Equal(potion.Definition.IconKey, potion.AppearanceKey);
+        Assert.Equal(potion.Def.IconKey, potion.AppearanceKey);
         Assert.True(game.Execute(new UseItemCommand(potion.Id)));
         Assert.Single(events);
-        Assert.False(other.IsTypeIdentified(potion.Definition.Id));
+        Assert.False(other.IsTypeIdentified(potion.Def.Id));
         other.RestoreSnapshot(game.IdentificationState.ExportSnapshot());
-        Assert.True(other.IsTypeIdentified(potion.Definition.Id));
+        Assert.True(other.IsTypeIdentified(potion.Def.Id));
     }
 
     [Fact]
@@ -197,7 +197,7 @@ public sealed class PhaseOneItemTests
     [Fact]
     public void GunStopsOnFirstMobAndReloadSpendsTimeAndHunger()
     {
-        using var game = DungeonScenario.Start("marsupial_rat", new(3, 4), ["gun"], patch: Definitions);
+        using var game = DungeonScenario.Start("marsupial_rat", new(3, 4), ["gun"], patch: Defs);
         var gun = game.Item("gun");
         List<ProjectileFiredEvent> shots = [];
         List<CombatEvent> hits = [];
@@ -219,7 +219,7 @@ public sealed class PhaseOneItemTests
         Assert.Equal(hunger - 12, game.Hero.Stats.GetBase("base:hunger"));
         Assert.Equal(gun.MaxCharges, gun.Charges);
         Assert.False(game.Execute(new ReloadGunCommand(gun.Id)));
-        Assert.Contains(game.Hero.Buffs, b => b.Definition.Id == "base:mind_vision");
+        Assert.Contains(game.Hero.Buffs, b => b.Def.Id == "base:mind_vision");
     }
 
     [Fact]
@@ -233,7 +233,7 @@ public sealed class PhaseOneItemTests
         Assert.False(game.Execute(new ActivateArtifactCommand(cloak.Id)));
         Assert.True(game.Execute(new EquipItemCommand(cloak.Id)));
         Assert.True(game.Execute(new ActivateArtifactCommand(cloak.Id)));
-        Assert.Contains(game.Hero.Buffs, b => b.Definition.Id == "base:invisibility");
+        Assert.Contains(game.Hero.Buffs, b => b.Def.Id == "base:invisibility");
         Assert.False(game.Execute(new ActivateArtifactCommand(cloak.Id)));
         Assert.True(game.Execute(new WaitCommand()));
         Assert.Equal((2, 0d), (wand.Charges, wand.PartialCharge));
@@ -244,8 +244,8 @@ public sealed class PhaseOneItemTests
     [InlineData("sacrificial","metabolism")]
     public void MeleeProcsBothGearKinds(string weapon, string armor)
     {
-        using var initial = DungeonScenario.Start("marsupial_rat", new(3, 4), [], patch: Definitions);
-        using var game = Restore(initial, i => i.DefinitionId switch
+        using var initial = DungeonScenario.Start("marsupial_rat", new(3, 4), [], patch: Defs);
+        using var game = Restore(initial, i => i.DefId switch
         {
             "base:worn_shortsword" => i with { EnchantmentId = "base:" + weapon },
             "base:cloth_armor" => i with { EnchantmentId = "base:" + armor },
@@ -264,14 +264,14 @@ public sealed class PhaseOneItemTests
             game.Execute(new WaitCommand());
         Assert.Contains(events, e => e.EnchantmentId == "base:" + weapon);
         Assert.Contains(events, e => e.EnchantmentId == "base:" + armor);
-        Assert.True(weapon == "chilling" ? mob.Buffs.Any(b => b.Definition.Id == "base:chilled")
-            : game.Hero.Buffs.Any(b => b.Definition.Id == "base:bleeding"));
+        Assert.True(weapon == "chilling" ? mob.Buffs.Any(b => b.Def.Id == "base:chilled")
+            : game.Hero.Buffs.Any(b => b.Def.Id == "base:bleeding"));
     }
 
     [Fact]
     public void StonesChooseCompatibleNonCurseAndShatterHitsMob()
     {
-        using var game = DungeonScenario.Start("marsupial_rat", new(5, 4), ["stone","ink","acid"], patch: Definitions);
+        using var game = DungeonScenario.Start("marsupial_rat", new(5, 4), ["stone","ink","acid"], patch: Defs);
         var sword = game.Item("worn_shortsword");
         var armor = game.Item("cloth_armor");
         Assert.False(game.Execute(new UseItemOnCommand(game.Item("ink").Id, sword.Id)));
@@ -288,7 +288,7 @@ public sealed class PhaseOneItemTests
         Assert.True(game.Execute(new ThrowItemCommand(game.Item("acid").Id, mob.Position)));
         Assert.Single(deaths);
         Assert.True(game.IdentificationState.IsTypeIdentified("base:acid"));
-        Assert.DoesNotContain(game.Map.GroundItems, g => game.GroundItem(g.ItemInstanceId).Definition.Id == "base:acid");
+        Assert.DoesNotContain(game.Map.GroundItems, g => game.GroundItem(g.ItemInstanceId).Def.Id == "base:acid");
     }
 
     [Fact]
@@ -300,7 +300,7 @@ public sealed class PhaseOneItemTests
         var pasty = game.Item("pasty");
         List<AlchemyCraftedEvent> crafted = [];
         game.Events.Subscribe<AlchemyCraftedEvent>(crafted.Add);
-        var pot = new FacilityDefinition { Id = "test:pot", Tags = ["alchemy"], IsInteractable = true };
+        var pot = new FacilityDef { Id = "test:pot", Tags = ["alchemy"], IsInteractable = true };
         Assert.True(game.Map.AddFacility(new FacilityInstance("pot", pot, new(3, 4))));
         List<AlchemyPotOpenedEvent> opened = [];
         game.Events.Subscribe<AlchemyPotOpenedEvent>(opened.Add);
@@ -359,9 +359,9 @@ public sealed class PhaseOneItemTests
     public void SaveVersionTwoRestoresAllSixSlotsGroundItemsAndUnknownAppearances()
     {
         using var initial = Start("gun", "horn", "cloak", "ring", "wand", "acid");
-        foreach (var item in initial.Hero.Inventory.Items.Where(i => i.Definition.EquipSlot != null && initial.Hero.Inventory.EquippedSlotOf(i) == null))
+        foreach (var item in initial.Hero.Inventory.Items.Where(i => i.Def.EquipSlot != null && initial.Hero.Inventory.EquippedSlotOf(i) == null))
             Assert.True(initial.Execute(new EquipItemCommand(item.Id)));
-        using var game = Restore(initial, i => i.DefinitionId == "base:gun" ? i with
+        using var game = Restore(initial, i => i.DefId == "base:gun" ? i with
         {
             BlessedType = BlessedType.Divine, BlessedTypeKnown = true, EnchantmentId = "base:chilling",
             UpgradeLevel = 3, Charges = 1, MaxCharges = 5, Durability = 8, MaxDurability = 10, Aspects = new() { ["Icy"] = 5, ["Sugar"] = 12 }
@@ -414,14 +414,14 @@ public sealed class PhaseOneItemTests
     {
         using var initial = DungeonScenario.Start("marsupial_rat", new(3, 4), ["gun"], patch: files =>
         {
-            Definitions(files);
+            Defs(files);
             files["mods/test/mobs/rat.json"] = """
                 {"id":"base:marsupial_rat","merge_mode":"patch","ai_type":"Passive","behaviors":[],
                  "base_stats":{"base:hp":50,"base:max_hp":50,"base:evasion":12}}
                 """;
         });
         Assert.True(initial.Execute(new EquipItemCommand(initial.Item("gun").Id)));
-        using var armed = Restore(initial, i => i.DefinitionId == "base:gun" ? i with { EnchantmentId = "base:chilling" } : i);
+        using var armed = Restore(initial, i => i.DefId == "base:gun" ? i with { EnchantmentId = "base:chilling" } : i);
         // Pick an accuracy roll that only the adjacent shot can pass.
         long seed = Enumerable.Range(0, 1000).First(n => !new SeededRandom(n).Chance(.5) && new SeededRandom(n).Chance(21d / 33));
         var save = armed.ExportSaveData() with { RandomState = seed };
@@ -437,7 +437,7 @@ public sealed class PhaseOneItemTests
             var shot = Assert.Single(attacks, e => e.AttackKind == "gun");
             Assert.False(shot.SurpriseAttack);
             Assert.Equal(distance == 1, shot.Hit);
-            Assert.Equal(distance == 1, mob.Buffs.Any(b => b.Definition.Id == "base:chilled"));
+            Assert.Equal(distance == 1, mob.Buffs.Any(b => b.Def.Id == "base:chilled"));
         }
     }
 
@@ -447,7 +447,7 @@ public sealed class PhaseOneItemTests
         using var game = DungeonScenario.Start(inventory: Enumerable.Repeat("dagger", 17).Concat(["ration","ration"]).ToArray(),
             patch: files =>
             {
-                Definitions(files);
+                Defs(files);
                 files["mods/test/alchemy_recipes/spare.json"] = """
                     {"id":"base:spare","output_item_id":"base:wand","output_count":2,"ingredients":["base:ration"]}
                     """;
@@ -459,7 +459,7 @@ public sealed class PhaseOneItemTests
         Assert.All(game.Map.GroundItems, drop =>
         {
             Assert.Equal(game.Hero.Position, drop.Position);
-            Assert.Equal("base:wand", game.GroundItem(drop.ItemInstanceId).Definition.Id);
+            Assert.Equal("base:wand", game.GroundItem(drop.ItemInstanceId).Def.Id);
         });
     }
 
@@ -468,15 +468,15 @@ public sealed class PhaseOneItemTests
     {
         using var original = Start("ring", "ring", "torch", "torch");
         var snapshot = original.ExportSaveData();
-        var torches = snapshot.Hero.Inventory.Items.Single(i => i.DefinitionId == "base:torch");
+        var torches = snapshot.Hero.Inventory.Items.Single(i => i.DefId == "base:torch");
         snapshot.Hero.Inventory.Items.Remove(torches);
         snapshot.Hero.Inventory.Items.Add(torches with { Quantity = 1 });
         snapshot.Hero.Inventory.Items.Add(torches with { Id = "blessed", Quantity = 1, BlessedType = BlessedType.Blessed });
         using var game = GameSession.Restore(snapshot, original.Database, original.Localization);
         Assert.True(game.Execute(new DropItemCommand("blessed")));
         Assert.True(game.Execute(new PickUpCommand("blessed")));
-        Assert.Equal(2, game.Hero.Inventory.Items.Count(i => i.Definition.Id == "base:torch"));
-        var rings = game.Hero.Inventory.Items.Where(i => i.Definition.Id == "base:ring").ToArray();
+        Assert.Equal(2, game.Hero.Inventory.Items.Count(i => i.Def.Id == "base:torch"));
+        var rings = game.Hero.Inventory.Items.Where(i => i.Def.Id == "base:ring").ToArray();
         Assert.All(rings, ring => Assert.False(ring.IsIdentified));
         Assert.True(game.Execute(new EquipItemCommand(rings[0].Id)));
         Assert.All(rings, ring => Assert.True(ring.IsIdentified));
@@ -515,17 +515,17 @@ public sealed class PhaseOneItemTests
 
         using var game = DungeonScenario.Start("marsupial_rat", new(5, 4), ["potion_paralytic_gas"]);
         var mob = Assert.Single(game.Mobs);
-        var potion = game.Hero.Inventory.Items.Single(i => i.Definition.Id == "base:potion_paralytic_gas");
+        var potion = game.Hero.Inventory.Items.Single(i => i.Def.Id == "base:potion_paralytic_gas");
         Assert.True(game.Execute(new ThrowItemCommand(potion.Id, mob.Position)));
-        Assert.Contains(mob.Buffs, b => b.Definition.Id == "base:paralysis");
+        Assert.Contains(mob.Buffs, b => b.Def.Id == "base:paralysis");
     }
 
     [Fact]
     public void EnergizeCommandAndSharedMatcherConvertConsumablesToAlchemyEnergy()
     {
         using var game = DungeonScenario.Start(inventory: ["potion_healing", "scroll_upgrade", "dagger"]);
-        var potion = game.Hero.Inventory.Items.Single(i => i.Definition.Id == "base:potion_healing");
-        var dagger = game.Hero.Inventory.Items.Single(i => i.Definition.Id == "base:dagger");
+        var potion = game.Hero.Inventory.Items.Single(i => i.Def.Id == "base:potion_healing");
+        var dagger = game.Hero.Inventory.Items.Single(i => i.Def.Id == "base:dagger");
         Assert.True(game.Execute(new EquipItemCommand(dagger.Id)));
 
         List<ItemEnergizedEvent> events = [];
@@ -537,9 +537,9 @@ public sealed class PhaseOneItemTests
         Assert.True(game.Execute(new EnergizeItemCommand(potion.Id)));
         Assert.Equal(6, game.Hero.AlchemyEnergy);
         var ev = Assert.Single(events);
-        Assert.Equal(("base:potion_healing", 6, 6), (ev.ItemDefinitionId, ev.EnergyGained, ev.TotalEnergy));
+        Assert.Equal(("base:potion_healing", 6, 6), (ev.ItemDefId, ev.EnergyGained, ev.TotalEnergy));
 
-        var matches = AlchemyRecipeMatcher.FindMatches(game.Database, [potion.Definition]);
+        var matches = AlchemyRecipeMatcher.FindMatches(game.Database, [potion.Def]);
         Assert.Contains(matches, r => r.OutputItemId == "base:potion_shielding");
     }
 
@@ -556,7 +556,7 @@ public sealed class PhaseOneItemTests
                 Assert.True(game.Map.TryMoveActor(game.Hero, game.Map.ExitPos));
                 Assert.True(game.Execute(new DescendCommand()));
             }
-            var pots = game.Map.GetFacilitiesByDefinition("base:alchemy_pot");
+            var pots = game.Map.GetFacilitiesByDef("base:alchemy_pot");
             if (pots.Count > 0)
             {
                 potFloors++;

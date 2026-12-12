@@ -18,8 +18,8 @@ public sealed class LoopRoomsLayoutStrategy : ILayoutStrategy
             return;
         }
 
-        int minRooms = LevelFeatures.Integer(region, "min_rooms", 6);
-        int maxRooms = LevelFeatures.Integer(region, "max_rooms", 9);
+        int minRooms = LevelFeatures.Integer(region, RegionKeys.MinRooms, 6);
+        int maxRooms = LevelFeatures.Integer(region, RegionKeys.MaxRooms, 9);
         int targetCount = Math.Max(4, random.NextInt(minRooms, maxRooms + 1));
 
         // 沿地图内框顺时针放置 3×N 分区的环向房间：至少 4 个房间围成环，多余房间沿长边加密；

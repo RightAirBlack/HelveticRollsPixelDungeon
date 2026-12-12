@@ -1,6 +1,7 @@
 using Godot;
 using HelveticRolls.Core.Actors;
 using HelveticRolls.Core.Common;
+using HelveticRolls.Core.Data;
 using HelveticRollsPixelDungeon.Bootstrap;
 
 namespace HelveticRollsPixelDungeon.UI;
@@ -22,7 +23,7 @@ public partial class HeroInfoDialog : Control
     private Label _heroTitle = null!;
     private Button _statsTabBtn = null!;
     private Button _buffsTabBtn = null!;
-    private RichTextLabel _statsView = null!;
+    private PixelRichText _statsView = null!;
     private ScrollContainer _buffsScroll = null!;
     private VBoxContainer _buffsList = null!;
 
@@ -49,11 +50,8 @@ public partial class HeroInfoDialog : Control
         center.SetAnchorsAndOffsetsPreset(LayoutPreset.FullRect);
 
         _panel = new PanelContainer { MouseFilter = MouseFilterEnum.Stop };
-        _panel.AddThemeStyleboxOverride("panel", PixelUiFactory.GetChromeStyle(ChromeType.Window, UiScale, Colors.White, 18, 16));
         center.AddChild(_panel);
         PixelUiFactory.ConfigureFullscreenModal(this);
-        var vp = GetViewport();
-        if (vp != null) vp.SizeChanged += () => { if (Visible) Refresh(); };
 
         var root = new VBoxContainer();
         root.AddThemeConstantOverride("separation", 10);
@@ -71,7 +69,7 @@ public partial class HeroInfoDialog : Control
         };
         header.AddChild(_avatarRect);
 
-        _heroTitle = new Label { SizeFlagsHorizontal = SizeFlags.ExpandFill };
+        _heroTitle = new Label { SizeFlagsHorizontal = SizeFlags.ExpandFill, AutowrapMode = TextServer.AutowrapMode.WordSmart };
         _heroTitle.AddThemeFontSizeOverride("font_size", 22);
         _heroTitle.AddThemeColorOverride("font_color", new Color(1f, 0.88f, 0.45f));
         header.AddChild(_heroTitle);
@@ -92,12 +90,13 @@ public partial class HeroInfoDialog : Control
         tabRow.AddChild(_buffsTabBtn);
 
         // 属性页
-        _statsView = new RichTextLabel
+        _statsView = new PixelRichText
         {
-            BbcodeEnabled = true,
+            BaseFontSize = 17,
+            FitContent = false,
+            ScrollActive = true,
             SizeFlagsVertical = SizeFlags.ExpandFill
         };
-        _statsView.AddThemeFontSizeOverride("normal_font_size", 17);
         root.AddChild(_statsView);
 
         // Buff 状态页
@@ -107,6 +106,30 @@ public partial class HeroInfoDialog : Control
         _buffsList = new VBoxContainer { SizeFlagsHorizontal = SizeFlags.ExpandFill };
         _buffsList.AddThemeConstantOverride("separation", 6);
         _buffsScroll.AddChild(_buffsList);
+
+        AdaptiveWindowHelper.Bind(this, _panel, _statsView, new()
+        {
+            BaseLogicalWidth = 130f,
+            MaxViewportWidthRatio = 0.90f,
+            MaxViewportHeightRatio = 0.84f,
+            ManageFontSize = false,
+            LimitRichTextHeight = false,
+            MinContentWidthProvider = scale =>
+            {
+                if (!PixelUiFactory.IsLandscape(GetViewportRect().Size)) return 0f;
+                var margins = PixelUiFactory.GetChromeMargins(ChromeType.Window, Math.Clamp(scale, 2, 3));
+                return 175f * scale - margins.Left - margins.Right;
+            },
+            OnApplyLayout = ApplyLayout
+        });
+    }
+
+    /// <summary>两个标签页共用面板高度，属性和状态列表各自在剩余区域内滚动。</summary>
+    private void ApplyLayout(AdaptiveWindowLayout layout)
+    {
+        var margins = PixelUiFactory.GetChromeMargins(ChromeType.Window, layout.ChromeScale);
+        float height = MathF.Min(145f * layout.Scale, layout.MaxContentHeight + margins.Top + margins.Bottom);
+        _panel.CustomMinimumSize = new Vector2(layout.PanelWidth, height);
     }
 
     public void Open(GameSession session, int tab = 0)
@@ -140,23 +163,13 @@ public partial class HeroInfoDialog : Control
     public void Refresh()
     {
         if (_session == null) return;
-        var viewSize = GetViewportRect().Size;
-        if (viewSize.X <= 1f || viewSize.Y <= 1f) viewSize = new Vector2(1152f, 648f);
-        int scale = PixelUiFactory.GetEffectiveUiScale(viewSize);
-        int chromeScale = Math.Clamp(scale, 2, 3);
-        bool landscape = PixelUiFactory.IsLandscape(viewSize);
-        float panelW = PixelUiFactory.ComputeAdaptiveWindowWidth(viewSize, scale, ChromeType.Window, chromeScale, landscape ? 175f : 130f, 0f, 0.90f);
-        float panelH = MathF.Min(145f * scale, viewSize.Y * 0.84f);
-        _panel.CustomMinimumSize = new Vector2(panelW, panelH);
-        _panel.AddThemeStyleboxOverride("panel", PixelUiFactory.GetChromeStyle(ChromeType.Window, chromeScale));
-
         var hero = _session.Hero;
-        _avatarRect.Texture = PixelUiFactory.GetHeroAvatar(PixelUiFactory.ResolveHeroSpritePath(hero.Definition.Id), hero.ArmorTier, UiScale);
+        _avatarRect.Texture = PixelUiFactory.GetHeroAvatar(PixelUiFactory.ResolveHeroSpritePath(hero.Def.Id), hero.ArmorTier, UiScale);
 
         _heroTitle.Text = _app.Text("ui.hero_info.level_title", new Dictionary<string, object?>
         {
             ["level"] = hero.Level,
-            ["hero"] = _app.Text(hero.Definition.NameKey)
+            ["hero"] = _app.Text(hero.Def.NameKey)
         });
         _statsTabBtn.Text = _app.Text("ui.hero_info.tab_stats");
         _buffsTabBtn.Text = _app.Text("ui.hero_info.tab_buffs", new Dictionary<string, object?>
@@ -171,41 +184,27 @@ public partial class HeroInfoDialog : Control
 
         if (_activeTab == 0)
         {
-            int str = (int)hero.Stats.GetFinal("base:strength");
-            int atkMin = (int)hero.Stats.GetFinal("base:attack_min");
-            int atkMax = (int)hero.Stats.GetFinal("base:attack_max");
-            int defMin = (int)hero.Stats.GetFinal("base:defense_min");
-            int defMax = (int)hero.Stats.GetFinal("base:defense_max");
-            int hungerVal = (int)hero.Stats.GetFinal("base:hunger");
-            int hungerMax = (int)hero.Stats.GetFinal("base:max_hunger");
-            string stageText = _app.Text("ui.hero_info.hunger_" + hero.HungerStage.ToString().ToLowerInvariant());
+            int str = (int)hero.Stats.GetFinal(BaseStatIds.Strength);
+            int atkMin = (int)hero.Stats.GetFinal(BaseStatIds.AttackMin);
+            int atkMax = (int)hero.Stats.GetFinal(BaseStatIds.AttackMax);
+            int defMin = (int)hero.Stats.GetFinal(BaseStatIds.DefenseMin);
+            int defMax = (int)hero.Stats.GetFinal(BaseStatIds.DefenseMax);
+            int hungerVal = (int)hero.Stats.GetFinal(BaseStatIds.Hunger);
+            int hungerMax = (int)hero.Stats.GetFinal(BaseStatIds.MaxHunger);
+            string stage = $"$ui.hero_info.hunger_{hero.HungerStage.ToString().ToLowerInvariant()}";
 
-            _statsView.Text = string.Join("\n", new[]
-            {
-                $"{_app.Text("stat.hp")}: [b]{hero.Hp} / {hero.MaxHp}[/b]",
-                _app.Text("ui.hero_info.exp", new Dictionary<string, object?>
-                {
-                    ["exp"] = hero.Experience,
-                    ["next"] = hero.ExperienceToNextLevel
-                }),
-                $"{_app.Text("stat.strength")}: [b]{str}[/b]",
-                _app.Text("ui.hero_info.attack", new Dictionary<string, object?> { ["min"] = atkMin, ["max"] = atkMax }),
-                _app.Text("ui.hero_info.defense", new Dictionary<string, object?> { ["min"] = defMin, ["max"] = defMax }),
-                $"{_app.Text("stat.accuracy")}: {(int)hero.Stats.GetFinal("base:accuracy")}   |   {_app.Text("stat.evasion")}: {(int)hero.Stats.GetFinal("base:evasion")}",
-                $"{_app.Text("stat.view_distance")}: {(int)hero.Stats.GetFinal("base:view_distance")}",
-                _app.Text("ui.hero_info.hunger", new Dictionary<string, object?>
-                {
-                    ["stage"] = stageText,
-                    ["val"] = hungerVal,
-                    ["max"] = hungerMax
-                }),
-                _app.Text("ui.hud.floor", new Dictionary<string, object?>
-                {
-                    ["region"] = _app.Text(_session.Region.NameKey),
-                    ["depth"] = _session.Map.Depth
-                }),
-                $"{_app.Text("ui.rankings.seed")}: [b]{DungeonSeed.FormatAnySeed(_session.Seed)}[/b]"
-            });
+            _statsView.SetRichTextLines([
+                ($"$stat.hp: [b]{hero.Hp} / {hero.MaxHp}[/b]", null),
+                ("$ui.hero_info.exp", new { exp = hero.Experience, next = hero.ExperienceToNextLevel }),
+                ($"$stat.strength: [b]{str}[/b]", null),
+                ("$ui.hero_info.attack", new { min = atkMin, max = atkMax }),
+                ("$ui.hero_info.defense", new { min = defMin, max = defMax }),
+                ($"$stat.accuracy: {(int)hero.Stats.GetFinal(BaseStatIds.Accuracy)}   |   $stat.evasion: {(int)hero.Stats.GetFinal(BaseStatIds.Evasion)}", null),
+                ($"$stat.view_distance: {(int)hero.Stats.GetFinal(BaseStatIds.ViewDistance)}", null),
+                ("$ui.hero_info.hunger", new { stage, val = hungerVal, max = hungerMax }),
+                ("$ui.hud.floor", new { region = $"${_session.Region.NameKey}", depth = _session.Map.Depth }),
+                ($"$ui.rankings.seed: [b]{DungeonSeed.FormatAnySeed(_session.Seed)}[/b]", null)
+            ]);
         }
         else
         {
@@ -237,8 +236,8 @@ public partial class HeroInfoDialog : Control
                     Alignment = HorizontalAlignment.Left,
                     CustomMinimumSize = new Vector2(0f, 44f),
                     Text = buff.Remaining > 0
-                        ? $"{_app.Text(buff.Definition.NameKey)} ({buff.Remaining})"
-                        : _app.Text(buff.Definition.NameKey),
+                        ? $"{_app.Text(buff.Def.NameKey)} ({buff.Remaining})"
+                        : _app.Text(buff.Def.NameKey),
                     Icon = PixelUiFactory.GetBuffIcon(buff, large: true, scale: 3),
                     ExpandIcon = false
                 };

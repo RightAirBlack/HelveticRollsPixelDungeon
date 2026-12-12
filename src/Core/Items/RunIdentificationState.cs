@@ -12,9 +12,9 @@ public sealed class RunIdentificationState
     public RunIdentificationState(GameDatabase database, long seed)
     {
         var random = new SeededRandom(seed);
-        Assign("potion", "crimson amber jade azure violet magenta silver golden indigo charcoal ivory bistre");
-        Assign("scroll", "kaunan sowilo laguz yngvi gyfu raido isaz mannaz naudhiz berkanan odal tiwaz");
-        Assign("ring", "ruby emerald sapphire amethyst topaz onyx diamond tourmaline quartz garnet agate opal");
+        Assign(ItemCategories.Potion, "crimson amber jade azure violet magenta silver golden indigo charcoal ivory bistre");
+        Assign(ItemCategories.Scroll, "kaunan sowilo laguz yngvi gyfu raido isaz mannaz naudhiz berkanan odal tiwaz");
+        Assign(ItemCategories.Ring, "ruby emerald sapphire amethyst topaz onyx diamond tourmaline quartz garnet agate opal");
 
         void Assign(string category, string colors)
         {

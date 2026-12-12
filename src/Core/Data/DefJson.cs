@@ -7,7 +7,8 @@ using HelveticRolls.Core.Stats;
 
 namespace HelveticRolls.Core.Data;
 
-internal static class DefinitionJson
+/// <summary>统一数据包的 JSON 字段命名、属性运算枚举格式和引用类型空值校验。</summary>
+internal static class DefJson
 {
     internal static readonly JsonSerializerOptions Options = new()
     {
@@ -16,9 +17,11 @@ internal static class DefinitionJson
         TypeInfoResolver = new DefaultJsonTypeInfoResolver { Modifiers = { EnforceNullability } }
     };
 
+    /// <summary>在反序列化后按 C# 可空标注检查属性、集合元素和字典值，允许快捷栏等集合保留空槽。</summary>
+    /// <param name="type">待配置反序列化回调的类型元数据。</param>
     private static void EnforceNullability(JsonTypeInfo type)
     {
-        if (type.Kind != JsonTypeInfoKind.Object || type.Type.Assembly != typeof(Definition).Assembly) return;
+        if (type.Kind != JsonTypeInfoKind.Object || type.Type.Assembly != typeof(Def).Assembly) return;
         var annotations = new NullabilityInfoContext();
         foreach (var property in type.Properties)
         {
@@ -26,8 +29,6 @@ internal static class DefinitionJson
                 || property.Get is not {} get) continue;
             var annotation = annotations.Create(info);
             if (annotation.ReadState != NullabilityState.NotNull) continue;
-            // .NET 8 的 JSON 反序列化不会自动检查 C# 可空标注。只检查合并后的记录，
-            // 在文件加载处报告非法 null；quick_slots 的空槽及显式可空的字段仍然有效。
             var element = annotation.GenericTypeArguments.LastOrDefault();
             bool checkElements = element?.ReadState == NullabilityState.NotNull && !element.Type.IsValueType;
             type.OnDeserialized += instance =>

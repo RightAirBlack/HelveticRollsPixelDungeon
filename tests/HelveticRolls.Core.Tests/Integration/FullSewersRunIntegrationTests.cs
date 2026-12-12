@@ -73,7 +73,7 @@ public sealed class FullSewersRunIntegrationTests
         Assert.True(run.Map.IsExitLocked);
 
         // 在第 5 层找出 Goo Boss，靠近并强化测试火力击败 Goo 以验证正式胜利流程。
-        var goo = Assert.Single(run.Mobs, m => m.Definition.Id == "base:goo");
+        var goo = Assert.Single(run.Mobs, m => m.Def.Id == "base:goo");
         run.Hero.Stats.SetBase("base:strength", 18);
         run.Hero.Stats.SetBase("base:attack_min", 25);
         run.Hero.Stats.SetBase("base:attack_max", 30);

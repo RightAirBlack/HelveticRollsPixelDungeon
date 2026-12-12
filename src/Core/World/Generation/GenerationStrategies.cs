@@ -3,10 +3,10 @@ using HelveticRolls.Core.Data;
 
 namespace HelveticRolls.Core.World.Generation;
 
-public sealed class LevelGenerationContext(LevelMap map, RegionDefinition region, IRandomSource random)
+public sealed class LevelGenerationContext(LevelMap map, RegionDef region, IRandomSource random)
 {
     public LevelMap Map { get; } = map ?? throw new ArgumentNullException(nameof(map));
-    public RegionDefinition Region { get; } = region ?? throw new ArgumentNullException(nameof(region));
+    public RegionDef Region { get; } = region ?? throw new ArgumentNullException(nameof(region));
     public IRandomSource Random { get; } = random ?? throw new ArgumentNullException(nameof(random));
     internal double DefaultWaterDensity { get; set; } = 0.12;
     public GridRect? EntranceRoom { get; set; }

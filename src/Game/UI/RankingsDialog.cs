@@ -31,7 +31,7 @@ public partial class RankingsDialog : Control
     private TextureButton _exitBtn = null!;
     private Control _listFrame = null!;
     private VBoxContainer _listBox = null!;
-    private RichTextLabel _footerLabel = null!;
+    private PixelRichText _footerLabel = null!;
 
     // 第一层叠层弹窗：WndRanking（带底部突出 Tab）
     private Control _detailOverlay = null!;
@@ -52,7 +52,7 @@ public partial class RankingsDialog : Control
     private ItemSlotControl _itemInfoSlot = null!;
     private TextureRect _itemInfoFallbackIcon = null!;
     private Label _itemInfoTitle = null!;
-    private RichTextLabel _itemInfoBody = null!;
+    private PixelRichText _itemInfoBody = null!;
 
     private RankingRecord? _activeRecord;
     private int _detailTab;
@@ -138,15 +138,7 @@ public partial class RankingsDialog : Control
         _listBox.AddThemeConstantOverride("separation", 3);
         scroll.AddChild(_listBox);
 
-        _footerLabel = new RichTextLabel
-        {
-            BbcodeEnabled = true,
-            FitContent = true,
-            ScrollActive = false,
-            Visible = false,
-            MouseFilter = MouseFilterEnum.Ignore
-        };
-        _footerLabel.AddThemeFontSizeOverride("normal_font_size", 15);
+        _footerLabel = new PixelRichText { Visible = false, MouseFilter = MouseFilterEnum.Ignore };
         root.AddChild(_footerLabel);
 
         BuildDetailOverlay();
@@ -216,8 +208,6 @@ public partial class RankingsDialog : Control
             RefreshDetail();
         if (_scoreOverlay.Visible && _activeRecord != null)
             RefreshScoreBreakdown(_activeRecord);
-        if (_itemInfoOverlay.Visible)
-            LayoutItemInfoPanel();
     }
 
     public void Refresh()
@@ -287,7 +277,7 @@ public partial class RankingsDialog : Control
         if (data.TotalNumber > 0)
         {
             _footerLabel.Visible = true;
-            _footerLabel.Text = $"[center]{_app.Text("ui.rankings.total", new Dictionary<string, object?> { ["won"] = data.WonNumber, ["total"] = data.TotalNumber })}[/center]";
+            _footerLabel.SetRichText("[center]$ui.rankings.total[/center]", new { won = data.WonNumber, total = data.TotalNumber });
         }
         else
         {
@@ -582,14 +572,9 @@ public partial class RankingsDialog : Control
         _itemInfoTitle.AddThemeFontSizeOverride("font_size", 17);
         header.AddChild(_itemInfoTitle);
 
-        _itemInfoBody = new RichTextLabel
-        {
-            BbcodeEnabled = true,
-            FitContent = true,
-            ScrollActive = false
-        };
-        _itemInfoBody.AddThemeFontSizeOverride("normal_font_size", 14);
+        _itemInfoBody = new PixelRichText();
         root.AddChild(_itemInfoBody);
+        AdaptiveWindowHelper.Bind(_itemInfoOverlay, _itemInfoPanel, _itemInfoBody, new() { BaseLogicalWidth = 125f });
     }
 
     private void OpenRecordDetail(RankingRecord rec)
@@ -841,8 +826,10 @@ public partial class RankingsDialog : Control
         slot.SlotPressed += () => OpenItemInfo(snap, heroStrength);
         row.AddChild(slot);
 
-        bool hasDef = _app.Data.Database.Items.TryGet(snap.DefinitionId, out var def);
-        string title = hasDef ? _app.Text(def!.NameKey) : snap.DefinitionId;
+        ItemDef? def = null;
+        bool hasDef = !string.IsNullOrEmpty(snap.DefId) && _app.Data.Database.Items.TryGet(snap.DefId, out def);
+        string title = hasDef ? _app.Text(def!.NameKey)
+            : !string.IsNullOrEmpty(snap.DefId) ? snap.DefId : _app.Text("aspect.unknown");
         if (snap.UpgradeLevel > 0) title += $" +{snap.UpgradeLevel}";
         else if (snap.UpgradeLevel < 0) title += $" {snap.UpgradeLevel}";
 
@@ -1038,10 +1025,10 @@ public partial class RankingsDialog : Control
 
     private void OpenItemInfo(RankingItemSnapshot snap, int heroStrength)
     {
-        LayoutItemInfoPanel();
-
-        bool hasDef = _app.Data.Database.Items.TryGet(snap.DefinitionId, out var def);
-        string name = hasDef ? _app.Text(def!.NameKey) : snap.DefinitionId;
+        ItemDef? def = null;
+        bool hasDef = !string.IsNullOrEmpty(snap.DefId) && _app.Data.Database.Items.TryGet(snap.DefId, out def);
+        string name = hasDef ? _app.Text(def!.NameKey)
+            : !string.IsNullOrEmpty(snap.DefId) ? snap.DefId : _app.Text("aspect.unknown");
         if (snap.UpgradeLevel > 0) name += $" +{snap.UpgradeLevel}";
         else if (snap.UpgradeLevel < 0) name += $" {snap.UpgradeLevel}";
         if (snap.Quantity > 1) name += $" ({snap.Quantity})";
@@ -1064,54 +1051,31 @@ public partial class RankingsDialog : Control
         _itemInfoTitle.Text = name + enchName;
         _itemInfoTitle.AddThemeColorOverride("font_color", titleCol);
 
-        var lines = new List<string>();
-        string desc = hasDef && !string.IsNullOrEmpty(def!.DescriptionKey) ? _app.BbCode(def.DescriptionKey) : name;
-        lines.Add(desc);
-        lines.Add("");
-        lines.Add(_app.Text("ui.bag.blessing", new Dictionary<string, object?> { ["blessing"] = ItemDisplayHelper.FormatBlessing(_app, snap.BlessedType) }));
+        var lines = new List<(string Source, object? Args)>
+        {
+            hasDef && !string.IsNullOrEmpty(def!.DescriptionKey)
+                ? ($"${def.DescriptionKey}", null)
+                : ("{name}", new { name = GameApp.EscapeRichTextLiteral(name) }),
+            ("\n$ui.bag.blessing", new { blessing = $"$blessing.{snap.BlessedType.ToString().ToLowerInvariant()}" })
+        };
         if (!string.IsNullOrEmpty(snap.EnchantmentId) && _app.Data.Database.Enchantments.TryGet(snap.EnchantmentId, out var enchDef))
-        {
-            lines.Add(_app.Text("ui.bag.enchantment", new Dictionary<string, object?>
-            {
-                ["name"] = _app.Text(enchDef.NameKey),
-                ["desc"] = _app.BbCode(enchDef.DescriptionKey)
-            }));
-        }
+            lines.Add(("$ui.bag.enchantment", new { name = $"${enchDef.NameKey}", desc = $"${enchDef.DescriptionKey}" }));
         if (snap.MaxCharges > 0)
-        {
-            lines.Add(_app.Text("ui.bag.charges", new Dictionary<string, object?>
-            {
-                ["cur"] = snap.Charges,
-                ["max"] = snap.MaxCharges
-            }));
-        }
+            lines.Add(("$ui.bag.charges", new { cur = snap.Charges, max = snap.MaxCharges }));
 
-        _itemInfoBody.Text = string.Join("\n", lines);
+        _itemInfoBody.SetRichTextLines(lines);
         _itemInfoOverlay.Visible = true;
     }
 
-    private void OpenBadgeInfo(BadgeDefinition badge)
+    private void OpenBadgeInfo(BadgeDef badge)
     {
-        LayoutItemInfoPanel();
         _itemInfoSlot.Visible = false;
         _itemInfoFallbackIcon.Visible = true;
         _itemInfoFallbackIcon.Texture = PixelUiFactory.GetIcon(UiIcon.Badges, 2);
         _itemInfoTitle.Text = _app.Text(badge.NameKey);
         _itemInfoTitle.AddThemeColorOverride("font_color", new Color(1f, 0.88f, 0.40f));
-        _itemInfoBody.Text = _app.BbCode(badge.DescriptionKey);
+        _itemInfoBody.SetRichText($"${badge.DescriptionKey}");
         _itemInfoOverlay.Visible = true;
-    }
-
-    private void LayoutItemInfoPanel()
-    {
-        Vector2 viewSize = GetViewportRect().Size;
-        if (viewSize.X <= 1f || viewSize.Y <= 1f) viewSize = new Vector2(1152f, 648f);
-        int scale = PixelUiFactory.GetEffectiveUiScale(viewSize);
-        int chromeScale = Math.Clamp(scale, 2, 3);
-
-        _itemInfoPanel.CustomMinimumSize = new Vector2(Math.Clamp(viewSize.X * 0.74f, 280f, 380f), 0f);
-        _itemInfoPanel.AddThemeStyleboxOverride("panel",
-            PixelUiFactory.GetChromeStyle(ChromeType.Window, chromeScale, Colors.White, 14, 12));
     }
 
     private string FormatRecordDesc(RankingRecord rec)
@@ -1136,7 +1100,7 @@ public partial class RankingsDialog : Control
                 });
             }
 
-            string causeKey = $"ui.rankings.cause_{rec.CauseId.Replace("base:", "", StringComparison.Ordinal)}";
+            string causeKey = $"ui.rankings.cause_{rec.CauseId.Replace(DataCategories.BasePrefix, "", StringComparison.Ordinal)}";
             string localized = _app.Text(causeKey);
             if (!string.Equals(localized, causeKey, StringComparison.Ordinal))
             {

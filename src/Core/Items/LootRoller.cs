@@ -5,13 +5,13 @@ namespace HelveticRolls.Core.Items;
 
 internal static class LootRoller
 {
-    internal static IEnumerable<(ItemDefinition Item, int Count)> Roll(GameDatabase db, string tableId,
+    internal static IEnumerable<(ItemDef Item, int Count)> Roll(GameDatabase db, string tableId,
         int depth, IRandomSource random)
     {
         HashSet<string> active = [];
         return Visit(tableId);
 
-        IEnumerable<(ItemDefinition, int)> Visit(string id)
+        IEnumerable<(ItemDef, int)> Visit(string id)
         {
             if (!active.Add(id)) throw new InvalidDataException($"Loot table cycle at {id}.");
             var candidates = db.LootTables[id].Entries.Where(e => depth >= (e.MinDepth ?? depth)

@@ -8,7 +8,7 @@ namespace HelveticRollsPixelDungeon.Rendering.Effects;
 /// </summary>
 public sealed class VisualSequenceQueue
 {
-    public const float MaxLockDuration = 0.45f;
+    public const float MaxLockDuration = 0.60f;
 
     private sealed class ScheduledEntry
     {
@@ -18,16 +18,32 @@ public sealed class VisualSequenceQueue
 
     private readonly List<ScheduledEntry> _pending = [];
     private float _busyRemaining;
+    private float _heroAnimRemaining;
     private float _turnFlightDelay;
 
     public float CurrentFlightDelay => _turnFlightDelay;
-    public bool IsBusy => _busyRemaining > 0.001f;
+    public bool IsHeroAnimating => _heroAnimRemaining > 0.001f;
+    public bool IsBusy => _busyRemaining > 0.001f || _heroAnimRemaining > 0.001f;
 
     public void BeginFlight(float durationSec)
     {
         float clamped = Math.Clamp(durationSec, 0.05f, MaxLockDuration);
         if (clamped > _turnFlightDelay)
             _turnFlightDelay = clamped;
+        if (clamped > _busyRemaining)
+            _busyRemaining = clamped;
+        if (clamped > _heroAnimRemaining)
+            _heroAnimRemaining = clamped;
+    }
+
+    /// <summary>记录不涉及弹道飞行的英雄自身动作时长（如近战突刺、移动、搜索或使用物品），不引入命中延迟。</summary>
+    /// <param name="durationSec">动作持续时间（秒）。</param>
+    public void BeginHeroAnimation(float durationSec)
+    {
+        float clamped = Math.Clamp(durationSec, 0f, MaxLockDuration);
+        if (clamped <= 0.001f) return;
+        if (clamped > _heroAnimRemaining)
+            _heroAnimRemaining = clamped;
         if (clamped > _busyRemaining)
             _busyRemaining = clamped;
     }
@@ -55,6 +71,8 @@ public sealed class VisualSequenceQueue
         float dt = (float)delta;
         if (_busyRemaining > 0f)
             _busyRemaining = MathF.Max(0f, _busyRemaining - dt);
+        if (_heroAnimRemaining > 0f)
+            _heroAnimRemaining = MathF.Max(0f, _heroAnimRemaining - dt);
 
         if (_pending.Count == 0)
             return;
@@ -75,6 +93,7 @@ public sealed class VisualSequenceQueue
     {
         _pending.Clear();
         _busyRemaining = 0f;
+        _heroAnimRemaining = 0f;
         _turnFlightDelay = 0f;
     }
 }

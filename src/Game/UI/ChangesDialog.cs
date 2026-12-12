@@ -25,7 +25,7 @@ public partial class ChangesDialog : Control
     private ScrollContainer? _detailScroll;
     private TextureRect? _detailIcon;
     private Label? _detailTitle;
-    private RichTextLabel? _detailBody;
+    private PixelRichText? _detailBody;
 
     private Control? _modalOverlay;
     private string _activeTabGroup = "";
@@ -206,14 +206,11 @@ public partial class ChangesDialog : Control
             _detailTitle.AddThemeColorOverride("font_color", new Color(1f, 1f, 0x44 / 255f));
             detailHeader.AddChild(_detailTitle);
 
-            _detailBody = new RichTextLabel
+            _detailBody = new PixelRichText
             {
-                BbcodeEnabled = true,
-                FitContent = true,
-                ScrollActive = false,
+                BaseFontSize = Math.Clamp(scale * 4 + 3, 13, 18),
                 SizeFlagsHorizontal = SizeFlags.ExpandFill
             };
-            _detailBody.AddThemeFontSizeOverride("normal_font_size", Math.Clamp(scale * 4 + 3, 13, 18));
             detailBox.AddChild(_detailBody);
         }
 
@@ -279,12 +276,12 @@ public partial class ChangesDialog : Control
             .Where(v => (string.IsNullOrWhiteSpace(v.TabGroup) ? v.Version : v.TabGroup) == _activeTabGroup)
             .ToArray();
 
-        ChangelogVersionDefinition? firstVersion = null;
-        ChangelogEntryDefinition? firstEntry = null;
+        ChangelogVersionDef? firstVersion = null;
+        ChangelogEntryDef? firstEntry = null;
 
         foreach (var ver in visibleVersions)
         {
-            var verColor = Color.FromHtml(string.IsNullOrWhiteSpace(ver.ColorHex) ? "#FFFF44" : ver.ColorHex);
+            var verColor = Color.FromHtml(string.IsNullOrWhiteSpace(ver.ColorHex) ? DefDefaults.ChangelogColor : ver.ColorHex);
             if (ver.IsMajor)
             {
                 // Major 版本顶分隔线 + 居中版本名
@@ -306,8 +303,8 @@ public partial class ChangesDialog : Control
 
             if (ver.Sections.Count > 0)
             {
-                var leftCols = ver.Sections.Where(s => s.Type is "new" or "buffs").ToList();
-                var rightCols = ver.Sections.Where(s => s.Type is "changes" or "nerfs").ToList();
+                var leftCols = ver.Sections.Where(s => s.Type is ChangelogSectionTypes.New or ChangelogSectionTypes.Buffs).ToList();
+                var rightCols = ver.Sections.Where(s => s.Type is ChangelogSectionTypes.Changes or ChangelogSectionTypes.Nerfs).ToList();
                 int pairs = Math.Max(leftCols.Count, rightCols.Count);
 
                 for (int p = 0; p < pairs; p++)
@@ -327,7 +324,8 @@ public partial class ChangesDialog : Control
                 }
 
                 // 任何非左右分栏类型（例如单独 major 块）按整行流式排布
-                foreach (var sec in ver.Sections.Where(s => s.Type is not ("new" or "buffs" or "changes" or "nerfs")))
+                foreach (var sec in ver.Sections.Where(s => s.Type is not (ChangelogSectionTypes.New or ChangelogSectionTypes.Buffs
+                    or ChangelogSectionTypes.Changes or ChangelogSectionTypes.Nerfs)))
                     _listBox.AddChild(BuildMinorSectionControl(ver, sec, scale, ref firstVersion, ref firstEntry));
             }
             else if (ver.Entries.Count > 0)
@@ -362,11 +360,11 @@ public partial class ChangesDialog : Control
     }
 
     private Control BuildMinorSectionControl(
-        ChangelogVersionDefinition ver,
-        ChangelogSectionDefinition? sec,
+        ChangelogVersionDef ver,
+        ChangelogSectionDef? sec,
         int scale,
-        ref ChangelogVersionDefinition? firstVersion,
-        ref ChangelogEntryDefinition? firstEntry)
+        ref ChangelogVersionDef? firstVersion,
+        ref ChangelogEntryDef? firstEntry)
     {
         var box = new VBoxContainer { SizeFlagsHorizontal = SizeFlags.ExpandFill };
         box.AddThemeConstantOverride("separation", Math.Max(3, scale));
@@ -376,10 +374,10 @@ public partial class ChangesDialog : Control
             ? _app.Text(sec.TitleKey)
             : sec.Type switch
             {
-                "new" => _app.Text("ui.changes.section_new"),
-                "changes" => _app.Text("ui.changes.section_changes"),
-                "buffs" => _app.Text("ui.changes.section_buffs"),
-                "nerfs" => _app.Text("ui.changes.section_nerfs"),
+                ChangelogSectionTypes.New => _app.Text("ui.changes.section_new"),
+                ChangelogSectionTypes.Changes => _app.Text("ui.changes.section_changes"),
+                ChangelogSectionTypes.Buffs => _app.Text("ui.changes.section_buffs"),
+                ChangelogSectionTypes.Nerfs => _app.Text("ui.changes.section_nerfs"),
                 _ => ""
             };
 
@@ -389,10 +387,10 @@ public partial class ChangesDialog : Control
                 ? Color.FromHtml(sec.ColorHex)
                 : sec.Type switch
                 {
-                    "new" => new Color(0xFF / 255f, 0xFF / 255f, 0x44 / 255f),
-                    "changes" => new Color(0xFF / 255f, 0x99 / 255f, 0x00 / 255f),
-                    "buffs" => new Color(0x44 / 255f, 0xFF / 255f, 0x44 / 255f),
-                    "nerfs" => new Color(0xFF / 255f, 0x44 / 255f, 0x44 / 255f),
+                    ChangelogSectionTypes.New => new Color(0xFF / 255f, 0xFF / 255f, 0x44 / 255f),
+                    ChangelogSectionTypes.Changes => new Color(0xFF / 255f, 0x99 / 255f, 0x00 / 255f),
+                    ChangelogSectionTypes.Buffs => new Color(0x44 / 255f, 0xFF / 255f, 0x44 / 255f),
+                    ChangelogSectionTypes.Nerfs => new Color(0xFF / 255f, 0x44 / 255f, 0x44 / 255f),
                     _ => Colors.White
                 };
 
@@ -420,7 +418,7 @@ public partial class ChangesDialog : Control
         return box;
     }
 
-    private TextureButton CreateChangeIconButton(ChangelogVersionDefinition ver, ChangelogEntryDefinition entry, int scale)
+    private TextureButton CreateChangeIconButton(ChangelogVersionDef ver, ChangelogEntryDef entry, int scale)
     {
         float side = MathF.Max(28f, 16f * scale);
         var tex = ResolveEntryIcon(entry, scale);
@@ -437,7 +435,7 @@ public partial class ChangesDialog : Control
         return btn;
     }
 
-    private void OnEntryClicked(ChangelogVersionDefinition ver, ChangelogEntryDefinition entry, int scale)
+    private void OnEntryClicked(ChangelogVersionDef ver, ChangelogEntryDef entry, int scale)
     {
         _selectedEntryId = entry.Id;
         if (_lastDualPane)
@@ -447,10 +445,10 @@ public partial class ChangesDialog : Control
         }
 
         // 移动端/窄屏：弹出居中详情窗（单页 WndChanges / 多页 WndChangesTabbed），无红底 X，点窗外关闭
-        OpenMobileDetailModal(ver, entry, scale);
+        OpenMobileDetailModal(entry);
     }
 
-    private void UpdateRightDetail(ChangelogVersionDefinition? ver, ChangelogEntryDefinition? entry, int scale)
+    private void UpdateRightDetail(ChangelogVersionDef? ver, ChangelogEntryDef? entry, int scale)
     {
         if (!IsInstanceValid(_detailTitle) || !IsInstanceValid(_detailBody) || !IsInstanceValid(_detailIcon))
             return;
@@ -460,25 +458,24 @@ public partial class ChangesDialog : Control
             _detailIcon.Texture = null;
             _detailIcon.Visible = false;
             _detailTitle.Text = _app.Text("ui.changes.empty");
-            _detailBody.Text = "";
+            _detailBody.ClearRichText();
             return;
         }
 
         _detailIcon.Texture = ResolveEntryIcon(entry, scale);
         _detailIcon.Visible = _detailIcon.Texture != null;
         _detailTitle.Text = _app.Text(entry.TitleKey);
-        _detailBody.Text = FormatEntryPagesBbCode(entry);
+        _detailBody.SetRichTextLines(GetEntryPages(entry).Select(page => ($"${page}", (object?)null)), "\n\n");
 
         if (IsInstanceValid(_detailScroll))
             _detailScroll.ScrollVertical = 0;
     }
 
-    private void OpenMobileDetailModal(ChangelogVersionDefinition ver, ChangelogEntryDefinition entry, int scale)
+    private void OpenMobileDetailModal(ChangelogEntryDef entry)
     {
         CloseModal();
-        Vector2 viewSize = GetViewportRect().Size;
-        if (viewSize.X <= 1f || viewSize.Y <= 1f) viewSize = new Vector2(1152f, 648f);
-        int chromeScale = Math.Clamp(scale, 2, 3);
+        var pages = GetEntryPages(entry);
+        if (pages.Count == 0) return;
 
         var overlay = new ColorRect { Color = new Color(0f, 0f, 0f, 0.58f) };
         _modalOverlay = overlay;
@@ -494,31 +491,23 @@ public partial class ChangesDialog : Control
         center.SetAnchorsAndOffsetsPreset(LayoutPreset.FullRect);
         overlay.AddChild(center);
 
-        var pages = GetEntryPages(entry);
         bool tabbed = pages.Count > 1;
         ChromeType chrome = tabbed ? ChromeType.TabSet : ChromeType.Window;
-        float panelW = PixelUiFactory.ComputeAdaptiveWindowWidth(viewSize, scale, chrome, chromeScale, 120f, 0f, 0.88f);
 
         var shell = new VBoxContainer { MouseFilter = MouseFilterEnum.Ignore };
-        shell.AddThemeConstantOverride("separation", tabbed ? -6 * chromeScale : 0);
         center.AddChild(shell);
 
-        var panel = new PanelContainer { CustomMinimumSize = new Vector2(panelW, 0f), MouseFilter = MouseFilterEnum.Stop };
-        panel.AddThemeStyleboxOverride("panel", PixelUiFactory.GetChromeStyle(chrome, chromeScale));
+        var panel = new PanelContainer { MouseFilter = MouseFilterEnum.Stop };
         shell.AddChild(panel);
 
         var vbox = new VBoxContainer();
-        vbox.AddThemeConstantOverride("separation", Math.Max(6, 2 * scale));
         panel.AddChild(vbox);
 
         var header = new HBoxContainer();
-        header.AddThemeConstantOverride("separation", Math.Max(6, 2 * scale));
         vbox.AddChild(header);
 
         var iconRect = new TextureRect
         {
-            Texture = ResolveEntryIcon(entry, scale),
-            CustomMinimumSize = new Vector2(16f * scale, 16f * scale),
             ExpandMode = TextureRect.ExpandModeEnum.IgnoreSize,
             StretchMode = TextureRect.StretchModeEnum.KeepAspectCentered,
             TextureFilter = TextureFilterEnum.Nearest,
@@ -532,86 +521,111 @@ public partial class ChangesDialog : Control
             SizeFlagsHorizontal = SizeFlags.ExpandFill,
             AutowrapMode = TextServer.AutowrapMode.WordSmart
         };
-        titleLbl.AddThemeFontSizeOverride("font_size", Math.Clamp(scale * 5 + 4, 15, 22));
         titleLbl.AddThemeColorOverride("font_color", new Color(1f, 1f, 0x44 / 255f));
         header.AddChild(titleLbl);
 
         var scroll = new ScrollContainer
         {
             HorizontalScrollMode = ScrollContainer.ScrollMode.Disabled,
-            CustomMinimumSize = new Vector2(0f, MathF.Min(150f * scale, viewSize.Y * 0.52f)),
             SizeFlagsVertical = SizeFlags.ExpandFill
         };
         vbox.AddChild(scroll);
 
-        var bodyLbl = new RichTextLabel
-        {
-            BbcodeEnabled = true,
-            FitContent = true,
-            ScrollActive = false,
-            SizeFlagsHorizontal = SizeFlags.ExpandFill,
-            Text = _app.BbCode(pages[0])
-        };
-        bodyLbl.AddThemeFontSizeOverride("normal_font_size", Math.Clamp(scale * 4 + 3, 13, 18));
+        var bodyLbl = new PixelRichText { SizeFlagsHorizontal = SizeFlags.ExpandFill };
+        bodyLbl.SetRichText($"${pages[0]}");
         scroll.AddChild(bodyLbl);
 
+        var tabButtons = new List<Button>();
+        int selectedPage = 0;
+        int chromeScale = 2;
+
+        void UpdateTabs()
+        {
+            for (int k = 0; k < tabButtons.Count; k++)
+            {
+                bool active = k == selectedPage;
+                ChromeType tabChrome = active ? ChromeType.TabSelected : ChromeType.TabUnselected;
+                var style = PixelUiFactory.GetChromeStyle(tabChrome, chromeScale, Colors.White, 2, 2);
+                tabButtons[k].AddThemeStyleboxOverride("normal", style);
+                tabButtons[k].AddThemeStyleboxOverride("hover", style);
+                tabButtons[k].AddThemeColorOverride("font_color", active ? Colors.White : new Color(0.75f, 0.75f, 0.75f));
+            }
+        }
+
+        HBoxContainer? tabBar = null;
         if (tabbed)
         {
             string[] numerals = ["I", "II", "III", "IV", "V", "VI", "VII", "VIII", "IX", "X"];
-            var tabBar = new HBoxContainer { Alignment = BoxContainer.AlignmentMode.Center };
-            tabBar.AddThemeConstantOverride("separation", chromeScale);
+            tabBar = new HBoxContainer { Alignment = BoxContainer.AlignmentMode.Center };
             shell.AddChild(tabBar);
-
-            float tabW = MathF.Max(28f, MathF.Floor((panelW - 2f * chromeScale) / pages.Count));
-            var tabButtons = new List<Button>();
-            void SelectPage(int pIdx)
-            {
-                bodyLbl.Text = _app.BbCode(pages[pIdx]);
-                scroll.ScrollVertical = 0;
-                for (int k = 0; k < tabButtons.Count; k++)
-                {
-                    bool active = k == pIdx;
-                    ChromeType tChrome = active ? ChromeType.TabSelected : ChromeType.TabUnselected;
-                    tabButtons[k].AddThemeStyleboxOverride("normal", PixelUiFactory.GetChromeStyle(tChrome, chromeScale, Colors.White, 2, 2));
-                    tabButtons[k].AddThemeStyleboxOverride("hover", PixelUiFactory.GetChromeStyle(tChrome, chromeScale, Colors.White, 2, 2));
-                    tabButtons[k].AddThemeColorOverride("font_color", active ? Colors.White : new Color(0.75f, 0.75f, 0.75f));
-                }
-            }
-
             for (int i = 0; i < pages.Count; i++)
             {
                 int pageIdx = i;
                 var tb = new Button
                 {
                     Text = i < numerals.Length ? numerals[i] : (i + 1).ToString(),
-                    CustomMinimumSize = new Vector2(tabW, 20f * chromeScale),
+                    SizeFlagsHorizontal = SizeFlags.ExpandFill,
                     FocusMode = FocusModeEnum.None
                 };
-                tb.AddThemeFontSizeOverride("font_size", Math.Clamp(scale * 3 + 4, 11, 15));
-                tb.Pressed += () => SelectPage(pageIdx);
+                tb.Pressed += () =>
+                {
+                    selectedPage = pageIdx;
+                    bodyLbl.SetRichText($"${pages[pageIdx]}");
+                    scroll.ScrollVertical = 0;
+                    UpdateTabs();
+                };
                 tabButtons.Add(tb);
                 tabBar.AddChild(tb);
             }
-            SelectPage(0);
         }
 
+        AdaptiveWindowHelper.Bind(overlay, panel, bodyLbl, new()
+        {
+            Chrome = chrome,
+            BaseLogicalWidth = 120f,
+            LimitRichTextHeight = false,
+            OnApplyLayout = ApplyLayout
+        });
         PixelUiFactory.ConfigureFullscreenModal(overlay);
+
+        /// <summary>保留外层滚动容器与当前页，先扣除标题和页签占用的高度。</summary>
+        void ApplyLayout(AdaptiveWindowLayout layout)
+        {
+            chromeScale = layout.ChromeScale;
+            int scale = layout.Scale;
+            int gap = Math.Max(6, 2 * scale);
+            header.AddThemeConstantOverride("separation", gap);
+            vbox.AddThemeConstantOverride("separation", gap);
+            iconRect.Texture = ResolveEntryIcon(entry, scale);
+            iconRect.CustomMinimumSize = Vector2.One * (16f * scale);
+            titleLbl.AddThemeFontSizeOverride("font_size", Math.Clamp(scale * 5 + 4, 15, 22));
+
+            float available = layout.MaxContentHeight - header.GetCombinedMinimumSize().Y - gap;
+            if (tabBar != null)
+            {
+                shell.AddThemeConstantOverride("separation", -6 * chromeScale);
+                tabBar.AddThemeConstantOverride("separation", chromeScale);
+                foreach (var button in tabButtons)
+                {
+                    button.CustomMinimumSize = new Vector2(28f, 20f * chromeScale);
+                    button.AddThemeFontSizeOverride("font_size", Math.Clamp(scale * 3 + 4, 11, 15));
+                }
+                UpdateTabs();
+                available -= tabBar.GetCombinedMinimumSize().Y - 6 * chromeScale;
+            }
+            float height = MathF.Min(150f * scale, GetViewportRect().Size.Y * 0.52f);
+            scroll.CustomMinimumSize = new Vector2(0f, MathF.Max(72f, MathF.Min(height, available)));
+        }
     }
 
-    private List<string> GetEntryPages(ChangelogEntryDefinition entry)
+    private List<string> GetEntryPages(ChangelogEntryDef entry)
     {
         if (entry.Pages.Count > 0) return [.. entry.Pages];
         return string.IsNullOrEmpty(entry.BodyKey) ? [] : [entry.BodyKey];
     }
 
-    private string FormatEntryPagesBbCode(ChangelogEntryDefinition entry)
-    {
-        var pages = GetEntryPages(entry);
-        return string.Join("\n\n", pages.Select(p => _app.BbCode(p)));
-    }
-
-    private static (ChangelogVersionDefinition? Ver, ChangelogEntryDefinition? Entry) FindEntry(
-        ChangelogVersionDefinition[] versions,
+    private static (ChangelogVersionDef? Ver, ChangelogEntryDef? Entry) FindEntry(
+        ChangelogVersionDef[] versions,
         string? entryId)
     {
         if (string.IsNullOrEmpty(entryId)) return (null, null);
@@ -628,24 +642,24 @@ public partial class ChangesDialog : Control
         return (null, null);
     }
 
-    private Texture2D? ResolveEntryIcon(ChangelogEntryDefinition entry, int scale)
+    private Texture2D? ResolveEntryIcon(ChangelogEntryDef entry, int scale)
     {
         int iconScale = Math.Clamp(scale, 2, 3);
-        if (string.Equals(entry.IconType, "item", StringComparison.OrdinalIgnoreCase)
+        if (string.Equals(entry.IconType, ChangelogIconTypes.Item, StringComparison.OrdinalIgnoreCase)
             && !string.IsNullOrEmpty(entry.IconKey))
         {
-            if (_app.Data.Database.Sprites.TryGet("base:items_sheet", out var sheet)
+            if (_app.Data.Database.Sprites.TryGet(BaseVisualIds.ItemsSheet, out var sheet)
                 && _app.Textures.GetNamedFrame(sheet, entry.IconKey) is { } frameTex)
                 return frameTex;
         }
 
-        if (string.Equals(entry.IconType, "mob", StringComparison.OrdinalIgnoreCase)
+        if (string.Equals(entry.IconType, ChangelogIconTypes.Mob, StringComparison.OrdinalIgnoreCase)
             && !string.IsNullOrEmpty(entry.IconKey))
         {
-            string spriteId = entry.IconKey.Contains(':') ? entry.IconKey : $"base:{entry.IconKey}";
+            string spriteId = entry.IconKey.Contains(':') ? entry.IconKey : DataCategories.BasePrefix + entry.IconKey;
             if (_app.Data.Database.Sprites.TryGet(spriteId, out var mobSheet))
             {
-                int frame = mobSheet.Animations.TryGetValue("idle", out var anim) && anim.Frames.Count > 0
+                int frame = mobSheet.Animations.TryGetValue(SpriteKeys.Idle, out var anim) && anim.Frames.Count > 0
                     ? anim.Frames[0] : 0;
                 return _app.Textures.GetFrame(mobSheet, frame);
             }

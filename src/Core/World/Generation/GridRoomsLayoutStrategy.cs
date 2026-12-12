@@ -33,13 +33,13 @@ public sealed class GridRoomsLayoutStrategy : ILayoutStrategy
     private static int Boundary(int cell, int extent, int divisions) =>
         1 + (int)((long)cell * (extent - 2) / divisions);
 
-    private (int Columns, int Rows) PlaceRooms(LevelMap map, RegionDefinition region, IRandomSource random)
+    private (int Columns, int Rows) PlaceRooms(LevelMap map, RegionDef region, IRandomSource random)
     {
         // 每个分区至少容纳 3×3 房间及四周各两格的门/走廊缓冲；地图最外圈另留墙。
         int maxCols = (map.Width - 2) / 7, maxRows = (map.Height - 2) / 7;
         int capacity = maxCols * maxRows;
-        int min = LevelFeatures.Integer(region, "min_rooms", Math.Min(_layout == RoomLayout.Hall ? 4 : 6, capacity));
-        int max = Math.Min(capacity, LevelFeatures.Integer(region, "max_rooms", _layout == RoomLayout.Hall ? 6 : 10));
+        int min = LevelFeatures.Integer(region, RegionKeys.MinRooms, Math.Min(_layout == RoomLayout.Hall ? 4 : 6, capacity));
+        int max = Math.Min(capacity, LevelFeatures.Integer(region, RegionKeys.MaxRooms, _layout == RoomLayout.Hall ? 6 : 10));
         if (min < 2 || min > max) throw new InvalidDataException($"{region.Id}: Map dimensions cannot accommodate the configured room count.");
         int count = random.NextInt(min, max + 1);
         int columns = 0, rows = 0;
@@ -58,7 +58,7 @@ public sealed class GridRoomsLayoutStrategy : ILayoutStrategy
         var largeRooms = new HashSet<int>();
         if (_layout is RoomLayout.Sewer or RoomLayout.Prison or RoomLayout.Cave)
         {
-            int largeCount = LevelFeatures.Integer(region, "large_room_count", Math.Max(1, count / 3));
+            int largeCount = LevelFeatures.Integer(region, RegionKeys.LargeRoomCount, Math.Max(1, count / 3));
             if (largeCount < 0) throw new InvalidDataException($"{region.Id}: large_room_count must be nonnegative.");
             var indices = Enumerable.Range(0, count).ToList();
             random.Shuffle(indices);

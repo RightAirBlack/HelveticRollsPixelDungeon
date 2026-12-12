@@ -44,7 +44,7 @@ public sealed class ModTextureLoader
         return loaded;
     }
 
-    public AtlasTexture? GetFrame(SpriteSheetDefinition sheet, int frameIndex)
+    public AtlasTexture? GetFrame(SpriteSheetDef sheet, int frameIndex)
     {
         var baseTex = LoadTexture(sheet.TexturePath);
         if (baseTex == null || sheet.FrameWidth <= 0 || sheet.FrameHeight <= 0) return null;
@@ -66,11 +66,11 @@ public sealed class ModTextureLoader
         return atlas;
     }
 
-    public AtlasTexture? GetNamedFrame(SpriteSheetDefinition sheet, string frameName)
+    public AtlasTexture? GetNamedFrame(SpriteSheetDef sheet, string frameName)
     {
         int index = sheet.Frames.TryGetValue(frameName, out int found)
             ? found
-            : (sheet.Frames.TryGetValue("default", out int fallback) ? fallback : 0);
+            : (sheet.Frames.TryGetValue(SpriteKeys.Default, out int fallback) ? fallback : 0);
         return GetFrame(sheet, index);
     }
 

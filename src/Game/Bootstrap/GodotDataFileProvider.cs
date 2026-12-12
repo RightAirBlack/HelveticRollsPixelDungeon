@@ -16,7 +16,8 @@ public sealed class GodotDataFileProvider : IDataFileProvider
     public string ModsVirtualPath { get; }
     public string GlobalizedModsPath { get; }
 
-    public GodotDataFileProvider(string baseDataVirtualPath = "res://data/base", string modsVirtualPath = "user://mods")
+    public GodotDataFileProvider(string baseDataVirtualPath = "res://data/" + DataCategories.BaseNamespace,
+        string modsVirtualPath = "user://" + DataCategories.Mods)
     {
         BaseDataVirtualPath = NormalizeVirtual(baseDataVirtualPath);
         ModsVirtualPath = NormalizeVirtual(modsVirtualPath);

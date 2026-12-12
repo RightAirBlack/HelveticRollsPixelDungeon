@@ -21,12 +21,13 @@ namespace HelveticRollsPixelDungeon.Rendering;
 public partial class DungeonRenderer : Node2D
 {
     public const int TileSizePx = 16;
+    private const float MoveTweenDuration = 0.10f;
     // 原版 CharSprite.perspectiveRaise = 6 / 16f：脚底相对地块下边界上抬 6 像素，视觉居中且避免被南墙遮檐遮挡。
     private const float DefaultPerspectiveRaise = 6f / 16f;
 
     private readonly GameApp _app = GameApp.Instance;
     private GameSession? _session;
-    private SpriteSheetDefinition? _terrainSheet;
+    private SpriteSheetDef? _terrainSheet;
     private Texture2D? _waterTexture;
     private Texture2D? _shadowTexture;
     private ShaderMaterial? _waterMaterial;
@@ -63,8 +64,11 @@ public partial class DungeonRenderer : Node2D
     private readonly VisualSequenceQueue _sequenceQueue = new();
     private readonly VanillaFxFactory _vanillaFx = new();
     private readonly BlobRenderer _blobRenderer = new();
+    private bool _deferSyncUntilImpact;
 
     public bool IsVisualTimelineBusy => _sequenceQueue.IsBusy;
+    public bool IsHeroAnimating => _sequenceQueue.IsHeroAnimating;
+    public event Action? HeroAnimationFinished;
 
     private sealed class FacilityVisual
     {
@@ -80,8 +84,8 @@ public partial class DungeonRenderer : Node2D
         public required Node2D Root { get; init; }
         public required Sprite2D Sprite { get; init; }
         public required Character Actor { get; init; }
-        public required SpriteSheetDefinition Sheet { get; init; }
-        public string Anim { get; set; } = "idle";
+        public required SpriteSheetDef Sheet { get; init; }
+        public string Anim { get; set; } = SpriteKeys.Idle;
         public float AnimTimer { get; set; }
         public GridPoint LogicalCell { get; set; }
         public Tween? MoveTween { get; set; }
@@ -163,18 +167,18 @@ public partial class DungeonRenderer : Node2D
         UnbindSession();
         _session = session;
         _loadedDepth = -1;
-        _lastHeroStrength = (int)session.Hero.Stats.GetFinal("base:strength");
+        _lastHeroStrength = (int)session.Hero.Stats.GetFinal(BaseStatIds.Strength);
 
-        string terrainId = session.Region.TerrainThemeId ?? "base:sewers_terrain";
+        string terrainId = session.Region.TerrainThemeId ?? BaseVisualIds.SewersTerrain;
         _terrainSheet = _app.Data.Database.Sprites[terrainId];
-        if (session.Region.Extra.TryGetValue("water_texture", out var waterPathEl)
+        if (session.Region.Extra.TryGetValue(RegionKeys.WaterTexture, out var waterPathEl)
             && waterPathEl.GetString() is { } waterPath)
         {
             _waterTexture = _app.Textures.LoadTexture(waterPath);
         }
 
         _subscriptions.Add(session.Events.Subscribe<FloorChangedEvent>(_ => RebuildFloor()));
-        _subscriptions.Add(session.Events.Subscribe<TurnAdvancedEvent>(_ => RefreshDynamicState()));
+        _subscriptions.Add(session.Events.Subscribe<TurnAdvancedEvent>(_ => OnTurnAdvanced()));
         _subscriptions.Add(session.Events.Subscribe<EntityMovedEvent>(OnEntityMoved));
         _subscriptions.Add(session.Events.Subscribe<SearchPerformedEvent>(OnSearchPerformed));
         _subscriptions.Add(session.Events.Subscribe<CombatEvent>(OnCombat));
@@ -227,7 +231,18 @@ public partial class DungeonRenderer : Node2D
     {
         float dt = (float)delta;
         _pulseTime += dt;
+        bool wasHeroAnimating = _sequenceQueue.IsHeroAnimating;
         _sequenceQueue.Tick(delta);
+        if (wasHeroAnimating && !_sequenceQueue.IsHeroAnimating)
+        {
+            HeroAnimationFinished?.Invoke();
+            if (_session != null && _actorNodes.TryGetValue(_session.Hero.Id, out var heroRunVis)
+                && heroRunVis.Anim == SpriteKeys.Run
+                && (heroRunVis.MoveTween is not { } heroMove || !heroMove.IsRunning()))
+            {
+                SetActorAnim(_session.Hero.Id, SpriteKeys.Idle);
+            }
+        }
         _blobRenderer.Tick(delta, _session, _particles, GridToWorldCenter);
 
         // 驱动所有角色帧动画与平滑移动/死亡过渡（支持 attack/zap/operate/read/pumpAttack 单次后回 idle）。
@@ -239,14 +254,14 @@ public partial class DungeonRenderer : Node2D
             vis.AnimTimer += dt * MathF.Max(1f, (float)anim.Fps);
             int idx = (int)vis.AnimTimer;
 
-            bool isOneShot = vis.Anim is "attack" or "zap" or "operate" or "read" or "pumpAttack";
+            bool isOneShot = vis.Anim is SpriteKeys.Attack or SpriteKeys.Zap or SpriteKeys.Operate or SpriteKeys.Read or SpriteKeys.PumpAttack;
             if (isOneShot && idx >= anim.Frames.Count)
             {
-                SetActorAnim(id, vis.MoveTween is { } mt && mt.IsRunning() ? "run" : "idle");
+                SetActorAnim(id, vis.MoveTween is { } mt && mt.IsRunning() ? SpriteKeys.Run : SpriteKeys.Idle);
                 continue;
             }
 
-            if (vis.Anim == "die" && idx >= anim.Frames.Count)
+            if (vis.Anim == SpriteKeys.Die && idx >= anim.Frames.Count)
             {
                 // 死亡动画定格在最后一帧，交由淡出补间移除节点。
                 int lastFrame = anim.Frames[^1] + ResolveHeroArmorFrameOffset(vis);
@@ -346,9 +361,11 @@ public partial class DungeonRenderer : Node2D
         var map = _session.Map;
         if (_loadedDepth != map.Depth)
         {
+            _deferSyncUntilImpact = false;
             RebuildFloor();
             return;
         }
+        if (_deferSyncUntilImpact) return;
 
         // 1. 地形与静态贴图保持原色可见，完全由 2×2 线性过滤的战争迷雾层完成柔边过渡、压暗与墙外遮黑。
         UpdateFogOfWar(map);
@@ -366,7 +383,7 @@ public partial class DungeonRenderer : Node2D
         if (!_session.Mobs.Any(m => m.IsCharging && m.IsAlive))
             ClearChargeOverlays();
 
-        int currentStr = (int)_session.Hero.Stats.GetFinal("base:strength");
+        int currentStr = (int)_session.Hero.Stats.GetFinal(BaseStatIds.Strength);
         if (_lastHeroStrength > 0 && currentStr > _lastHeroStrength)
         {
             int diff = currentStr - _lastHeroStrength;
@@ -529,14 +546,14 @@ public partial class DungeonRenderer : Node2D
                 string faceFrame;
                 if (southDoor != null)
                 {
-                    faceFrame = $"raised_wall_door_{faceMask}";
+                    faceFrame = $"{SpriteKeys.RaisedWallDoorPrefix}{faceMask}";
                 }
                 else
                 {
                     int hash = ((p.X * 37) ^ (p.Y * 17)) & 7;
-                    string prefix = hash == 0 ? "raised_wall_deco"
-                        : hash == 3 ? "raised_wall_alt"
-                        : "raised_wall";
+                    string prefix = hash == 0 ? SpriteKeys.RaisedWallDeco
+                        : hash == 3 ? SpriteKeys.RaisedWallAlt
+                        : SpriteKeys.RaisedWall;
                     faceFrame = $"{prefix}_{faceMask}";
                 }
 
@@ -550,7 +567,7 @@ public partial class DungeonRenderer : Node2D
                     (!IsWall(map, p.X + 1, p.Y + 1) ? 2 : 0) +
                     (!IsWall(map, p.X - 1, p.Y + 1) ? 4 : 0) +
                     (!IsWall(map, p.X - 1, p.Y) ? 8 : 0);
-                AddStaticTile(_upperWallLayer, _terrainSheet, $"wall_internal_{internalMask}", worldOrigin, bucket);
+                AddStaticTile(_upperWallLayer, _terrainSheet, $"{SpriteKeys.WallInternalPrefix}{internalMask}", worldOrigin, bucket);
             }
             return;
         }
@@ -581,38 +598,38 @@ public partial class DungeonRenderer : Node2D
                 (map.Contains(new(p.X + 1, p.Y)) && map.GroundAt(new(p.X + 1, p.Y)) != TerrainType.Water ? 2 : 0) +
                 (map.Contains(new(p.X, p.Y + 1)) && map.GroundAt(new(p.X, p.Y + 1)) != TerrainType.Water ? 4 : 0) +
                 (map.Contains(new(p.X - 1, p.Y)) && map.GroundAt(new(p.X - 1, p.Y)) != TerrainType.Water ? 8 : 0);
-            AddStaticTile(_groundLayer, _terrainSheet, $"water_mask_{waterMask}", worldOrigin, bucket);
+            AddStaticTile(_groundLayer, _terrainSheet, $"{SpriteKeys.WaterMaskPrefix}{waterMask}", worldOrigin, bucket);
         }
         else if (terrain == TerrainType.Chasm)
         {
-            string chasmFrame = "chasm";
+            string chasmFrame = SpriteKeys.Chasm;
             if (p.Y > 0)
             {
                 var north = new GridPoint(p.X, p.Y - 1);
                 var northTerrain = map.GroundAt(north);
-                if (northTerrain == TerrainType.Wall) chasmFrame = "chasm_wall";
-                else if (northTerrain == TerrainType.Water) chasmFrame = "chasm_water";
-                else if (northTerrain != TerrainType.Chasm) chasmFrame = "chasm_floor";
+                if (northTerrain == TerrainType.Wall) chasmFrame = SpriteKeys.ChasmWall;
+                else if (northTerrain == TerrainType.Water) chasmFrame = SpriteKeys.ChasmWater;
+                else if (northTerrain != TerrainType.Chasm) chasmFrame = SpriteKeys.ChasmFloor;
             }
             AddStaticTile(_groundLayer, _terrainSheet, chasmFrame, worldOrigin, bucket);
         }
         else if (IsSidewaysDoorCell(map, p))
         {
-            AddStaticTile(_groundLayer, _terrainSheet, "door_sideways_floor", worldOrigin, bucket);
+            AddStaticTile(_groundLayer, _terrainSheet, SpriteKeys.DoorSidewaysFloor, worldOrigin, bucket);
         }
         else
         {
             bool isBossExitFloor = _session != null && map.Depth >= _session.Region.MaxDepth;
             string groundFrame = terrain switch
             {
-                TerrainType.Grass => ((p.X + p.Y) & 1) == 0 ? "grass" : "grass_alt",
-                TerrainType.Entrance => "entrance",
-                TerrainType.Exit => map.IsExitLocked ? "locked_exit"
-                    : isBossExitFloor ? "unlocked_exit" : "exit",
-                TerrainType.Pedestal => "pedestal",
-                _ => ((p.X * 7 + p.Y * 13) & 3) == 0 ? "floor_alt_1"
-                    : ((p.X * 11 + p.Y * 5) & 7) == 0 ? "floor_deco"
-                    : "floor"
+                TerrainType.Grass => ((p.X + p.Y) & 1) == 0 ? SpriteKeys.Grass : SpriteKeys.GrassAlt,
+                TerrainType.Entrance => SpriteKeys.Entrance,
+                TerrainType.Exit => map.IsExitLocked ? SpriteKeys.LockedExit
+                    : isBossExitFloor ? SpriteKeys.UnlockedExit : SpriteKeys.Exit,
+                TerrainType.Pedestal => SpriteKeys.Pedestal,
+                _ => ((p.X * 7 + p.Y * 13) & 3) == 0 ? SpriteKeys.FloorAlt1
+                    : ((p.X * 11 + p.Y * 5) & 7) == 0 ? SpriteKeys.FloorDeco
+                    : SpriteKeys.Floor
             };
             AddStaticTile(_groundLayer, _terrainSheet, groundFrame, worldOrigin, bucket);
         }
@@ -626,8 +643,8 @@ public partial class DungeonRenderer : Node2D
                 (!IsWall(map, p.X + 1, p.Y + 1) ? 1 : 0) +
                 (!IsWall(map, p.X - 1, p.Y + 1) ? 2 : 0);
             string overhangFrame = IsSidewaysDoorCell(map, p)
-                ? $"door_sideways_frame_{overhangMask}"
-                : $"wall_overhang_{overhangMask}";
+                ? $"{SpriteKeys.DoorSidewaysFramePrefix}{overhangMask}"
+                : $"{SpriteKeys.WallOverhangPrefix}{overhangMask}";
             // 注册到南邻墙 southPos 的桶里，让门框/遮檐严格跟随那堵墙的探索与亮暗状态！
             AddStaticTile(_upperWallLayer, _terrainSheet, overhangFrame, worldOrigin, GetCellBucket(southPos));
         }
@@ -637,7 +654,7 @@ public partial class DungeonRenderer : Node2D
         {
             var north = new GridPoint(p.X, p.Y - 1);
             if (map.GroundAt(north) == TerrainType.Exit && (map.IsExitLocked || map.Depth >= _session.Region.MaxDepth))
-                AddStaticTile(_upperWallLayer, _terrainSheet, "exit_underhang", worldOrigin, GetCellBucket(north));
+                AddStaticTile(_upperWallLayer, _terrainSheet, SpriteKeys.ExitUnderhang, worldOrigin, GetCellBucket(north));
         }
 
         // 可见陷阱标识
@@ -667,7 +684,7 @@ public partial class DungeonRenderer : Node2D
         return bucket;
     }
 
-    private Sprite2D? AddStaticTile(Node2D layer, SpriteSheetDefinition sheet, string frameName, Vector2 worldPos, List<CanvasItem> bucket)
+    private Sprite2D? AddStaticTile(Node2D layer, SpriteSheetDef sheet, string frameName, Vector2 worldPos, List<CanvasItem> bucket)
     {
         var tex = _app.Textures.GetNamedFrame(sheet, frameName);
         if (tex == null) return null;
@@ -895,7 +912,7 @@ public partial class DungeonRenderer : Node2D
 
     private void SyncOneActor(Character actor, bool visible)
     {
-        string? sheetId = actor.Definition.SpriteSheetId;
+        string? sheetId = actor.Def.SpriteSheetId;
         if (string.IsNullOrWhiteSpace(sheetId) || !_app.Data.Database.Sprites.TryGet(sheetId, out var sheet))
             return;
 
@@ -925,7 +942,7 @@ public partial class DungeonRenderer : Node2D
             var offset = new Vector2((float)tf.OriginOffsetPxX, (float)tf.OriginOffsetPxY - DefaultPerspectiveRaise * TileSizePx);
             sprite.Position = offset;
             sprite.Scale = new Vector2((float)tf.ScaleX, (float)tf.ScaleY);
-            sprite.Texture = _app.Textures.GetNamedFrame(sheet, "idle");
+            sprite.Texture = _app.Textures.GetNamedFrame(sheet, SpriteKeys.Idle);
             root.Position = AnchorForActor(actor.Position, sheet);
 
             ColorRect? healthBg = null;
@@ -986,8 +1003,8 @@ public partial class DungeonRenderer : Node2D
 
         if (actor is Mob mob)
         {
-            if (mob.IsCharging) SetActorAnim(actor.Id, "pump");
-            else if (vis.Anim == "pump") SetActorAnim(actor.Id, "idle");
+            if (mob.IsCharging) SetActorAnim(actor.Id, SpriteKeys.Pump);
+            else if (vis.Anim == SpriteKeys.Pump) SetActorAnim(actor.Id, SpriteKeys.Idle);
             UpdateMobHealthBar(vis);
         }
     }
@@ -1006,7 +1023,7 @@ public partial class DungeonRenderer : Node2D
 
         vis.LogicalCell = e.To;
         vis.MoveTween?.Kill();
-        SetActorAnim(e.EntityId, "run");
+        SetActorAnim(e.EntityId, SpriteKeys.Run);
 
         if (_session != null && _session.Hero.FieldOfView.Contains(e.To))
         {
@@ -1025,14 +1042,18 @@ public partial class DungeonRenderer : Node2D
 
         var targetPos = AnchorForActor(e.To, vis.Sheet);
         var tween = CreateTween();
-        tween.SetEase(Tween.EaseType.Out).SetTrans(Tween.TransitionType.Quad);
-        tween.TweenProperty(vis.Root, "position", targetPos, 0.12);
+        tween.SetTrans(Tween.TransitionType.Linear);
+        tween.TweenProperty(vis.Root, "position", targetPos, MoveTweenDuration);
         tween.TweenCallback(Callable.From(() =>
         {
-            if (IsInstanceValid(vis.Root) && vis.Anim == "run")
-                SetActorAnim(e.EntityId, "idle");
+            bool heroStillBusy = _session != null && e.EntityId == _session.Hero.Id && _sequenceQueue.IsHeroAnimating;
+            if (IsInstanceValid(vis.Root) && vis.MoveTween == tween && !heroStillBusy && vis.Anim == SpriteKeys.Run)
+                SetActorAnim(e.EntityId, SpriteKeys.Idle);
         }));
         vis.MoveTween = tween;
+
+        if (_session != null && e.EntityId == _session.Hero.Id)
+            _sequenceQueue.BeginHeroAnimation(MoveTweenDuration);
 
         RefreshDynamicState();
     }
@@ -1053,9 +1074,9 @@ public partial class DungeonRenderer : Node2D
             }
 
             if (attackerVis.Actor is Mob m && m.IsCharging && visOrChargeAnimExists(attackerVis))
-                SetActorAnim(e.AttackerId, "pumpAttack");
+                SetActorAnim(e.AttackerId, SpriteKeys.PumpAttack);
             else
-                SetActorAnim(e.AttackerId, "attack");
+                SetActorAnim(e.AttackerId, SpriteKeys.Attack);
 
             attackerVis.AttackTween?.Kill();
             var lungePos = attackerVis.BaseSpriteOffset + dir * 4f;
@@ -1063,6 +1084,9 @@ public partial class DungeonRenderer : Node2D
             tween.TweenProperty(attackerVis.Sprite, "position", lungePos, 0.06).SetTrans(Tween.TransitionType.Quad);
             tween.TweenProperty(attackerVis.Sprite, "position", attackerVis.BaseSpriteOffset, 0.09).SetTrans(Tween.TransitionType.Quad);
             attackerVis.AttackTween = tween;
+
+            if (_session != null && e.AttackerId == _session.Hero.Id)
+                _sequenceQueue.BeginHeroAnimation(0.15f);
         }
         else if (_actorNodes.TryGetValue(e.AttackerId, out var rangedVis) && !rangedVis.IsDying
             && _actorNodes.TryGetValue(e.TargetId, out var tVis))
@@ -1135,13 +1159,13 @@ public partial class DungeonRenderer : Node2D
     private static FloatingTextIcon ResolveDamageIcon(string cause)
     {
         if (string.IsNullOrEmpty(cause)) return FloatingTextIcon.PhysDmg;
-        if (cause.Equals("base:starving", StringComparison.OrdinalIgnoreCase)
+        if (cause.Equals(BaseBuffIds.Starving, StringComparison.OrdinalIgnoreCase)
             || cause.Contains("hunger", StringComparison.OrdinalIgnoreCase))
             return FloatingTextIcon.Hunger;
-        if (cause.Equals("base:bleeding", StringComparison.OrdinalIgnoreCase)
+        if (cause.Equals(BaseBuffIds.Bleeding, StringComparison.OrdinalIgnoreCase)
             || cause.Contains("bleed", StringComparison.OrdinalIgnoreCase))
             return FloatingTextIcon.Bleeding;
-        if (cause.Equals("base:ooze", StringComparison.OrdinalIgnoreCase)
+        if (cause.Equals(BaseBuffIds.Ooze, StringComparison.OrdinalIgnoreCase)
             || cause.Contains("ooze", StringComparison.OrdinalIgnoreCase))
             return FloatingTextIcon.Ooze;
         if (cause.Contains("toxic", StringComparison.OrdinalIgnoreCase))
@@ -1171,7 +1195,7 @@ public partial class DungeonRenderer : Node2D
         if (vis.HealthBarBg != null) vis.HealthBarBg.Visible = false;
         vis.MoveTween?.Kill();
         vis.AttackTween?.Kill();
-        SetActorAnim(actorId, "die");
+        SetActorAnim(actorId, SpriteKeys.Die);
         _particles.EmitParticle(vis.Root.Position + new Vector2(0f, -6f), ParticleKind.Blood, 10);
 
         var tween = CreateTween();
@@ -1209,7 +1233,8 @@ public partial class DungeonRenderer : Node2D
 
     private void OnSearchPerformed(SearchPerformedEvent ev)
     {
-        PlayHeroAnim("operate");
+        PlayHeroAnim(SpriteKeys.Operate);
+        _sequenceQueue.BeginHeroAnimation(0.22f);
         ShowHeroStatus("ui.search.status");
         foreach (var cell in ev.CheckedCells)
         {
@@ -1225,22 +1250,38 @@ public partial class DungeonRenderer : Node2D
     private void OnProjectileFired(ProjectileFiredEvent ev)
     {
         if (_session == null) return;
+        float heroCastDur = 0f;
         if (ev.SourceId == _session.Hero.Id && ev.Kind != "throw_return")
-            PlayHeroAnim("zap");
+        {
+            if (_actorNodes.TryGetValue(_session.Hero.Id, out var heroVis))
+            {
+                int dx = ev.To.X - ev.From.X;
+                if (dx < 0) heroVis.Sprite.FlipH = true;
+                else if (dx > 0) heroVis.Sprite.FlipH = false;
+            }
+            PlayHeroAnim(SpriteKeys.Zap);
+            heroCastDur = MathF.Min(GetAnimDuration(_session.Hero.Id, SpriteKeys.Zap), 0.25f);
+        }
 
         Vector2 fromWorld = GridToWorldCenter(ev.From);
         Vector2 toWorld = GridToWorldCenter(ev.To);
 
         if (ev.Kind is "throw" or "throw_return")
         {
-            float dur = _vanillaFx.SpawnMissileFlight(_fxLayer, ev.ItemDefinitionId, fromWorld, toWorld);
+            float dur = _vanillaFx.SpawnMissileFlight(_fxLayer, ev.ItemDefId, fromWorld, toWorld);
             if (ev.Kind == "throw")
+            {
                 _sequenceQueue.BeginFlight(dur);
+                if (heroCastDur > 0f)
+                    _sequenceQueue.BeginHeroAnimation(MathF.Max(dur, heroCastDur));
+            }
         }
         else
         {
-            float dur = _vanillaFx.SpawnMagicMissile(_fxLayer, _particles, ev.ItemDefinitionId, fromWorld, toWorld, ev.Kind);
+            float dur = _vanillaFx.SpawnMagicMissile(_fxLayer, _particles, ev.ItemDefId, fromWorld, toWorld, ev.Kind);
             _sequenceQueue.BeginFlight(dur);
+            if (heroCastDur > 0f)
+                _sequenceQueue.BeginHeroAnimation(MathF.Max(dur, heroCastDur));
         }
     }
 
@@ -1248,15 +1289,17 @@ public partial class DungeonRenderer : Node2D
     {
         if (_session == null) return;
         Vector2 pos = GridToWorldCenter(ev.Position);
-        if (ev.ActorId == _session.Hero.Id)
+        if (ev.ActorId == _session.Hero.Id && ev.ActionKind != "shatter")
         {
             string anim = ev.ActionKind switch
             {
-                "read" or "magic_mapping" => "read",
-                "zap" => "zap",
-                _ => "operate"
+                "read" or "magic_mapping" => SpriteKeys.Read,
+                "zap" => SpriteKeys.Zap,
+                _ => SpriteKeys.Operate
             };
             PlayHeroAnim(anim);
+            if (_sequenceQueue.CurrentFlightDelay <= 0.005f)
+                _sequenceQueue.BeginHeroAnimation(MathF.Min(GetAnimDuration(_session.Hero.Id, anim), 0.28f));
         }
 
         switch (ev.ActionKind)
@@ -1376,19 +1419,19 @@ public partial class DungeonRenderer : Node2D
 
     private static ParticleKind ResolveEnchantParticleKind(string enchantmentId)
     {
-        if (enchantmentId.Contains("blaz", StringComparison.OrdinalIgnoreCase)
-            || enchantmentId.Contains("fire", StringComparison.OrdinalIgnoreCase))
+        if (enchantmentId.Contains(DefIdPatterns.Blaz, StringComparison.OrdinalIgnoreCase)
+            || enchantmentId.Contains(DefIdPatterns.Fire, StringComparison.OrdinalIgnoreCase))
             return ParticleKind.Flame;
-        if (enchantmentId.Contains("chill", StringComparison.OrdinalIgnoreCase)
-            || enchantmentId.Contains("frost", StringComparison.OrdinalIgnoreCase))
+        if (enchantmentId.Contains(DefIdPatterns.Chill, StringComparison.OrdinalIgnoreCase)
+            || enchantmentId.Contains(DefIdPatterns.Frost, StringComparison.OrdinalIgnoreCase))
             return ParticleKind.Snow;
-        if (enchantmentId.Contains("grim", StringComparison.OrdinalIgnoreCase)
-            || enchantmentId.Contains("corrupt", StringComparison.OrdinalIgnoreCase))
+        if (enchantmentId.Contains(DefIdPatterns.Grim, StringComparison.OrdinalIgnoreCase)
+            || enchantmentId.Contains(DefIdPatterns.Corrupt, StringComparison.OrdinalIgnoreCase))
             return ParticleKind.Shadow;
-        if (enchantmentId.Contains("elastic", StringComparison.OrdinalIgnoreCase)
-            || enchantmentId.Contains("kinetic", StringComparison.OrdinalIgnoreCase))
+        if (enchantmentId.Contains(DefIdPatterns.Elastic, StringComparison.OrdinalIgnoreCase)
+            || enchantmentId.Contains(DefIdPatterns.Kinetic, StringComparison.OrdinalIgnoreCase))
             return ParticleKind.Blast;
-        if (enchantmentId.Contains("vampiric", StringComparison.OrdinalIgnoreCase))
+        if (enchantmentId.Contains(DefIdPatterns.Vampiric, StringComparison.OrdinalIgnoreCase))
             return ParticleKind.Blood;
         return ParticleKind.Spark;
     }
@@ -1404,24 +1447,24 @@ public partial class DungeonRenderer : Node2D
     {
         if (_session == null) return;
         Vector2 heroCenter = GridToWorldCenter(_session.Hero.Position);
-        string cat = item.Definition.Category;
-        if (cat == "scroll")
+        string cat = item.Def.Category;
+        if (cat == ItemCategories.Scroll)
         {
-            PlayHeroAnim("read");
+            PlayHeroAnim(SpriteKeys.Read);
             _particles.EmitSpeck(heroCenter + new Vector2(0f, -8f), SpeckType.Discover, 3);
         }
-        else if (cat == "potion")
+        else if (cat == ItemCategories.Potion)
         {
-            PlayHeroAnim("operate");
+            PlayHeroAnim(SpriteKeys.Operate);
             _particles.EmitParticle(heroCenter + new Vector2(0f, -6f), ParticleKind.Energy, 6);
         }
-        else if (cat == "missile")
+        else if (cat == ItemCategories.Missile)
         {
-            PlayHeroAnim("zap");
+            PlayHeroAnim(SpriteKeys.Zap);
         }
         else
         {
-            PlayHeroAnim("operate");
+            PlayHeroAnim(SpriteKeys.Operate);
         }
     }
 
@@ -1442,9 +1485,9 @@ public partial class DungeonRenderer : Node2D
         vis.Actor is Hero hero ? hero.ArmorTier * 21 : 0;
 
     private static bool visOrChargeAnimExists(ActorVisual vis) =>
-        vis.Sheet.Animations.ContainsKey("pumpAttack");
+        vis.Sheet.Animations.ContainsKey(SpriteKeys.PumpAttack);
 
-    private static void ApplyTransform(Node2D anchorRoot, Sprite2D sprite, GridPoint cell, SpriteSheetDefinition sheet, float ySortBiasPx)
+    private static void ApplyTransform(Node2D anchorRoot, Sprite2D sprite, GridPoint cell, SpriteSheetDef sheet, float ySortBiasPx)
     {
         var tf = SpriteTransformMath.Compute(sheet, sheet.FrameWidth, sheet.FrameHeight, TileSizePx);
         anchorRoot.Position = new Vector2(
@@ -1454,7 +1497,7 @@ public partial class DungeonRenderer : Node2D
         sprite.Scale = new Vector2((float)tf.ScaleX, (float)tf.ScaleY);
     }
 
-    private static Vector2 AnchorForActor(GridPoint cell, SpriteSheetDefinition sheet) =>
+    private static Vector2 AnchorForActor(GridPoint cell, SpriteSheetDef sheet) =>
         new((float)((cell.X + sheet.Pivot[0]) * TileSizePx),
             (float)((cell.Y + sheet.Pivot[1]) * TileSizePx) + 0.1f);
 
@@ -1462,9 +1505,40 @@ public partial class DungeonRenderer : Node2D
     {
         if (!_actorNodes.TryGetValue(actorId, out var vis)) return;
         if (!vis.Sheet.Animations.ContainsKey(animName))
-            animName = "idle";
+            animName = SpriteKeys.Idle;
+        if (animName == SpriteKeys.Run && vis.Anim == SpriteKeys.Run)
+            return;
         vis.Anim = animName;
         vis.AnimTimer = 0f;
+    }
+
+    private float GetAnimDuration(string actorId, string animName)
+    {
+        if (!_actorNodes.TryGetValue(actorId, out var vis)) return 0f;
+        if (!vis.Sheet.Animations.TryGetValue(animName, out var anim) || anim.Frames.Count == 0)
+            return 0f;
+        return anim.Frames.Count / MathF.Max(1f, (float)anim.Fps);
+    }
+
+    /// <summary>
+    /// 英雄行动结束后如仍有飞行弹道未抵达，先推迟地面物品掉落、开门与目标死亡动画到命中时刻再同步，
+    /// 并立即清除本回合飞行延迟防止后续怪物行动误继承。
+    /// </summary>
+    private void OnTurnAdvanced()
+    {
+        if (_sequenceQueue.CurrentFlightDelay > 0.005f)
+        {
+            _deferSyncUntilImpact = true;
+            float delay = _sequenceQueue.CurrentFlightDelay;
+            _sequenceQueue.EndTurnCapture();
+            _sequenceQueue.ScheduleImpact(delay, () =>
+            {
+                _deferSyncUntilImpact = false;
+                RefreshDynamicState();
+            });
+            return;
+        }
+        RefreshDynamicState();
     }
 
     private void FlashActor(string actorId, Color flashColor)
@@ -1535,16 +1609,16 @@ public partial class DungeonRenderer : Node2D
     }
 
     private static bool IsDoorFacility(FacilityInstance f) =>
-        f.Definition.Tags.Contains("door", StringComparer.OrdinalIgnoreCase)
-        || f.Definition.Id.Contains("door", StringComparison.OrdinalIgnoreCase);
+        f.Def.Tags.Contains(DefTags.Door, StringComparer.OrdinalIgnoreCase)
+        || f.Def.Id.Contains(DefIdPatterns.Door, StringComparison.OrdinalIgnoreCase);
 
     private static bool IsSidewaysDoorCell(LevelMap map, GridPoint p) =>
-        GetDoorAt(map, p.X, p.Y) is { } door && (door.State.StartsWith("sideways_", StringComparison.Ordinal)
+        GetDoorAt(map, p.X, p.Y) is { } door && (door.State.StartsWith(FacilityStates.SidewaysPrefix, StringComparison.Ordinal)
             || IsWall(map, p.X, p.Y - 1) && IsWall(map, p.X, p.Y + 1));
 
     private static string ResolveSidewaysDoorSpriteId(string normalSpriteId) =>
-        !normalSpriteId.Contains("_door_sideways_", StringComparison.OrdinalIgnoreCase) && normalSpriteId.Contains("_door_", StringComparison.OrdinalIgnoreCase)
-            ? normalSpriteId.Replace("_door_", "_door_sideways_", StringComparison.OrdinalIgnoreCase)
+        !normalSpriteId.Contains(DefIdPatterns.SidewaysDoorSegment, StringComparison.OrdinalIgnoreCase) && normalSpriteId.Contains(DefIdPatterns.DoorSegment, StringComparison.OrdinalIgnoreCase)
+            ? normalSpriteId.Replace(DefIdPatterns.DoorSegment, DefIdPatterns.SidewaysDoorSegment, StringComparison.OrdinalIgnoreCase)
             : normalSpriteId;
 
     private void ClearLayers()
@@ -1553,6 +1627,7 @@ public partial class DungeonRenderer : Node2D
         foreach (Node child in _ySortLayer.GetChildren()) child.QueueFree();
         foreach (Node child in _upperWallLayer.GetChildren()) child.QueueFree();
         ClearChargeOverlays();
+        _deferSyncUntilImpact = false;
         _sequenceQueue.Clear();
         _blobRenderer.Reset();
         _particles.Clear();

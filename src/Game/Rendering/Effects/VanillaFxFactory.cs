@@ -1,4 +1,5 @@
 using Godot;
+using HelveticRolls.Core.Data;
 using HelveticRollsPixelDungeon.Bootstrap;
 using HelveticRollsPixelDungeon.UI;
 
@@ -72,7 +73,7 @@ public sealed class VanillaFxFactory
 
         Texture2D? tex = null;
         if (app.Data.Database.Items.TryGet(itemDefId, out var def))
-            tex = ItemDisplayHelper.ResolveDefinitionIcon(app, def);
+            tex = ItemDisplayHelper.ResolveDefIcon(app, def);
 
         var root = new Node2D { Position = from, ZIndex = 12 };
         var visual = new Sprite2D
@@ -129,10 +130,10 @@ public sealed class VanillaFxFactory
 
     private static float ResolveAngularSpeedDeg(string itemDefId) => itemDefId switch
     {
-        "base:throwing_knife" or "base:kunai" or "base:javelin" or "base:flintlock_pistol"
-            or "base:steel_handgun" or "base:blunderbuss" => 0f,
-        "base:bolas" or "base:heavy_boomerang" => 1440f,
-        "base:shuriken" => 2160f,
+        BaseItemIds.ThrowingKnife or BaseItemIds.Kunai or BaseItemIds.Javelin or BaseItemIds.FlintlockPistol
+            or BaseItemIds.SteelHandgun or BaseItemIds.Blunderbuss => 0f,
+        BaseItemIds.Bolas or BaseItemIds.HeavyBoomerang => 1440f,
+        BaseItemIds.Shuriken => 2160f,
         _ => 720f
     };
 
@@ -194,12 +195,12 @@ public sealed class VanillaFxFactory
             return (new Color(1f, 0.92f, 0.48f), ParticleKind.Spark);
         return itemDefId switch
         {
-            "base:wand_fireblast" => (new Color(1f, 0.48f, 0.15f), ParticleKind.Flame),
-            "base:wand_frost" => (new Color(0.50f, 0.90f, 1f), ParticleKind.Snow),
-            "base:wand_lightning" => (new Color(0.75f, 0.88f, 1f), ParticleKind.Spark),
-            "base:wand_blast_wave" => (new Color(0.85f, 0.80f, 0.70f), ParticleKind.Blast),
-            "base:wand_prismatic_light" => (new Color(1f, 0.98f, 0.72f), ParticleKind.Rainbow),
-            "base:wand_regrowth" => (new Color(0.45f, 0.95f, 0.42f), ParticleKind.Leaf),
+            BaseItemIds.WandFireblast => (new Color(1f, 0.48f, 0.15f), ParticleKind.Flame),
+            BaseItemIds.WandFrost => (new Color(0.50f, 0.90f, 1f), ParticleKind.Snow),
+            BaseItemIds.WandLightning => (new Color(0.75f, 0.88f, 1f), ParticleKind.Spark),
+            BaseItemIds.WandBlastWave => (new Color(0.85f, 0.80f, 0.70f), ParticleKind.Blast),
+            BaseItemIds.WandPrismaticLight => (new Color(1f, 0.98f, 0.72f), ParticleKind.Rainbow),
+            BaseItemIds.WandRegrowth => (new Color(0.45f, 0.95f, 0.42f), ParticleKind.Leaf),
             _ => (new Color(0.55f, 0.86f, 1f), ParticleKind.Energy)
         };
     }

@@ -2,7 +2,7 @@ using HelveticRolls.Core.Data;
 
 namespace HelveticRolls.Core.Stats;
 
-public sealed class StatSet(IDataRegistry<StatDefinition> definitions)
+public sealed class StatSet(IDefRegistry<StatDef> defs)
 {
     private readonly Dictionary<string, double> _base = new();
     private readonly Dictionary<string, List<StatModifier>> _modifiers = new();
@@ -10,7 +10,7 @@ public sealed class StatSet(IDataRegistry<StatDefinition> definitions)
     private readonly Dictionary<string, double> _cache = new();
 
     public double GetBase(string statId) => _base.TryGetValue(statId, out var value)
-        ? value : definitions[statId].DefaultValue;
+        ? value : defs[statId].DefaultValue;
 
     /// <summary>导出当前被显式设置过的基础属性值快照，供存档序列化使用。</summary>
     internal IReadOnlyDictionary<string, double> ExportBaseValues() =>
@@ -22,7 +22,7 @@ public sealed class StatSet(IDataRegistry<StatDefinition> definitions)
 
     public void SetBase(string statId, double value)
     {
-        _ = definitions[statId];
+        _ = defs[statId];
         if (!double.IsFinite(value)) throw new ArgumentOutOfRangeException(nameof(value));
         _base[statId] = value;
         _cache.Remove(statId);
@@ -30,7 +30,7 @@ public sealed class StatSet(IDataRegistry<StatDefinition> definitions)
 
     public void AddModifier(StatModifier modifier)
     {
-        _ = definitions[modifier.StatId];
+        _ = defs[modifier.StatId];
         ArgumentException.ThrowIfNullOrWhiteSpace(modifier.SourceId);
         if (!double.IsFinite(modifier.Value) || !Enum.IsDefined(modifier.Operation))
             throw new ArgumentOutOfRangeException(nameof(modifier));
@@ -49,7 +49,7 @@ public sealed class StatSet(IDataRegistry<StatDefinition> definitions)
     public double GetFinal(string statId)
     {
         if (_cache.TryGetValue(statId, out var value)) return value;
-        var stat = definitions[statId];
+        var stat = defs[statId];
         value = GetBase(statId);
         if (_modifiers.TryGetValue(statId, out var mods))
         {

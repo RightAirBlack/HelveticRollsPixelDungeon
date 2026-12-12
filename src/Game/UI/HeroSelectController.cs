@@ -14,7 +14,7 @@ namespace HelveticRollsPixelDungeon.UI;
 public partial class HeroSelectController : Control
 {
     private readonly GameApp _app = GameApp.Instance;
-    private readonly List<HeroDefinition> _heroes = [];
+    private readonly List<HeroDef> _heroes = [];
     private int _selectedIndex;
     private long? _customSeed;
     private string _customSeedRawText = "";
@@ -104,7 +104,7 @@ public partial class HeroSelectController : Control
         foreach (Node c in _stageRoot.GetChildren()) c.QueueFree();
         foreach (Node c in _leftFade.GetChildren()) c.QueueFree();
 
-        HeroDefinition? hero = _heroes.Count > 0 ? _heroes[Math.Clamp(_selectedIndex, 0, _heroes.Count - 1)] : null;
+        HeroDef? hero = _heroes.Count > 0 ? _heroes[Math.Clamp(_selectedIndex, 0, _heroes.Count - 1)] : null;
         UpdateSplashArt(hero, viewSize, landscape);
 
         if (landscape)
@@ -113,7 +113,7 @@ public partial class HeroSelectController : Control
             BuildPortraitLayout(viewSize, scale, chromeScale, hero);
     }
 
-    private void UpdateSplashArt(HeroDefinition? hero, Vector2 viewSize, bool landscape)
+    private void UpdateSplashArt(HeroDef? hero, Vector2 viewSize, bool landscape)
     {
         if (hero == null)
         {
@@ -161,7 +161,7 @@ public partial class HeroSelectController : Control
         }
     }
 
-    private void BuildLandscapeLayout(Vector2 viewSize, int scale, int chromeScale, HeroDefinition? hero)
+    private void BuildLandscapeLayout(Vector2 viewSize, int scale, int chromeScale, HeroDef? hero)
     {
         int headerH = Math.Max(36, 20 * scale);
         float leftArea = MathF.Max(130f * scale, viewSize.X * 0.36f);
@@ -261,15 +261,12 @@ public partial class HeroSelectController : Control
             };
             cardBox.AddChild(descScroll);
 
-            var descLbl = new RichTextLabel
+            var descLbl = new PixelRichText
             {
-                BbcodeEnabled = true,
-                FitContent = true,
-                ScrollActive = false,
-                SizeFlagsHorizontal = SizeFlags.ExpandFill,
-                Text = _app.BbCode(hero.DescriptionKey)
+                BaseFontSize = Math.Clamp(scale * 3 + 5, 13, 17),
+                SizeFlagsHorizontal = SizeFlags.ExpandFill
             };
-            descLbl.AddThemeFontSizeOverride("normal_font_size", Math.Clamp(scale * 3 + 5, 13, 17));
+            descLbl.SetRichText($"${hero.DescriptionKey}");
             descScroll.AddChild(descLbl);
 
             var gearLbl = new Label
@@ -304,7 +301,7 @@ public partial class HeroSelectController : Control
         actionRow.AddChild(optBtn);
     }
 
-    private void BuildPortraitLayout(Vector2 viewSize, int scale, int chromeScale, HeroDefinition? hero)
+    private void BuildPortraitLayout(Vector2 viewSize, int scale, int chromeScale, HeroDef? hero)
     {
         float margin = 6f * scale;
         float heroStripH = MathF.Max(40f, 24f * scale);
@@ -414,34 +411,29 @@ public partial class HeroSelectController : Control
         RebuildLayout();
     }
 
-    private Texture2D? GetHeroIdleTex(HeroDefinition hero, int scale)
+    private Texture2D? GetHeroIdleTex(HeroDef hero, int scale)
     {
         string path = PixelUiFactory.ResolveHeroSpritePath(hero.Id);
         return PixelUiFactory.GetHeroAvatar(path, armorTier: 0, scale: Math.Clamp(scale, 2, 3), fullSprite: true);
     }
 
-    private string FormatHeroStats(HeroDefinition hero)
+    private string FormatHeroStats(HeroDef hero)
     {
-        int hp = hero.BaseStats.TryGetValue("base:max_hp", out double hpVal) ? (int)hpVal : 20;
-        int str = hero.BaseStats.TryGetValue("base:strength", out double strVal) ? (int)strVal : 10;
+        int hp = hero.BaseStats.TryGetValue(BaseStatIds.MaxHp, out double hpVal) ? (int)hpVal : 20;
+        int str = hero.BaseStats.TryGetValue(BaseStatIds.Strength, out double strVal) ? (int)strVal : 10;
         return _app.Text("ui.hero_select.stats", new Dictionary<string, object?> { ["hp"] = hp, ["str"] = str });
     }
 
-    private string FormatHeroGear(HeroDefinition hero)
+    private string FormatHeroGear(HeroDef hero)
     {
         var gearNames = hero.StartingEquipment
             .Select(id => _app.Data.Database.Items.TryGet(id, out var def) ? _app.Text(def.NameKey) : id);
         return _app.Text("ui.hero_select.equipment", new Dictionary<string, object?> { ["items"] = string.Join("、", gearNames) });
     }
 
-    private void OpenHeroInfoModal(HeroDefinition hero)
+    private void OpenHeroInfoModal(HeroDef hero)
     {
         CloseOverlay(ref _infoOverlay);
-        var viewSize = GetViewportRect().Size;
-        if (viewSize.X <= 1f || viewSize.Y <= 1f) viewSize = new Vector2(1152f, 648f);
-        int scale = PixelUiFactory.GetEffectiveUiScale(viewSize);
-        int chromeScale = Math.Clamp(scale, 2, 3);
-
         var backdrop = new ColorRect { Color = new Color(0f, 0f, 0f, 0.65f) };
         _infoOverlay = backdrop;
         AddChild(backdrop);
@@ -456,9 +448,7 @@ public partial class HeroSelectController : Control
         center.SetAnchorsAndOffsetsPreset(LayoutPreset.FullRect);
         backdrop.AddChild(center);
 
-        float panelW = PixelUiFactory.ComputeAdaptiveWindowWidth(viewSize, scale, ChromeType.Window, chromeScale, 145f);
-        var panel = new PanelContainer { CustomMinimumSize = new Vector2(panelW, 0f), MouseFilter = MouseFilterEnum.Stop };
-        panel.AddThemeStyleboxOverride("panel", PixelUiFactory.GetChromeStyle(ChromeType.Window, chromeScale));
+        var panel = new PanelContainer { MouseFilter = MouseFilterEnum.Stop };
         center.AddChild(panel);
 
         var box = new VBoxContainer();
@@ -468,14 +458,18 @@ public partial class HeroSelectController : Control
         var header = new HBoxContainer();
         header.AddThemeConstantOverride("separation", 8);
         box.AddChild(header);
-        header.AddChild(new TextureRect
+        var avatar = new TextureRect
         {
-            Texture = GetHeroIdleTex(hero, scale),
             StretchMode = TextureRect.StretchModeEnum.KeepCentered,
             TextureFilter = TextureFilterEnum.Nearest
-        });
-        var titleLbl = new Label { Text = _app.Text(hero.NameKey), SizeFlagsHorizontal = SizeFlags.ExpandFill };
-        titleLbl.AddThemeFontSizeOverride("font_size", Math.Clamp(scale * 5 + 4, 16, 22));
+        };
+        header.AddChild(avatar);
+        var titleLbl = new Label
+        {
+            Text = _app.Text(hero.NameKey),
+            SizeFlagsHorizontal = SizeFlags.ExpandFill,
+            AutowrapMode = TextServer.AutowrapMode.WordSmart
+        };
         titleLbl.AddThemeColorOverride("font_color", new Color(1f, 0.88f, 0.45f));
         header.AddChild(titleLbl);
 
@@ -483,17 +477,23 @@ public partial class HeroSelectController : Control
         stats.AddThemeColorOverride("font_color", new Color(0.75f, 0.92f, 1f));
         box.AddChild(stats);
 
-        box.AddChild(new RichTextLabel
-        {
-            BbcodeEnabled = true,
-            FitContent = true,
-            ScrollActive = false,
-            Text = _app.BbCode(hero.DescriptionKey)
-        });
+        var description = new PixelRichText();
+        description.SetRichText($"${hero.DescriptionKey}");
+        box.AddChild(description);
         box.AddChild(new Label
         {
             Text = FormatHeroGear(hero),
             AutowrapMode = TextServer.AutowrapMode.WordSmart
+        });
+        AdaptiveWindowHelper.Bind(backdrop, panel, description, new()
+        {
+            BaseLogicalWidth = 145f,
+            MaxViewportWidthRatio = 0.92f,
+            OnApplyLayout = layout =>
+            {
+                avatar.Texture = GetHeroIdleTex(hero, layout.ChromeScale);
+                titleLbl.AddThemeFontSizeOverride("font_size", Math.Clamp(layout.Scale * 5 + 4, 16, 22));
+            }
         });
         PixelUiFactory.ConfigureFullscreenModal(backdrop);
     }

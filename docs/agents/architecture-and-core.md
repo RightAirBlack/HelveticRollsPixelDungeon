@@ -24,7 +24,7 @@
 
 ## 数据驱动、本地化与 Mod（`Data/`、`Localization/`、`Mods/`）
 
-- **JSON 契约**：`src/Core/Data/Definitions.cs` + `DefinitionJson.cs`（使用 `SnakeCaseLower` 命名策略，例如 `ItemDefinition.Extra` 自动映射物品 JSON 中的 `"extra"` 字典）。
+- **JSON 契约**：`src/Core/Data/Defs.cs` + `DefJson.cs`（使用 `SnakeCaseLower` 命名策略，例如 `ItemDef.Extra` 自动映射物品 JSON 中的 `"extra"` 字典），配套 `src/Core/Data/Constants/` 下的静态常量类约束字段值与基础 ID。
 - **加载路径**：`IDataFileProvider` 由游戏端 `GodotDataFileProvider` 实现，同时扫描 `res://data/base/` 与 `ProjectSettings.GlobalizePath("user://mods")` 外部 Mod 目录；支持热重载，具体字段规范见 [`../modding_guide.md`](../modding_guide.md)。
 - **i18n**：`JsonLocalizationService` + `RichTextFormatter`（解析 `<item>`、`<mob>`、`<dmg>`、`<heal>`、`<warn>` 标签为 Godot BBCode）。
 

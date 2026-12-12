@@ -1,0 +1,18 @@
+[
+  { "id": "gold", "sprite": "ui:gold" },
+  { "id": "skull", "sprite": "ui:skull" },
+  { "id": "warn", "sprite": "ui:warning" },
+  { "id": "info", "sprite": "ui:info" },
+  { "id": "alchemy", "sprite": "ui:alchemy" },
+  { "id": "badge", "sprite": "ui:badges" },
+  { "id": "potion", "sprite": "item:base:potion_healing" },
+  { "id": "scroll", "sprite": "item:base:scroll_identify" },
+  { "id": "sword", "sprite": "item:base:worn_shortsword" },
+  { "id": "swiss_roll", "sprite": "item:base:swiss_roll" },
+  { "id": "fire", "text": "🔥" },
+  { "id": "heart", "text": "❤️" },
+  { "id": "star", "text": "⭐" },
+  { "id": "sparkles", "text": "✨" },
+  { "id": "check", "text": "✅" },
+  { "id": "cross", "text": "❌" }
+]

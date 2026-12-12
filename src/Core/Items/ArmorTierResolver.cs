@@ -5,12 +5,12 @@ namespace HelveticRolls.Core.Items;
 
 public static class ArmorTierResolver
 {
-    public static int Resolve(ItemInstance? armor) => Resolve(armor?.Definition);
+    public static int Resolve(ItemInstance? armor) => Resolve(armor?.Def);
 
-    public static int Resolve(ItemDefinition? armor)
+    public static int Resolve(ItemDef? armor)
     {
         if (armor == null) return 0;
-        foreach (string key in new[] { "tier", "armor_tier" })
+        foreach (string key in new[] { ItemValueKeys.Tier, ItemValueKeys.ArmorTier })
         {
             if (armor.Extra.TryGetValue(key, out var value) && value.ValueKind == JsonValueKind.Number
                 && value.TryGetInt64(out long tier))
@@ -28,9 +28,9 @@ public static class ArmorTierResolver
 
     private static int? KnownTier(string? id) => id switch
     {
-        "base:cloth_armor" => 1,
-        "base:leather_armor" => 2,
-        "base:mail_armor" => 3,
+        BaseItemIds.ClothArmor => 1,
+        BaseItemIds.LeatherArmor => 2,
+        BaseItemIds.MailArmor => 3,
         _ => null
     };
 }

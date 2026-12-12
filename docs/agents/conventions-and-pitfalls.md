@@ -2,7 +2,7 @@
 
 ## 编码、日志与 i18n 规则
 
-1. **注释原则**：只在关键算法、域边界、绕过引擎行为的地方简短说明“为什么”；禁止在字段组、编号步骤或简单语句上写复述代码的注释。
+1. **注释原则**：编写标准但不冗余的中文注释。简单一眼能看懂的成员或语句不写注释；复杂逻辑、关键算法、域边界、绕过引擎行为与非显而易见的方法须补充简要中文注释——C# 使用标准 XML 文档注释（`/// <summary>`、`/// <param>`、`/// <returns>`），JS 脚本使用 JSDoc（`@param`、`@returns`），方便 review。
 2. **日志与异常**：`src/Game/` 中所有 `GD.PushError`、`GD.PushWarning`、`GD.PrintErr` 及异常消息必须使用**英文**。
 3. **i18n 文本（`data/base/i18n/zh_CN.json`、`en_US.json`）**：
    - 双语键集合保持同步；
@@ -23,7 +23,7 @@
 - **Godot C# Source Generator (`GD0002`)**：任何 `Node` / `Control` 的 `partial` 子类（例如 `OptionsModalControl`）**不能嵌套在 `static class`**（如 `PixelUiFactory`）内部，必须声明为顶层 `internal sealed partial class`。
 - **动态贴图瓦片平铺**：在动态创建的 `ImageTexture` 上直接调用 `DrawTextureRect(..., tile: true)` 在部分渲染后端会失效或拉伸边缘；需要设置 `TextureRepeat = TextureRepeatEnum.Enabled`，更稳妥的做法是采用显式 `(x, y)` 偏移的 `DrawTexture` 循环平铺（见 `PixelArchsBackground`）。
 - **`TextureFilterEnum` 作用域**：在非 `CanvasItem` 派生类（例如静态工厂 `VanillaFxFactory`）中必须显式写全限定名 `CanvasItem.TextureFilterEnum.Nearest`。
-- **Headless 退出日志**：运行 `DungeonScene.tscn` 无头测试退出时，`DungeonExit=0` 属于正常通过；控制台存在的 6 条 `_set_size` anchor 警告及退出时的 `4 ObjectDB instances` / `2 resources still in use` 源自 `ThemeFactory` 与 `ItemVisualEffects` 的静态缓存（非 C# 异常）。
+- **Headless 退出日志（历史参考，默认禁止自动执行无头冒烟测试）**：此前运行 `DungeonScene.tscn` 无头测试退出时，`DungeonExit=0` 属于正常通过；控制台存在的 6 条 `_set_size` anchor 警告及退出时的 `4 ObjectDB instances` / `2 resources still in use` 源自 `ThemeFactory` 与 `ItemVisualEffects` 的静态缓存（非 C# 异常）。按当前工作流规定，日常编码后不得启动 Godot 执行无头冒烟测试。
 
 ### UI 布局与原版像素规范
 
@@ -43,7 +43,7 @@
 - **严禁在 UI 层预先触发使用特效**：UI 控制器不要在 `session.Execute(...)` 之前直接播放动画或粒子（命令失败/取消时会出假特效，从背包界面使用时也会漏播）；所有物品、投掷、法杖、附魔与 `Blob` 表现必须由 Core 领域事件（`DungeonEvents.cs`）驱动。
 - **投射物飞行与延迟死亡生命周期**：一次同步 Core 回合会在同一调用栈连续发出发射、命中、扣血和死亡事件。`VisualSequenceQueue` 会捕获当前投射物飞行耗时（上限锁死在 `<= 0.45s` 防死锁）以延后受击飘字、流血、闪白、爆炸、水花与死亡动画；且因为 `GameSession.OnDeath` 会立刻从 `_floor.Mobs` 移除死者，`DungeonRenderer.SyncActors()` 必须在检测到 `CurrentFlightDelay > 0` 时把精灵标记为 `vis.IsDying = true` 并通过 `VisualSequenceQueue` 调度 `TriggerDeathAnimation`，随后**在 `SyncActors()` 结束之后**再调用 `_sequenceQueue.EndTurnCapture()`。
 - **动画锁与自动行动分离**：不要把 `IsVisualTimelineBusy` 混入 `DungeonInputController.IsUiBlocking`，否则 `_Process` 会把飞行期间当成弹窗阻塞并中断自动寻路或睡眠；应使用独立的 `IsAnimationBlocking` 仅在 `_UnhandledInput` 和即时指令入口处拦截新输入。
-- **音频与附魔事件判断细节**：`AudioManager` 在监听英雄 `BuffChangedEvent` 时，必须先查 `BuffDefinition.IsNegative` 再播放 `"debuff"`（避免回血、疾行、护盾等正面 Buff 误播负面音效）；`DungeonRenderer.OnEnchantmentTriggered` 检查武器附魔的事件类型为 `ev.Kind == "weapon_enchant"`（而非 `"weapon"`）。
+- **音频与附魔事件判断细节**：`AudioManager` 在监听英雄 `BuffChangedEvent` 时，必须先查 `BuffDef.IsNegative` 再播放 `"debuff"`（避免回血、疾行、护盾等正面 Buff 误播负面音效）；`DungeonRenderer.OnEnchantmentTriggered` 检查武器附魔的事件类型为 `ev.Kind == "weapon_enchant"`（而非 `"weapon"`）。
 
 ### 数据驱动、种子与存档兼容
 

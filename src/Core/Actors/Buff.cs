@@ -10,7 +10,7 @@ public enum BuffType { Positive, Negative, Neutral }
 /// </summary>
 public sealed class Buff : Actor
 {
-    public BuffDefinition Definition { get; }
+    public BuffDef Def { get; }
     public Character? Target { get; private set; }
     public BuffType Type { get; set; } = BuffType.Neutral;
     public bool Announced { get; set; }
@@ -20,13 +20,13 @@ public sealed class Buff : Actor
     /// <summary>Buff 在回合末行动，UI 展示剩余回合通常使用 cooldown + 1（对应 visualcooldown）。</summary>
     public double VisualCooldown => Cooldown() + 1.0;
 
-    internal Buff(string id, BuffDefinition definition, int duration)
+    internal Buff(string id, BuffDef def, int duration)
         : base(id, BuffPriority, blocksMovement: false)
     {
-        Definition = definition;
+        Def = def;
         Remaining = duration;
-        Type = definition.IsNegative ? BuffType.Negative
-            : definition.Tags.Contains("positive", StringComparer.OrdinalIgnoreCase) ? BuffType.Positive
+        Type = def.IsNegative ? BuffType.Negative
+            : def.Tags.Contains(DefTags.Positive, StringComparer.OrdinalIgnoreCase) ? BuffType.Positive
             : BuffType.Neutral;
     }
 

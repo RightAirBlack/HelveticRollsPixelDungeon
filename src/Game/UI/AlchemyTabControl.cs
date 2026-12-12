@@ -18,15 +18,15 @@ public partial class AlchemyTabControl : VBoxContainer
 
     private static readonly (string CategoryKey, int HolderFrame)[] Pages =
     [
-        ("potions_seed", 11),   // 0: SEED_HOLDER（种子炼药，暂未开放植物系统）
-        ("stone", 13),          // 1: STONE_HOLDER
-        ("food", 8),            // 2: FOOD_HOLDER
-        ("exotic_potion", 10),  // 3: POTION_HOLDER
-        ("exotic_scroll", 12),  // 4: SCROLL_HOLDER
-        ("bomb", 9),            // 5: BOMB_HOLDER
-        ("weapons", 3),         // 6: MISSILE_HOLDER
-        ("brew_elixir", 14),    // 7: ELIXIR_HOLDER
-        ("spell", 15)           // 8: SPELL_HOLDER
+        (AlchemyCategories.PotionsSeed, 11),   // 0: SEED_HOLDER（种子炼药，暂未开放植物系统）
+        (AlchemyCategories.Stone, 13),          // 1: STONE_HOLDER
+        (AlchemyCategories.Food, 8),            // 2: FOOD_HOLDER
+        (AlchemyCategories.ExoticPotion, 10),  // 3: POTION_HOLDER
+        (AlchemyCategories.ExoticScroll, 12),  // 4: SCROLL_HOLDER
+        (AlchemyCategories.Bomb, 9),            // 5: BOMB_HOLDER
+        (AlchemyCategories.Weapons, 3),         // 6: MISSILE_HOLDER
+        (AlchemyCategories.BrewElixir, 14),    // 7: ELIXIR_HOLDER
+        (AlchemyCategories.Spell, 15)           // 8: SPELL_HOLDER
     ];
 
     private int _currentPage = 1;
@@ -270,7 +270,7 @@ public partial class AlchemyTabControl : VBoxContainer
     }
 
     private (Control Widget, float Width) BuildQuickRecipeWidget(
-        AlchemyRecipeDefinition recipe,
+        AlchemyRecipeDef recipe,
         float slotSide,
         float arrowW)
     {
@@ -351,10 +351,10 @@ public partial class AlchemyTabControl : VBoxContainer
 
         // 产出物槽位
         _app.Data.Database.Items.TryGet(recipe.OutputItemId, out var outDef);
-        Texture2D? outTex = outDef != null ? ItemDisplayHelper.ResolveDefinitionIcon(_app, outDef) : null;
+        Texture2D? outTex = outDef != null ? ItemDisplayHelper.ResolveDefIcon(_app, outDef) : null;
         Texture2D? outCorner = outDef != null ? ItemDisplayHelper.ResolveCornerIconTexture(outDef.Id) : null;
         string outTitle = outDef != null ? _app.Text(outDef.NameKey) : recipe.OutputItemId;
-        string outDesc = outDef != null ? _app.BbCode(outDef.DescriptionKey) : "";
+        string outDesc = outDef != null ? $"${outDef.DescriptionKey}" : "";
         Color outTint = _session != null && !hasAllInputs ? new Color(1f, 1f, 1f, 0.30f) : Colors.White;
 
         var outSlot = new ItemSlotControl(slotSide, _uiScale);
@@ -379,43 +379,47 @@ public partial class AlchemyTabControl : VBoxContainer
 
     private (Texture2D? Tex, Texture2D? Corner, string Title, string Desc) ResolveIngredientVisual(string key)
     {
-        if (key == "category:missile")
+        if (key == AlchemyIngredients.CategoryPrefix + ItemCategories.Missile)
         {
             return (PixelUiFactory.GetTrimmedItemSheetFrame(3, 1), null,
-                _app.Text("ui.alchemy.cat.missile"), _app.Text("ui.alchemy.page.6.body"));
+                _app.Text("ui.alchemy.cat.missile"), "$ui.alchemy.page.6.body");
         }
-        if (key == "category:wand")
+        if (key == AlchemyIngredients.CategoryPrefix + ItemCategories.Wand)
         {
             return (PixelUiFactory.GetTrimmedItemSheetFrame(4, 1), null,
-                _app.Text("ui.alchemy.cat.wand"), _app.Text("ui.alchemy.page.6.body"));
+                _app.Text("ui.alchemy.cat.wand"), "$ui.alchemy.page.6.body");
         }
-        if (key == "category:potion")
+        if (key == AlchemyIngredients.CategoryPrefix + ItemCategories.Potion)
         {
             return (PixelUiFactory.GetTrimmedItemSheetFrame(PixelUiFactory.PotionHolderFrame, 1), null,
                 _app.Text("ui.alchemy.cat.potion"), "");
         }
-        if (key == "category:scroll")
+        if (key == AlchemyIngredients.CategoryPrefix + ItemCategories.Scroll)
         {
             return (PixelUiFactory.GetTrimmedItemSheetFrame(PixelUiFactory.ScrollHolderFrame, 1), null,
                 _app.Text("ui.alchemy.cat.scroll"), "");
         }
-        if (key == "tag:meat")
+        if (key == AlchemyIngredients.TagPrefix + DefTags.Meat)
         {
-            _app.Data.Database.Items.TryGet("base:mystery_meat", out var meatDef);
-            return (meatDef != null ? ItemDisplayHelper.ResolveDefinitionIcon(_app, meatDef) : PixelUiFactory.GetTrimmedItemSheetFrame(8, 1),
-                null, _app.Text("ui.alchemy.tag.meat"), meatDef != null ? _app.BbCode(meatDef.DescriptionKey) : "");
+            _app.Data.Database.Items.TryGet(BaseItemIds.MysteryMeat, out var meatDef);
+            return (meatDef != null ? ItemDisplayHelper.ResolveDefIcon(_app, meatDef) : PixelUiFactory.GetTrimmedItemSheetFrame(8, 1),
+                null, _app.Text("ui.alchemy.tag.meat"), meatDef != null ? $"${meatDef.DescriptionKey}" : "");
         }
         if (_app.Data.Database.Items.TryGet(key, out var def))
         {
-            return (ItemDisplayHelper.ResolveDefinitionIcon(_app, def),
+            return (ItemDisplayHelper.ResolveDefIcon(_app, def),
                 ItemDisplayHelper.ResolveCornerIconTexture(def.Id),
                 _app.Text(def.NameKey),
-                _app.BbCode(def.DescriptionKey));
+                $"${def.DescriptionKey}");
         }
         return (PixelUiFactory.GetTrimmedItemSheetFrame(ItemSlotControl.FrameSomething, 1), null, key, "");
     }
 
-    private bool TryMatchHeroIngredients(AlchemyRecipeDefinition recipe, out ItemInstance?[] matched)
+    /// <summary>按配方顺序预选可用材料，同一堆物品按剩余数量分配。</summary>
+    /// <param name="recipe">当前预览的配方。</param>
+    /// <param name="matched">各材料位置对应的背包物品，缺少的材料留空。</param>
+    /// <returns>是否为每个位置都找到了材料。</returns>
+    private bool TryMatchHeroIngredients(AlchemyRecipeDef recipe, out ItemInstance?[] matched)
     {
         matched = new ItemInstance?[recipe.Ingredients.Count];
         if (_session == null) return false;
@@ -431,11 +435,7 @@ public partial class AlchemyTabControl : VBoxContainer
             {
                 if (inv.EquippedSlotOf(item) != null || item.IsCursed) return false;
                 if (usedCounts.GetValueOrDefault(item.Id) >= item.Quantity) return false;
-                if (req.StartsWith("category:", StringComparison.Ordinal))
-                    return item.Definition.Category == req[9..];
-                if (req.StartsWith("tag:", StringComparison.Ordinal))
-                    return item.Definition.Tags.Contains(req[4..]);
-                return item.Definition.Id == req;
+                return AlchemyRecipeMatcher.MatchesIngredient(req, item.Def);
             });
 
             if (candidate != null)

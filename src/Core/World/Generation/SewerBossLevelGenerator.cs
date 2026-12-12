@@ -5,7 +5,7 @@ namespace HelveticRolls.Core.World.Generation;
 
 public sealed class SewerBossLevelGenerator : ILevelGenerator
 {
-    public void Generate(LevelMap map, RegionDefinition region, IRandomSource random)
+    public void Generate(LevelMap map, RegionDef region, IRandomSource random)
     {
         if (map.Width < 13 || map.Height < 15)
             throw new InvalidDataException($"{region.Id}: The arena requires at least 13 by 15 tiles.");

@@ -1,4 +1,5 @@
 using Godot;
+using HelveticRolls.Core.Data;
 using HelveticRolls.Core.Items;
 
 namespace HelveticRollsPixelDungeon.Rendering;
@@ -15,16 +16,16 @@ public static class ItemVisualEffects
 
     public static ItemGlowSpec? Resolve(ItemInstance item)
     {
-        var def = item.Definition;
-        if (def.Extra.TryGetValue("glow_color", out var colorEl) && colorEl.GetString() is { Length: > 0 } hex)
+        var def = item.Def;
+        if (def.Extra.TryGetValue(ItemValueKeys.GlowColor, out var colorEl) && colorEl.GetString() is { Length: > 0 } hex)
         {
             Color col = Color.FromHtml(hex);
             float period = 1.0f;
-            if (def.Extra.TryGetValue("glow_period", out var pEl) && pEl.TryGetSingle(out float p))
+            if (def.Extra.TryGetValue(ItemValueKeys.GlowPeriod, out var pEl) && pEl.TryGetSingle(out float p))
                 period = MathF.Max(0.25f, p);
 
             ParticleKind? kind = null;
-            if (def.Extra.TryGetValue("glow_particle", out var pkEl)
+            if (def.Extra.TryGetValue(ItemValueKeys.GlowParticle, out var pkEl)
                 && pkEl.GetString() is { } pkName
                 && Enum.TryParse<ParticleKind>(pkName, ignoreCase: true, out var parsedKind))
             {

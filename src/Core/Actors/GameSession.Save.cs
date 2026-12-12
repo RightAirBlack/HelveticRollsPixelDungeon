@@ -30,7 +30,7 @@ public sealed partial class GameSession
             HungerStage = Hero.HungerStage,
             BaseStats = new Dictionary<string, double>(Hero.Stats.ExportBaseValues(), StringComparer.Ordinal),
             Modifiers = [.. Hero.Stats.ExportModifiers().Select(m => new SavedStatModifier(m.SourceId, m.StatId, m.Operation, m.Value, m.Priority))],
-            Buffs = [.. Hero.Buffs.Select(b => new SavedBuff(b.Definition.Id, b.Remaining, b.Age, MissileBleeding.GetLevel(b)))],
+            Buffs = [.. Hero.Buffs.Select(b => new SavedBuff(b.Def.Id, b.Remaining, b.Age, MissileBleeding.GetLevel(b)))],
             Inventory = new SavedInventory(
                 [.. Hero.Inventory.Items.Select(i => SaveItem(i, Hero.Inventory.EquippedSlotOf(i)))],
                 [.. Hero.Inventory.QuickSlots], [.. Hero.Inventory.QuickSlotPlaceholders])
@@ -42,12 +42,12 @@ public sealed partial class GameSession
         {
             SaveVersion = SaveConstants.CurrentSaveVersion,
             SavedAt = timestamp ?? DateTimeOffset.UtcNow,
-            HeroId = Hero.Definition.Id,
+            HeroId = Hero.Def.Id,
             Level = Hero.Level,
             ArmorTier = Hero.ArmorTier,
             Hp = Hero.Hp,
             MaxHp = Hero.MaxHp,
-            Strength = (int)Hero.Stats.GetFinal("base:strength"),
+            Strength = (int)Hero.Stats.GetFinal(BaseStatIds.Strength),
             Experience = Hero.Experience,
             ExperienceToNextLevel = Hero.ExperienceToNextLevel,
             Depth = Map.Depth,
@@ -77,18 +77,18 @@ public sealed partial class GameSession
     }
 
     private static SavedItem SaveItem(ItemInstance item, EquipmentSlot? slot = null) =>
-        new(item.Id, item.Definition.Id, item.Quantity, item.UpgradeLevel, item.IsIdentified, slot,
+        new(item.Id, item.Def.Id, item.Quantity, item.UpgradeLevel, item.IsIdentified, slot,
             item.BlessedType, item.BlessedTypeKnown, item.EnchantmentId, item.Charges, item.MaxCharges,
             item.PartialCharge, item.Durability, item.MaxDurability, item.Aspects.ToDictionary(p => p.Key.ToString(), p => p.Value),
             item.Augment, item.FuseRemaining);
 
     private ItemInstance RestoreItem(SavedItem saved, int version)
     {
-        var item = new ItemInstance(saved.Id, Database.Items[saved.DefinitionId], saved.Quantity)
+        var item = new ItemInstance(saved.Id, Database.Items[saved.DefId], saved.Quantity)
         {
             UpgradeLevel = saved.UpgradeLevel, IsIdentified = saved.IsIdentified, Identification = IdentificationState
         };
-        if (version < 2 && saved.IsIdentified) IdentificationState.IdentifyType(saved.DefinitionId);
+        if (version < 2 && saved.IsIdentified) IdentificationState.IdentifyType(saved.DefId);
         if (version >= 2)
         {
             item.BlessedType = saved.BlessedType;
@@ -103,7 +103,7 @@ public sealed partial class GameSession
             {
                 item.MaxDurability = 100f;
                 if (saved.MaxDurability <= 0) item.Durability = 100f;
-                else if (saved.MaxDurability <= item.Definition.BaseDurability && saved.MaxDurability != 100f)
+                else if (saved.MaxDurability <= item.Def.BaseDurability && saved.MaxDurability != 100f)
                     item.Durability = Math.Clamp(saved.Durability / saved.MaxDurability, 0f, 1f) * 100f;
             }
             item.Augment = saved.Augment;
@@ -137,7 +137,7 @@ public sealed partial class GameSession
                     facilities.Add(new SavedFacility
                     {
                         Id = f.Id,
-                        DefinitionId = f.Definition.Id,
+                        DefId = f.Def.Id,
                         Position = f.Position,
                         GroundTerrain = map.GroundAt(pos),
                         State = f.State,
@@ -159,7 +159,7 @@ public sealed partial class GameSession
         var mobs = floor.Mobs.Select(m => new SavedMob
         {
             Id = m.Id,
-            DefinitionId = m.Definition.Id,
+            DefId = m.Def.Id,
             Position = m.Position,
             Time = m.Time,
             TickRemainder = m.TickRemainder,
@@ -175,7 +175,7 @@ public sealed partial class GameSession
             ActionCost = m.ActionCost,
             BaseStats = new Dictionary<string, double>(m.Stats.ExportBaseValues(), StringComparer.Ordinal),
             Modifiers = [.. m.Stats.ExportModifiers().Select(mod => new SavedStatModifier(mod.SourceId, mod.StatId, mod.Operation, mod.Value, mod.Priority))],
-            Buffs = [.. m.Buffs.Select(b => new SavedBuff(b.Definition.Id, b.Remaining, b.Age, MissileBleeding.GetLevel(b)))]
+            Buffs = [.. m.Buffs.Select(b => new SavedBuff(b.Def.Id, b.Remaining, b.Age, MissileBleeding.GetLevel(b)))]
         }).ToList();
 
         // 仅保存无设施叠加的裸地面地形；含设施的格已在 Facilities 中精确记录 GroundTerrain。
@@ -308,8 +308,8 @@ public sealed partial class GameSession
 
                 foreach (var fac in sf.Facilities)
                 {
-                    if (!database.Facilities.TryGet(fac.DefinitionId, out var facDef))
-                        throw new InvalidDataException($"Unknown facility definition in save: {fac.DefinitionId}.");
+                    if (!database.Facilities.TryGet(fac.DefId, out var facDef))
+                        throw new InvalidDataException($"Unknown facility def in save: {fac.DefId}.");
                     var instance = new FacilityInstance(fac.Id, facDef, fac.Position, fac.State);
                     foreach (var (k, v) in fac.CustomState)
                         instance.CustomState[k] = ConvertJsonElement(v);
@@ -328,11 +328,11 @@ public sealed partial class GameSession
                     floor.PendingBoomerangs.Add((session.RestoreItem(b.Item, save.SaveVersion), b.From, b.TurnsLeft));
                 foreach (var sm in sf.Mobs)
                 {
-                    var mob = new Mob(session, database.Mobs[sm.DefinitionId], sm.Id)
+                    var mob = new Mob(session, database.Mobs[sm.DefId], sm.Id)
                     {
                         Time = sm.Time,
                         TickRemainder = sm.TickRemainder,
-                        State = sm.State == MobState.Passive && database.Mobs[sm.DefinitionId].AiType == "Hunting"
+                        State = sm.State == MobState.Passive && database.Mobs[sm.DefId].AiType == MobAiTypes.Hunting
                             ? MobState.Hunting : sm.State,
                         LastKnownTarget = sm.LastKnownHero,
                         WanderTarget = sm.WanderTarget,
@@ -406,7 +406,7 @@ public sealed partial class GameSession
             target.Stats.AddModifier(new StatModifier(mod.SourceId, mod.StatId, mod.Operation, mod.Value, mod.Priority));
         foreach (var buff in buffs)
         {
-            target.RestoreBuff(database.Buffs[buff.DefinitionId], buff.Remaining, buff.Age);
+            target.RestoreBuff(database.Buffs[buff.DefId], buff.Remaining, buff.Age);
             if (buff.BleedLevel is {} level) MissileBleeding.SetLevel(target.Buffs.Last(), level);
         }
     }

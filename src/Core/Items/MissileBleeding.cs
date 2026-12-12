@@ -32,6 +32,6 @@ internal sealed class MissileBleeding : IBuffBehavior
         severity.Level *= 0.5f + 0.25f * (rng.NextFloat() + rng.NextFloat());
         int damage = (int)MathF.Round(severity.Level, MidpointRounding.AwayFromZero);
         if (damage == 0) buff.Detach();
-        else owner.Damage(damage, buff.Definition.Id);
+        else owner.Damage(damage, buff.Def.Id);
     }
 }

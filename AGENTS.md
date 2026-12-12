@@ -5,13 +5,26 @@
 ## 硬性边界（严禁违反）
 
 1. **`references/helveticrolls-pixel-dungeon/` 严格只读**：仅作原版 SPD Java 行为与贴图逻辑参照，禁止修改或纳入 Godot 资源管理。
-2. **`HelveticRolls.Core`（`src/Core/`）零 Godot 依赖**：核心逻辑必须保持纯 C#/.NET 8，可独立通过 `dotnet test` 运行。
-3. **Jint 沙箱安全边界**：严禁把 `Godot.Node` 或可变内部 C# 领域对象传给 `SetValue()`；`src/Game/**/*.cs` 中不得出现 `using Jint` 或 `SetValue(`。所有脚本交互须经纯 C# DTO / ID 映射封装。
-4. **数据驱动**：实体、物品、怪物、动画、粒子样式与本地化放在 `data/base/`（JSON）及外部 `user://mods/<mod_id>/`，避免硬编码内容。
-5. **注释、日志与 i18n 规范**：
-   - 代码注释只写关键不变量、领域规则或非显而易见的“为什么”，不要复述一眼可见的代码动作。
+2. **`HelveticRolls.Core`（`src/Core/`）零 Godot 依赖**：核心逻辑必须保持纯 C#/.NET 8。
+3. **构建与验证边界（主代理与 Codex 提示词均须遵守）**：
+   - 用户无明确要求时，**禁止新增单元测试**、默认不运行 `dotnet test`、**严禁启动 Godot 进行无头冒烟测试**。
+   - 写完代码后**只允许运行 `dotnet build HelveticRollsPixelDungeon.sln --no-restore`** 验收编译。若重构导致 `tests/` 中已有测试编译失败，须同步修复已有测试的引用以保证全方案编过。
+4. **Jint 沙箱安全边界**：严禁把 `Godot.Node` 或可变内部 C# 领域对象传给 `SetValue()`；`src/Game/**/*.cs` 中不得出现 `using Jint` 或 `SetValue(`。所有脚本交互须经纯 C# DTO / ID 映射封装。
+5. **数据驱动与 Def 常量规范**：
+   - 实体、物品、怪物、动画、粒子样式与本地化放在 `data/base/`（JSON）及外部 `user://mods/<mod_id>/`，避免硬编码内容。
+   - 所有数据定义类型统一命名为 `Def` / `NamedDef` / `*Def`，注册接口为 `IDefRegistry<T>`。
+   - **严禁**在代码中用字符串字面量硬编码检测或引用 Def 的 Tag、Category、Subcategory、DefaultAction、TargetFilter、EquipSlot、State、AiType、Trigger、`base:*` 实体 ID 或数据包目录名，必须统一引用 `src/Core/Data/Constants/` 下对应维度的静态常量类（`public const string`）；新增字段值或基础 ID 时先补常量再使用。
+6. **注释、日志与 i18n 规范（主代理与 Codex 协作通用）**：
+   - 编写标准但不冗余的注释：简单一眼能看懂的成员或语句不写注释；复杂逻辑、关键不变量、领域规则与非显而易见的方法必须加上简要**中文**注释以便 review——C# 使用标准 XML 文档注释（`/// <summary>`、`/// <param>`、`/// <returns>`），JS 脚本使用 JSDoc（`@param`、`@returns`）。
    - 错误与警告日志（`GD.PushError`/`GD.PushWarning`/`GD.PrintErr` 及异常消息）统一使用**英文**。
    - i18n（`data/base/i18n/zh_CN.json`、`en_US.json`）只放描述性游戏文本，不写提示词要求、内部枚举编号或冗余的 `*_hint` 说明。
+
+## 下发 Codex 任务时的强制约束清单
+
+在向本机 Codex 生成任务简报时，必须显式附带以下要求：
+1. **构建验证**：只运行 `dotnet build HelveticRollsPixelDungeon.sln --no-restore`，禁止新增单元测试、禁止运行 `dotnet test`、禁止启动 Godot。
+2. **Def 与常量**：统一使用 `*Def` / `IDefRegistry<T>`，严禁使用字符串字面量硬编码检测 Def 字段或 `base:*` ID，一律引用或补充 `src/Core/Data/Constants/` 静态常量类。
+3. **注释要求**：简单逻辑不写废话注释；复杂逻辑与非显而易见的方法补齐标准中文 XML 文档注释（`<summary>`/`<param>`/`<returns>`）或 JS JSDoc（`@param`/`@returns`）。
 
 ## 目录总览
 
@@ -37,11 +50,6 @@
 ## 常用验证命令（Windows PowerShell 5.1）
 
 ```powershell
-# 1. 编译整个解决方案（Core + Tests + Game）
+# 编译整个解决方案（Core + Tests + Game）——默认唯一允许的验收命令
 dotnet build HelveticRollsPixelDungeon.sln --no-restore
-
-# 2. 运行 Core 单元测试
-dotnet test tests/HelveticRolls.Core.Tests/HelveticRolls.Core.Tests.csproj --no-restore
-
-
 ```

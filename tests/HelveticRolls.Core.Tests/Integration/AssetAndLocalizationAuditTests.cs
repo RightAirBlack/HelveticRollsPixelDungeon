@@ -45,7 +45,7 @@ public sealed class AssetAndLocalizationAuditTests
         Assert.NotEmpty(db.GuideEntries);
         Assert.NotEmpty(db.Badges);
         Assert.NotEmpty(db.Changelogs);
-        foreach (var entry in db.Enchantments.Cast<NamedDefinition>().Concat(db.Badges))
+        foreach (var entry in db.Enchantments.Cast<NamedDef>().Concat(db.Badges))
         {
             AssertHasTranslation(entry.NameKey);
             AssertHasTranslation(entry.DescriptionKey);

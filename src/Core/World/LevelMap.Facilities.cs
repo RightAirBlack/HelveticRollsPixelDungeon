@@ -8,9 +8,9 @@ namespace HelveticRolls.Core.World;
 public sealed partial class LevelMap
 {
     private sealed record Placement(FacilityInstance Facility, TerrainType Ground);
-    private readonly IDataRegistry<FacilityDefinition>? _definitions;
+    private readonly IDefRegistry<FacilityDef>? _defs;
     private readonly Dictionary<GridPoint, Placement> _facilities = [];
-    private readonly Dictionary<string, HashSet<FacilityInstance>> _byDefinition = new(StringComparer.Ordinal);
+    private readonly Dictionary<string, HashSet<FacilityInstance>> _byDef = new(StringComparer.Ordinal);
     private readonly Dictionary<string, HashSet<FacilityInstance>> _byTag = new(StringComparer.Ordinal);
 
     public bool TryGetFacilityAt(GridPoint pos, [NotNullWhen(true)] out FacilityInstance? facility)
@@ -21,8 +21,8 @@ public sealed partial class LevelMap
 
     public bool HasFacilityAt(GridPoint pos) => _facilities.ContainsKey(pos);
 
-    public IReadOnlyList<FacilityInstance> GetFacilitiesByDefinition(string definitionId) =>
-        _byDefinition.TryGetValue(definitionId, out var matches) ? matches.ToArray() : [];
+    public IReadOnlyList<FacilityInstance> GetFacilitiesByDef(string defId) =>
+        _byDef.TryGetValue(defId, out var matches) ? matches.ToArray() : [];
 
     public IReadOnlyList<FacilityInstance> GetFacilitiesByTag(string tag) =>
         _byTag.TryGetValue(tag, out var matches) ? matches.ToArray() : [];
@@ -75,14 +75,18 @@ public sealed partial class LevelMap
         return true;
     }
 
+    /// <summary>切换设施状态并同步地形投影；横向门保留朝向，遮挡变化时刷新视野。</summary>
+    /// <param name="pos">设施所在的地图坐标。</param>
+    /// <param name="state">目标状态名。</param>
+    /// <returns>该坐标存在设施并已应用目标状态时返回 true。</returns>
     public bool SetFacilityState(GridPoint pos, string state)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(state);
         if (!_facilities.TryGetValue(pos, out var placement)) return false;
         bool wasOpaque = BlocksVision(pos);
-        if (placement.Facility.Definition.Id == "base:door" && (state is "open" or "closed")
-            && placement.Facility.State.StartsWith("sideways_", StringComparison.Ordinal))
-            state = "sideways_" + state;
+        if (placement.Facility.Def.Id == BaseFacilityIds.Door && (state is FacilityStates.Open or FacilityStates.Closed)
+            && placement.Facility.State.StartsWith(FacilityStates.SidewaysPrefix, StringComparison.Ordinal))
+            state = FacilityStates.SidewaysPrefix + state;
         placement.Facility.State = state;
         _terrain[Index(pos)] = TerrainWithFacility(placement);
         RefreshVisibility(pos, wasOpaque);
@@ -96,8 +100,8 @@ public sealed partial class LevelMap
         var placement = new Placement(facility, ground);
         _facilities.Add(facility.Position, placement);
         facility.Map = this;
-        IndexIn(_byDefinition, facility.Definition.Id);
-        foreach (string tag in facility.Definition.Tags) IndexIn(_byTag, tag);
+        IndexIn(_byDef, facility.Def.Id);
+        foreach (string tag in facility.Def.Tags) IndexIn(_byTag, tag);
         _terrain[Index(facility.Position)] = TerrainWithFacility(placement);
 
         void IndexIn(Dictionary<string, HashSet<FacilityInstance>> index, string key)
@@ -112,8 +116,8 @@ public sealed partial class LevelMap
         var facility = placement.Facility;
         _facilities.Remove(facility.Position);
         facility.Map = null;
-        RemoveFrom(_byDefinition, facility.Definition.Id);
-        foreach (string tag in facility.Definition.Tags.Distinct()) RemoveFrom(_byTag, tag);
+        RemoveFrom(_byDef, facility.Def.Id);
+        foreach (string tag in facility.Def.Tags.Distinct()) RemoveFrom(_byTag, tag);
         _terrain[Index(facility.Position)] = placement.Ground;
 
         void RemoveFrom(Dictionary<string, HashSet<FacilityInstance>> index, string key)
@@ -131,15 +135,15 @@ public sealed partial class LevelMap
     public bool BlocksVision(GridPoint pos) => _facilities.TryGetValue(pos, out var p)
         ? p.Ground.BlocksVision() || p.Facility.IsBlockingVision : this[pos].BlocksVision();
     internal bool CanOpenDoor(GridPoint pos) => this[pos] == TerrainType.ClosedDoor &&
-        (!_facilities.TryGetValue(pos, out var p) || (p.Facility.State is "closed" or "sideways_closed") &&
-            p.Facility.Definition.IsInteractable && p.Ground.IsPassable());
+        (!_facilities.TryGetValue(pos, out var p) || (p.Facility.State is FacilityStates.Closed or FacilityStates.SidewaysClosed) &&
+            p.Facility.Def.IsInteractable && p.Ground.IsPassable());
 
-    private static TerrainType TerrainWithFacility(Placement p) => p.Facility.Definition.Id switch
+    private static TerrainType TerrainWithFacility(Placement p) => p.Facility.Def.Id switch
     {
-        "base:door" => p.Facility.State is "open" or "sideways_open" ? TerrainType.OpenDoor : TerrainType.ClosedDoor,
-        "base:high_grass" => p.Facility.State is "trampled" or "trampled_alt" ? TerrainType.Grass : TerrainType.HighGrass,
-        "base:statue" => TerrainType.Statue,
-        "base:barricade" => TerrainType.Barricade,
+        BaseFacilityIds.Door => p.Facility.State is FacilityStates.Open or FacilityStates.SidewaysOpen ? TerrainType.OpenDoor : TerrainType.ClosedDoor,
+        BaseFacilityIds.HighGrass => p.Facility.State is FacilityStates.Trampled or FacilityStates.TrampledAlt ? TerrainType.Grass : TerrainType.HighGrass,
+        BaseFacilityIds.Statue => TerrainType.Statue,
+        BaseFacilityIds.Barricade => TerrainType.Barricade,
         _ => p.Ground
     };
 
@@ -149,21 +153,21 @@ public sealed partial class LevelMap
         // 旧生成器按格写地形。将设施格建立在地板/草地上，保留既有地形读法和实例身份。
         (string? id, string? state) = tile switch
         {
-            TerrainType.ClosedDoor => ("base:door", "closed"),
-            TerrainType.OpenDoor => ("base:door", "open"),
-            TerrainType.HighGrass => ("base:high_grass", "intact"),
+            TerrainType.ClosedDoor => (BaseFacilityIds.Door, FacilityStates.Closed),
+            TerrainType.OpenDoor => (BaseFacilityIds.Door, FacilityStates.Open),
+            TerrainType.HighGrass => (BaseFacilityIds.HighGrass, FacilityStates.Intact),
             // 旧地形的雕像是可躲避 Goo 攻击的遮挡柱；直接摆放的雕像使用数据包的默认状态。
-            TerrainType.Statue => ("base:statue", "pillar"),
-            TerrainType.Barricade => ("base:barricade", null),
+            TerrainType.Statue => (BaseFacilityIds.Statue, FacilityStates.Pillar),
+            TerrainType.Barricade => (BaseFacilityIds.Barricade, null),
             _ => (null, null)
         };
         bool wasOpaque = BlocksVision(pos);
         if (_facilities.TryGetValue(pos, out var prior))
         {
-            if (prior.Facility.Definition.Id == id ||
-                tile == TerrainType.Grass && prior.Facility.Definition.Id == "base:high_grass")
+            if (prior.Facility.Def.Id == id ||
+                tile == TerrainType.Grass && prior.Facility.Def.Id == BaseFacilityIds.HighGrass)
             {
-                SetFacilityState(pos, tile == TerrainType.Grass ? "trampled" : state ?? prior.Facility.Definition.DefaultState);
+                SetFacilityState(pos, tile == TerrainType.Grass ? FacilityStates.Trampled : state ?? prior.Facility.Def.DefaultState);
                 return;
             }
             Detach(prior);
@@ -171,8 +175,8 @@ public sealed partial class LevelMap
         _traps.Remove(pos);
         if (tile.IsTrap()) _traps.Add(pos);
         _terrain[index] = tile;
-        if (id != null && _definitions != null && _definitions.TryGet(id, out var definition))
-            Attach(new($"{Depth}:{pos.X},{pos.Y}", definition, pos, state),
+        if (id != null && _defs != null && _defs.TryGet(id, out var def))
+            Attach(new($"{Depth}:{pos.X},{pos.Y}", def, pos, state),
                 tile == TerrainType.HighGrass ? TerrainType.Grass : TerrainType.Floor);
         RefreshVisibility(pos, wasOpaque);
     }

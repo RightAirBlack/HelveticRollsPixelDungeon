@@ -45,7 +45,7 @@ public sealed partial class GameSession : IDisposable
     public TurnScheduler Scheduler { get; }
     public CombatResolver Combat { get; }
     public Hero Hero { get; private set; } = null!;
-    public RegionDefinition Region { get; }
+    public RegionDef Region { get; }
     public LevelMap Map => _floor.Map;
     public IReadOnlyList<Mob> Mobs => _floor.Mobs.AsReadOnly();
     public IReadOnlyDictionary<string, Blob> Blobs => _floor.Blobs;
@@ -56,17 +56,18 @@ public sealed partial class GameSession : IDisposable
     public RunStatistics RunStats { get; } = new();
     public SessionState State { get; private set; }
     public long Actions { get; private set; }
+    public bool HasPendingWorldTurns => State == SessionState.Playing && Scheduler.HasPendingWorldTurns;
     public IScriptHookDispatcher ScriptHooks { get; }
     internal ScriptEntityRegistry ScriptEntities { get; } = new();
 
-    public GameSession(LoadedGameData data, long seed, string heroId = "base:warrior", string regionId = "base:sewers",
+    public GameSession(LoadedGameData data, long seed, string heroId = BaseActorIds.Warrior, string regionId = BaseRegionIds.Sewers,
         IBehaviorRegistry? behaviors = null, IEventBus? events = null, LevelGeneratorRegistry? generators = null,
         ScriptSandboxOptions? sandbox = null)
         : this(data.Database, data.Localization, seed, heroId, regionId, behaviors, events, generators,
             data.ScriptFiles.Count == 0 ? null : new ModScriptHost(data, sandbox)) { }
 
     public GameSession(GameDatabase database, ILocalizationService localization, long seed,
-        string heroId = "base:warrior", string regionId = "base:sewers", IBehaviorRegistry? behaviors = null,
+        string heroId = BaseActorIds.Warrior, string regionId = BaseRegionIds.Sewers, IBehaviorRegistry? behaviors = null,
         IEventBus? events = null, LevelGeneratorRegistry? generators = null, IScriptHookDispatcher? scriptHooks = null)
         : this(restoreMode: false, database, localization, seed, regionId, behaviors, events, generators, scriptHooks)
     {
@@ -126,11 +127,38 @@ public sealed partial class GameSession : IDisposable
     public bool Execute(IGameCommand command)
     {
         if (State != SessionState.Playing) return false;
+        if (HasPendingWorldTurns) CompletePendingWorldTurns();
         if (command is MoveToCommand route) return WalkTo(route.Target);
         long before = Actions;
         var result = Scheduler.SubmitPlayerCommand(command);
         while (result == TurnState.StepLimitReached) result = Scheduler.StepUntilPlayerTurn();
         return Actions != before;
+    }
+
+    /// <summary>
+    /// 仅执行英雄本步行动并暂停在世界回合之前，供表现层先播放英雄动作与弹道飞行动画；
+    /// 动画完成后必须调用 <see cref="CompletePendingWorldTurns"/> 推进怪物与环境回合。
+    /// </summary>
+    /// <param name="command">英雄要执行的指令。</param>
+    /// <returns>若英雄成功消耗时间执行了本步行动则为 true。</returns>
+    public bool BeginHeroAction(IGameCommand command)
+    {
+        if (State != SessionState.Playing) return false;
+        if (HasPendingWorldTurns) CompletePendingWorldTurns();
+        if (command is MoveToCommand route) return WalkTo(route.Target);
+        long before = Actions;
+        Scheduler.SubmitPlayerCommandOnly(command);
+        return Actions != before;
+    }
+
+    /// <summary>
+    /// 推进之前由 <see cref="BeginHeroAction"/> 挂起的怪物、Buff 与环境回合，直到下一次等待英雄输入或游戏结束。
+    /// </summary>
+    public void CompletePendingWorldTurns()
+    {
+        if (!HasPendingWorldTurns) return;
+        var result = Scheduler.StepUntilPlayerTurn();
+        while (result == TurnState.StepLimitReached) result = Scheduler.StepUntilPlayerTurn();
     }
 
     private bool WalkTo(GridPoint goal)
@@ -179,13 +207,13 @@ public sealed partial class GameSession : IDisposable
             case MeleeAttackCommand attack when Map.BlockingActorAt(attack.Target) is Mob mob && CanMelee(Hero, mob):
                 return Combat.Melee(Hero, mob);
             case InteractCommand interact:
-                if (Map.TryGetFacilityAt(interact.Target, out var facility) && facility.Definition.IsInteractable
+                if (Map.TryGetFacilityAt(interact.Target, out var facility) && facility.Def.IsInteractable
                     && Hero.Position.ChebyshevDistance(interact.Target) <= 1)
                 {
-                    var handlers = Behaviors.Bind<IFacilityBehavior>(facility.Definition.Behaviors, "interact").ToArray();
+                    var handlers = Behaviors.Bind<IFacilityBehavior>(facility.Def.Behaviors, BehaviorTriggers.Interact).ToArray();
                     foreach (var (handler, p) in handlers) handler.OnInteract(Hero, facility, p);
-                    bool implicitPot = (facility.Definition.Tags.Contains("alchemy") || facility.Definition.Id == "base:alchemy_pot")
-                        && !facility.Definition.Behaviors.Any(b => b.BehaviorId == "open_alchemy_pot" && b.Trigger is null or "interact");
+                    bool implicitPot = (facility.Def.Tags.Contains(DefTags.Alchemy) || facility.Def.Id == BaseFacilityIds.AlchemyPot)
+                        && !facility.Def.Behaviors.Any(b => b.BehaviorId == BehaviorIds.OpenAlchemyPot && b.Trigger is null or BehaviorTriggers.Interact);
                     if (implicitPot) Events.Publish(new AlchemyPotOpenedEvent(facility.Position, Hero.AlchemyEnergy));
                     if (handlers.Length > 0 || implicitPot) return 1;
                 }
@@ -230,7 +258,7 @@ public sealed partial class GameSession : IDisposable
             return Combat.Melee(Hero, enemy);
         }
         bool moved = TryStep(Hero, target);
-        return moved ? 1 / Math.Max(0.1, Hero.Stat("move_speed")) : 0;
+        return moved ? 1 / Math.Max(0.1, Hero.Stats.GetFinal(BaseStatIds.MoveSpeed)) : 0;
     }
 
     internal bool CanMelee(Character attacker, Character target) =>
@@ -241,10 +269,10 @@ public sealed partial class GameSession : IDisposable
 
     internal bool TryStep(Character actor, GridPoint q)
     {
-        if (actor.HasTag("rooted") || actor.HasTag("roots"))
+        if (actor.HasTag(DefTags.Rooted) || actor.HasTag(DefTags.Roots))
             return false;
 
-        if (actor.HasTag("vertigo") || actor.HasTag("confused"))
+        if (actor.HasTag(DefTags.Vertigo) || actor.HasTag(DefTags.Confused))
         {
             var randomNeighbors = actor.Position.Neighbors8()
                 .Where(p => CanStep(actor, p))
@@ -261,17 +289,17 @@ public sealed partial class GameSession : IDisposable
         CloseEmptyDoor(from);
         if (actor is Mob mob && IsDoorAt(q)) mob.DoorAmbush = true;
         if (Map[q] == TerrainType.HighGrass &&
-            (!Map.TryGetFacilityAt(q, out var grass) || grass.Definition.IsInteractable))
+            (!Map.TryGetFacilityAt(q, out var grass) || grass.Def.IsInteractable))
         {
-            if (grass != null) Map.SetFacilityState(q, grass.State == "intact_alt" ? "trampled_alt" : "trampled");
+            if (grass != null) Map.SetFacilityState(q, grass.State == FacilityStates.IntactAlt ? FacilityStates.TrampledAlt : FacilityStates.Trampled);
             else Map[q] = TerrainType.Grass;
-            if (Random.Chance(Region.Extra["grass_drop_chance"].GetDouble()))
-                RollLoot(Region.Extra["grass_table_id"].GetString()!, q);
+            if (Random.Chance(Region.Extra[RegionKeys.GrassDropChance].GetDouble()))
+                RollLoot(Region.Extra[RegionKeys.GrassTableId].GetString()!, q);
         }
         if (actor == Hero && Map[q].IsTrap())
         {
             Map[q] = TerrainType.Floor;
-            actor.Damage(Region.Extra["trap_damage"].GetInt32(), "trap");
+            actor.Damage(Region.Extra[RegionKeys.TrapDamage].GetInt32(), "trap");
         }
         actor.OnTerrain(Map[q]);
         Events.Publish(new EntityMovedEvent(actor.Id, from, q));
@@ -280,19 +308,19 @@ public sealed partial class GameSession : IDisposable
 
     private bool IsDoorAt(GridPoint p) =>
         Map[p] is TerrainType.ClosedDoor or TerrainType.OpenDoor
-        || (Map.TryGetFacilityAt(p, out var f) && f.Definition.Tags.Contains("door"));
+        || (Map.TryGetFacilityAt(p, out var f) && f.Def.Tags.Contains(DefTags.Door));
 
     private void OpenDoorAt(GridPoint position)
     {
         if (!Map.CanOpenDoor(position)) return;
-        if (!Map.SetFacilityState(position, "open")) Map[position] = TerrainType.OpenDoor;
+        if (!Map.SetFacilityState(position, FacilityStates.Open)) Map[position] = TerrainType.OpenDoor;
     }
 
     private void CloseEmptyDoor(GridPoint position)
     {
         if (Map[position] != TerrainType.OpenDoor || Map.BlockingActorAt(position) != null
             || Map.GroundItems.Any(g => g.Position == position)) return;
-        if (!Map.SetFacilityState(position, "closed")) Map[position] = TerrainType.ClosedDoor;
+        if (!Map.SetFacilityState(position, FacilityStates.Closed)) Map[position] = TerrainType.ClosedDoor;
     }
 
     internal void AfterHeroAction()
@@ -353,14 +381,14 @@ public sealed partial class GameSession : IDisposable
         {
             var pool = Region.SpawnTable.Where(e => depth >= e.MinDepth && depth <= e.MaxDepth)
                 .Select(e => (e.MobId, e.Weight)).ToArray();
-            int count = Region.Extra["mob_counts"][depth - Region.MinDepth].GetInt32();
+            int count = Region.Extra[RegionKeys.MobCounts][depth - Region.MinDepth].GetInt32();
             foreach (var q in positions.Take(count)) SpawnMob(Random.PickWeighted(pool), q);
         }
         if (Region.LootTableId is {} loot)
         {
             var cells = Map.ItemPlacementCandidates.ToList();
             Random.Shuffle(cells);
-            foreach (var q in cells.Take(Region.Extra["item_counts"][depth - Region.MinDepth].GetInt32())) RollLoot(loot, q);
+            foreach (var q in cells.Take(Region.Extra[RegionKeys.ItemCounts][depth - Region.MinDepth].GetInt32())) RollLoot(loot, q);
         }
         PlaceGuaranteedAlchemyPot(depth);
     }
@@ -371,8 +399,8 @@ public sealed partial class GameSession : IDisposable
         int span = Math.Max(1, bossDepth - (Region.MinDepth + 1));
         int alchemyDepth = Region.MinDepth + 1 + (int)(unchecked((ulong)_seed) % (ulong)span);
         if (depth != alchemyDepth) return;
-        if (Map.GetFacilitiesByDefinition("base:alchemy_pot").Count > 0) return;
-        if (!Database.Facilities.TryGet("base:alchemy_pot", out var potDef)) return;
+        if (Map.GetFacilitiesByDef(BaseFacilityIds.AlchemyPot).Count > 0) return;
+        if (!Database.Facilities.TryGet(BaseFacilityIds.AlchemyPot, out var potDef)) return;
 
         // Pick a room interior tile that does not block stairs/doors and leaves at least two passable neighbors.
         var candidates = Map.Rooms
@@ -393,11 +421,11 @@ public sealed partial class GameSession : IDisposable
         Map.MonsterSpawnCandidates.Remove(potPos);
         Map.ItemPlacementCandidates.Remove(potPos);
 
-        if (Database.Items.TryGet("base:energy_crystal", out _))
+        if (Database.Items.TryGet(BaseItemIds.EnergyCrystal, out _))
         {
             var crystalCells = potPos.Neighbors8().Where(n => Map.IsPassable(n) && !Map.HasFacilityAt(n)).ToArray();
             if (crystalCells.Length > 0)
-                Drop(CreateItem("base:energy_crystal"), crystalCells[0]);
+                Drop(CreateItem(BaseItemIds.EnergyCrystal), crystalCells[0]);
         }
     }
 
@@ -419,8 +447,8 @@ public sealed partial class GameSession : IDisposable
         if (Map.BlockingActorAt(p) is Character actor)
         {
             actor.Damage(1 + Map.Depth / 5, "fire");
-            if (actor.IsAlive && Database.Buffs.TryGet("base:burning", out _))
-                actor.ApplyBuff("base:burning", 6);
+            if (actor.IsAlive && Database.Buffs.TryGet(BaseBuffIds.Burning, out _))
+                actor.ApplyBuff(BaseBuffIds.Burning, 6);
         }
 
         // Burn flammable scrolls on the floor.
@@ -428,17 +456,17 @@ public sealed partial class GameSession : IDisposable
         foreach (var gi in toBurn)
         {
             if (!_ground.TryGetValue(gi.ItemInstanceId, out var item)) continue;
-            if (item.Definition.Category == "scroll" && !item.IsIdentified)
+            if (item.Def.Category == ItemCategories.Scroll && !item.IsIdentified)
             {
                 _ground.Remove(gi.ItemInstanceId);
                 Map.GroundItems.Remove(gi);
             }
-            else if (item.Definition.Id == "base:mystery_meat" && Database.Items.TryGet("base:chargrilled_meat", out _))
+            else if (item.Def.Id == BaseItemIds.MysteryMeat && Database.Items.TryGet(BaseItemIds.ChargrilledMeat, out _))
             {
                 int qty = item.Quantity;
                 _ground.Remove(gi.ItemInstanceId);
                 Map.GroundItems.Remove(gi);
-                Drop(CreateItem("base:chargrilled_meat", qty), p);
+                Drop(CreateItem(BaseItemIds.ChargrilledMeat, qty), p);
             }
         }
     }
@@ -447,17 +475,17 @@ public sealed partial class GameSession : IDisposable
     {
         if (Map.BlockingActorAt(p) is Character actor)
         {
-            if (actor.Buffs.FirstOrDefault(b => b.Definition.Id == "base:burning") is { } burn)
+            if (actor.Buffs.FirstOrDefault(b => b.Def.Id == BaseBuffIds.Burning) is { } burn)
                 actor.RemoveBuff(burn);
 
-            if (Map[p].IsWater() || actor.HasTag("chilled"))
+            if (Map[p].IsWater() || actor.HasTag(DefTags.Chilled))
             {
-                if (Database.Buffs.TryGet("base:frozen", out _))
-                    actor.ApplyBuff("base:frozen", 5);
+                if (Database.Buffs.TryGet(BaseBuffIds.Frozen, out _))
+                    actor.ApplyBuff(BaseBuffIds.Frozen, 5);
             }
-            else if (Database.Buffs.TryGet("base:chilled", out _))
+            else if (Database.Buffs.TryGet(BaseBuffIds.Chilled, out _))
             {
-                actor.ApplyBuff("base:chilled", 6);
+                actor.ApplyBuff(BaseBuffIds.Chilled, 6);
             }
         }
 
@@ -465,35 +493,35 @@ public sealed partial class GameSession : IDisposable
         foreach (var gi in itemsAtCell)
         {
             if (!_ground.TryGetValue(gi.ItemInstanceId, out var item)) continue;
-            if (item.Definition.Id == "base:mystery_meat" && Database.Items.TryGet("base:frozen_carpaccio", out _))
+            if (item.Def.Id == BaseItemIds.MysteryMeat && Database.Items.TryGet(BaseItemIds.FrozenCarpaccio, out _))
             {
                 int qty = item.Quantity;
                 _ground.Remove(gi.ItemInstanceId);
                 Map.GroundItems.Remove(gi);
-                Drop(CreateItem("base:frozen_carpaccio", qty), p);
+                Drop(CreateItem(BaseItemIds.FrozenCarpaccio, qty), p);
             }
-            else if (item.Definition.Category == "potion")
+            else if (item.Def.Category == ItemCategories.Potion)
             {
                 _ground.Remove(gi.ItemInstanceId);
                 Map.GroundItems.Remove(gi);
                 var ctx = new ItemUse(this, item, null, Map.BlockingActorAt(p) as Mob) { TargetPosition = p };
-                RunItemHooks(ctx, "shatter");
+                RunItemHooks(ctx, BehaviorTriggers.Shatter);
                 Events.Publish(new SplashVisualEvent(p, "#88EEFF", 8));
-                Events.Publish(new ItemVisualActionEvent("env", item.Definition.Id, "shatter", p, "shatter"));
+                Events.Publish(new ItemVisualActionEvent("env", item.Def.Id, "shatter", p, "shatter"));
             }
         }
     }
 
     internal void OnGasCellEvolved(string blobTypeId, GridPoint p, int volume)
     {
-        if (blobTypeId == "base:blizzard")
+        if (blobTypeId == BaseBlobIds.Blizzard)
         {
-            SeedBlob("base:freezing", p, Math.Max(2, volume / 2));
+            SeedBlob(BaseBlobIds.Freezing, p, Math.Max(2, volume / 2));
             return;
         }
-        if (blobTypeId == "base:inferno")
+        if (blobTypeId == BaseBlobIds.Inferno)
         {
-            SeedBlob("base:fire", p, Math.Max(2, volume / 2));
+            SeedBlob(BaseBlobIds.Fire, p, Math.Max(2, volume / 2));
             return;
         }
 
@@ -501,16 +529,16 @@ public sealed partial class GameSession : IDisposable
 
         switch (blobTypeId)
         {
-            case "base:toxic_gas":
+            case BaseBlobIds.ToxicGas:
                 actor.Damage(1 + Map.Depth / 5, "toxic_gas");
                 break;
-            case "base:paralytic_gas":
-                if (Database.Buffs.TryGet("base:paralysis", out _))
-                    actor.ApplyBuff("base:paralysis", 4);
+            case BaseBlobIds.ParalyticGas:
+                if (Database.Buffs.TryGet(BaseBuffIds.Paralysis, out _))
+                    actor.ApplyBuff(BaseBuffIds.Paralysis, 4);
                 break;
-            case "base:confusion_gas":
-                if (Database.Buffs.TryGet("base:vertigo", out _))
-                    actor.ApplyBuff("base:vertigo", 5);
+            case BaseBlobIds.ConfusionGas:
+                if (Database.Buffs.TryGet(BaseBuffIds.Vertigo, out _))
+                    actor.ApplyBuff(BaseBuffIds.Vertigo, 5);
                 break;
         }
     }
@@ -535,10 +563,10 @@ public sealed partial class GameSession : IDisposable
 
     private void DetonateBomb(ItemInstance bomb, GridPoint center)
     {
-        string kind = bomb.Definition.Id switch
+        string kind = bomb.Def.Id switch
         {
-            "base:firebomb" => "firebomb",
-            "base:frost_bomb" => "frost_bomb",
+            BaseItemIds.Firebomb => "firebomb",
+            BaseItemIds.FrostBomb => "frost_bomb",
             _ => "bomb"
         };
 
@@ -548,8 +576,8 @@ public sealed partial class GameSession : IDisposable
             if (!Map.Contains(cell)) continue;
             if (Map[cell] is TerrainType.ClosedDoor or TerrainType.Barricade)
             {
-                if (Map.TryGetFacilityAt(cell, out var fac) && fac.Definition.Tags.Contains("door"))
-                    Map.SetFacilityState(cell, "open");
+                if (Map.TryGetFacilityAt(cell, out var fac) && fac.Def.Tags.Contains(DefTags.Door))
+                    Map.SetFacilityState(cell, FacilityStates.Open);
                 Map[cell] = TerrainType.Floor;
             }
             if (Map.BlockingActorAt(cell) is Character actor)
@@ -562,12 +590,12 @@ public sealed partial class GameSession : IDisposable
         if (kind == "firebomb")
         {
             foreach (var cell in center.Neighbors8().Prepend(center).Where(Map.Contains))
-                SeedBlob("base:fire", cell, 6);
+                SeedBlob(BaseBlobIds.Fire, cell, 6);
         }
         else if (kind == "frost_bomb")
         {
             foreach (var cell in center.Neighbors8().Prepend(center).Where(Map.Contains))
-                SeedBlob("base:freezing", cell, 6);
+                SeedBlob(BaseBlobIds.Freezing, cell, 6);
         }
 
         Events.Publish(new ExplosionVisualEvent(center, 1, kind));
@@ -587,7 +615,7 @@ public sealed partial class GameSession : IDisposable
             }
 
             _floor.PendingBoomerangs.RemoveAt(i);
-            Events.Publish(new ProjectileFiredEvent(Hero.Id, entry.Item.Definition.Id, entry.From, Hero.Position, "throw_return"));
+            Events.Publish(new ProjectileFiredEvent(Hero.Id, entry.Item.Def.Id, entry.From, Hero.Position, "throw_return"));
             if (!Hero.Inventory.Add(entry.Item))
                 Drop(entry.Item, Hero.Position);
         }
@@ -608,14 +636,14 @@ public sealed partial class GameSession : IDisposable
             buff.Detach();
         if (character is not Mob mob) { Finish(SessionState.GameOver); return; }
         RunStats.EnemiesSlain++;
-        if (mob.Template.Tags.Contains("boss") || string.Equals(mob.Definition.Id, Region.BossMobId, StringComparison.Ordinal))
+        if (mob.Def.Tags.Contains(DefTags.Boss) || string.Equals(mob.Def.Id, Region.BossMobId, StringComparison.Ordinal))
             RunStats.BossesSlain++;
-        Events.Publish(new MobKilledEvent(mob.Definition.Id, mob.Position));
-        foreach (var (b, p) in Behaviors.Bind<IMobBehavior>(mob.Template.Behaviors, "death")) b.OnDeath(mob, p);
+        Events.Publish(new MobKilledEvent(mob.Def.Id, mob.Position));
+        foreach (var (b, p) in Behaviors.Bind<IMobBehavior>(mob.Def.Behaviors, BehaviorTriggers.Death)) b.OnDeath(mob, p);
         if (mob.GivesRewards)
         {
-            if (Hero.Level <= (mob.Template.MaxExperienceLevel ?? int.MaxValue)) Hero.GainExperience(mob.Template.Experience);
-            if (mob.Template.LootTableId is {} loot) RollLoot(loot, mob.Position);
+            if (Hero.Level <= (mob.Def.MaxExperienceLevel ?? int.MaxValue)) Hero.GainExperience(mob.Def.Experience);
+            if (mob.Def.LootTableId is {} loot) RollLoot(loot, mob.Position);
         }
         foreach (var stuck in mob.AttachedMissiles)
             Drop(stuck, mob.Position);
@@ -650,7 +678,7 @@ public sealed partial class GameSession : IDisposable
     {
         if (source is Mob killer)
         {
-            RunStats.DeathCauseId = killer.Definition.Id;
+            RunStats.DeathCauseId = killer.Def.Id;
             RunStats.DeathCauseKind = "mob";
             return;
         }

@@ -20,50 +20,50 @@ public static class ItemDisplayHelper
 
     public static Texture2D? ResolveItemIcon(GameApp app, ItemInstance item)
     {
-        string sheetId = item.Definition.SpriteSheetId ?? "base:items_sheet";
+        string sheetId = item.Def.SpriteSheetId ?? BaseVisualIds.ItemsSheet;
         if (!app.Data.Database.Sprites.TryGet(sheetId, out var sheet))
             return null;
 
-        string key = !item.IsIdentified && item.Definition.Identifiable == true && !string.IsNullOrEmpty(item.AppearanceKey)
+        string key = !item.IsIdentified && item.Def.Identifiable == true && !string.IsNullOrEmpty(item.AppearanceKey)
             ? item.AppearanceKey
-            : (item.Definition.IconKey ?? "default");
+            : (item.Def.IconKey ?? SpriteKeys.Default);
         return app.Textures.GetNamedFrame(sheet, key)
-            ?? app.Textures.GetNamedFrame(sheet, item.Definition.IconKey ?? "default");
+            ?? app.Textures.GetNamedFrame(sheet, item.Def.IconKey ?? SpriteKeys.Default);
     }
 
-    public static Texture2D? ResolveDefinitionIcon(GameApp app, ItemDefinition def)
+    public static Texture2D? ResolveDefIcon(GameApp app, ItemDef def)
     {
-        string sheetId = def.SpriteSheetId ?? "base:items_sheet";
+        string sheetId = def.SpriteSheetId ?? BaseVisualIds.ItemsSheet;
         if (!app.Data.Database.Sprites.TryGet(sheetId, out var sheet))
             return null;
-        return app.Textures.GetNamedFrame(sheet, def.IconKey ?? "default");
+        return app.Textures.GetNamedFrame(sheet, def.IconKey ?? SpriteKeys.Default);
     }
 
-    public static int ResolveCornerIconIndex(ItemDefinition def) => def.CornerIconIndex ?? -1;
+    public static int ResolveCornerIconIndex(ItemDef def) => def.CornerIconIndex ?? -1;
 
-    public static int ResolveCornerIconIndex(string definitionId) =>
-        GameApp.Instance.Data?.Database.Items.TryGet(definitionId, out var def) == true ? ResolveCornerIconIndex(def) : -1;
+    public static int ResolveCornerIconIndex(string defId) =>
+        GameApp.Instance.Data?.Database.Items.TryGet(defId, out var def) == true ? ResolveCornerIconIndex(def) : -1;
 
-    public static Texture2D? ResolveCornerIconTexture(string definitionId) =>
-        PixelUiFactory.GetTrimmedItemCornerIcon(ResolveCornerIconIndex(definitionId));
+    public static Texture2D? ResolveCornerIconTexture(string defId) =>
+        PixelUiFactory.GetTrimmedItemCornerIcon(ResolveCornerIconIndex(defId));
 
-    public static int ResolveCatalogHolderFrame(ItemDefinition def)
+    public static int ResolveCatalogHolderFrame(ItemDef def)
     {
         if (ResolveCornerIconIndex(def) < 0) return -1;
         return def.Category switch
         {
-            "potion" => PixelUiFactory.PotionHolderFrame,
-            "scroll" => PixelUiFactory.ScrollHolderFrame,
-            "ring" => PixelUiFactory.RingHolderFrame,
+            ItemCategories.Potion => PixelUiFactory.PotionHolderFrame,
+            ItemCategories.Scroll => PixelUiFactory.ScrollHolderFrame,
+            ItemCategories.Ring => PixelUiFactory.RingHolderFrame,
             _ => -1
         };
     }
 
     public static string? BuildSlotStatusBadge(ItemInstance item, bool isEquipped, out Color color) =>
-        BuildSlotStatusBadge(item.Definition, item.IsGun, item.IsIdentified, isEquipped, item.Charges, item.MaxCharges, out color);
+        BuildSlotStatusBadge(item.Def, item.IsGun, item.IsIdentified, isEquipped, item.Charges, item.MaxCharges, out color);
 
     public static string? BuildSlotStatusBadge(
-        ItemDefinition def,
+        ItemDef def,
         bool isGun,
         bool isIdentified,
         bool isEquipped,
@@ -79,7 +79,7 @@ public static class ItemDisplayHelper
             color = ResolveMagazineColor(charges, Math.Max(1, maxCharges));
             return $"{charges}/{capText}";
         }
-        if (maxCharges > 0 && (def.Category is "wand" or "artifact" || def.Id == "base:waterskin"))
+        if (maxCharges > 0 && (def.Category is ItemCategories.Wand or ItemCategories.Artifact || def.Id == BaseItemIds.Waterskin))
         {
             color = new Color(0.55f, 0.90f, 1f);
             return $"{charges}/{maxCharges}";
@@ -90,15 +90,15 @@ public static class ItemDisplayHelper
     public static string ResolveDisplayName(GameApp app, ItemInstance item, bool includeCount = true)
     {
         string baseName;
-        if (!item.IsIdentified && item.Definition.Identifiable == true && !string.IsNullOrEmpty(item.AppearanceKey))
+        if (!item.IsIdentified && item.Def.Identifiable == true && !string.IsNullOrEmpty(item.AppearanceKey))
         {
             string appKey = $"appearance.{item.AppearanceKey}";
             string localized = app.Text(appKey);
-            baseName = localized == appKey ? app.Text(item.Definition.NameKey) : localized;
+            baseName = localized == appKey ? app.Text(item.Def.NameKey) : localized;
         }
         else
         {
-            baseName = app.Text(item.Definition.NameKey);
+            baseName = app.Text(item.Def.NameKey);
             if (item.UpgradeLevel > 0) baseName += $" +{item.UpgradeLevel}";
             else if (item.UpgradeLevel < 0) baseName += $" {item.UpgradeLevel}";
         }
@@ -152,16 +152,16 @@ public static class ItemDisplayHelper
 
     public static string ResolveIngredientLabel(GameApp app, string ingredientKey)
     {
-        if (ingredientKey.StartsWith("category:", StringComparison.Ordinal))
+        if (ingredientKey.StartsWith(AlchemyIngredients.CategoryPrefix, StringComparison.Ordinal))
         {
-            string cat = ingredientKey[9..];
+            string cat = ingredientKey[AlchemyIngredients.CategoryPrefix.Length..];
             string catKey = $"ui.alchemy.cat.{cat}";
             string loc = app.Text(catKey);
             return loc == catKey ? cat : loc;
         }
-        if (ingredientKey.StartsWith("tag:", StringComparison.Ordinal))
+        if (ingredientKey.StartsWith(AlchemyIngredients.TagPrefix, StringComparison.Ordinal))
         {
-            string tag = ingredientKey[4..];
+            string tag = ingredientKey[AlchemyIngredients.TagPrefix.Length..];
             string tagKey = $"ui.alchemy.tag.{tag}";
             string loc = app.Text(tagKey);
             return loc == tagKey ? tag : loc;

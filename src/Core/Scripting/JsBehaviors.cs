@@ -23,8 +23,8 @@ internal sealed class UnavailableBehavior : IItemUseBehavior, IMobBehavior, IBuf
 internal sealed class JsItemUseBehavior(ScriptCallback callback) : JsBehavior(callback), IItemUseBehavior
 {
     private static object Context(ItemUse u, JsonElement p) => new { actorId = Id(u.Session.Hero),
-        itemId = u.Item.Definition.Id, itemInstanceId = u.Session.ScriptEntities.ItemId(u.Item.Id),
-        targetItemId = u.TargetItem?.Definition.Id, targetItemInstanceId = u.TargetItem == null
+        itemId = u.Item.Def.Id, itemInstanceId = u.Session.ScriptEntities.ItemId(u.Item.Id),
+        targetItemId = u.TargetItem?.Def.Id, targetItemInstanceId = u.TargetItem == null
             ? (int?)null : u.Session.ScriptEntities.ItemId(u.TargetItem.Id),
         targetMobId = u.TargetMob == null ? (int?)null : Id(u.TargetMob), @params = Params(p) };
     public bool CanUse(ItemUse ctx, JsonElement p) => Callback.Invoke("canUse", Context(ctx, p)) == true;
@@ -46,7 +46,7 @@ internal sealed class JsMobBehavior(ScriptCallback callback) : JsBehavior(callba
 internal sealed class JsBuffBehavior(ScriptCallback callback) : JsBehavior(callback), IBuffBehavior
 {
     private static object Context(Character owner, Buff b, JsonElement p, TerrainType? terrain = null) =>
-        new { actorId = Id(owner), ownerId = Id(owner), buffId = b.Definition.Id, b.Age, b.Remaining,
+        new { actorId = Id(owner), ownerId = Id(owner), buffId = b.Def.Id, b.Age, b.Remaining,
             terrain = terrain?.ToString(), @params = Params(p) };
     public void Apply(Character a, Buff b, JsonElement p) => Callback.Invoke("apply", Context(a, b, p));
     public void Tick(Character a, Buff b, JsonElement p) => Callback.Invoke("tick", Context(a, b, p));
@@ -58,5 +58,5 @@ internal sealed class JsFacilityBehavior(ScriptCallback callback) : JsBehavior(c
 {
     public void OnInteract(Character actor, FacilityInstance facility, JsonElement p) => Callback.Invoke("onInteract",
         new { actorId = Id(actor), facilityId = actor.Session.ScriptEntities.FacilityId(facility),
-            defId = facility.Definition.Id, facility.Position.X, facility.Position.Y, @params = Params(p) });
+            defId = facility.Def.Id, facility.Position.X, facility.Position.Y, @params = Params(p) });
 }

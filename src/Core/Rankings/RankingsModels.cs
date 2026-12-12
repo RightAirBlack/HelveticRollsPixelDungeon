@@ -13,7 +13,7 @@ public sealed record ScoreBreakdown(
 
 public sealed record RankingItemSnapshot(
     EquipmentSlot? Slot,
-    string DefinitionId,
+    string DefId,
     int UpgradeLevel,
     int Quantity,
     BlessedType BlessedType,

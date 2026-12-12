@@ -1,4 +1,5 @@
 using Godot;
+using HelveticRolls.Core.Data;
 
 namespace HelveticRollsPixelDungeon.UI;
 
@@ -74,20 +75,28 @@ public static class ThemeFactory
 
     private static Font BuildCompositeFont()
     {
-        var fallback = new SystemFont
+        var cjkFallback = new SystemFont
         {
             FontNames = ["Microsoft YaHei", "SimHei", "Noto Sans CJK SC", "PingFang SC", "WenQuanYi Micro Hei", "Sans-Serif"]
         };
+        var emojiFallback = new SystemFont
+        {
+            FontNames = ["Segoe UI Emoji", "Apple Color Emoji", "Noto Color Emoji", "Noto Emoji", "Emoji"]
+        };
 
         var pixelFont = LoadPixelFontRaw();
-        if (pixelFont == null) return fallback;
-        pixelFont.Fallbacks = [fallback];
+        if (pixelFont == null)
+        {
+            cjkFallback.Fallbacks = [emojiFallback];
+            return cjkFallback;
+        }
+        pixelFont.Fallbacks = [cjkFallback, emojiFallback];
         return pixelFont;
     }
 
     private static FontFile? LoadPixelFontRaw()
     {
-        const string fontPath = "res://assets/fonts/pixel_font.ttf";
+        const string fontPath = RichTextConstants.ResourcePrefix + "assets/fonts/pixel_font.ttf";
         if (ResourceLoader.Exists(fontPath))
         {
             var res = ResourceLoader.Load<FontFile>(fontPath);

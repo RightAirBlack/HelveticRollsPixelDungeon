@@ -15,7 +15,7 @@ public sealed class ModularLevelGenerator(
     private readonly IDecorationStrategy _decoration = decoration ?? throw new ArgumentNullException(nameof(decoration));
     private readonly IPlacementStrategy _placement = placement ?? throw new ArgumentNullException(nameof(placement));
 
-    public void Generate(LevelMap map, RegionDefinition region, IRandomSource random)
+    public void Generate(LevelMap map, RegionDef region, IRandomSource random)
     {
         var context = new LevelGenerationContext(map, region, random);
         _layout.GenerateLayout(context);

@@ -3,7 +3,7 @@ using HelveticRolls.Core.Events;
 
 namespace HelveticRolls.Core.Actors;
 
-public enum TurnState { WaitingForPlayerInput, NoActors, GameOver, StepLimitReached }
+public enum TurnState { WaitingForPlayerInput, NoActors, GameOver, StepLimitReached, PendingWorldTurns }
 
 public sealed class TurnScheduler(IEventBus? events = null, int maxSteps = 10000)
 {
@@ -23,6 +23,7 @@ public sealed class TurnScheduler(IEventBus? events = null, int maxSteps = 10000
     public Actor? WaitingActor { get; private set; }
     public Actor? CurrentActor { get; private set; }
     public int CurrentPriority => CurrentActor?.Priority ?? Actor.HeroPriority;
+    public bool HasPendingWorldTurns => !IsGameOver && WaitingActor == null && _queue.Count > 0;
 
     public bool Contains(Actor actor) => actor.Scheduler == this;
 
@@ -103,16 +104,29 @@ public sealed class TurnScheduler(IEventBus? events = null, int maxSteps = 10000
         Time = time;
     }
 
-    public TurnState StepUntilPlayerTurn() => Run(null);
+    public TurnState StepUntilPlayerTurn() => Run(null, stopAfterFirstActor: false);
 
     public TurnState SubmitPlayerCommand(IGameCommand command)
     {
         ArgumentNullException.ThrowIfNull(command);
         if (WaitingActor is not { IsAlive: true }) throw new InvalidOperationException("No actor is waiting for input.");
-        return Run(command);
+        return Run(command, stopAfterFirstActor: false);
     }
 
-    private TurnState Run(IGameCommand? command)
+    /// <summary>
+    /// 仅执行当前等待输入的玩家角色一步行动而不推进后续怪物与环境回合，
+    /// 供表现层在 Hero 动作及投射物飞行动画播放完毕后再调用 <see cref="StepUntilPlayerTurn"/> 推进世界回合。
+    /// </summary>
+    /// <param name="command">玩家提交的指令。</param>
+    /// <returns>若指令无效或未消耗时间则返回 WaitingForPlayerInput，否则返回 PendingWorldTurns 等后续状态。</returns>
+    public TurnState SubmitPlayerCommandOnly(IGameCommand command)
+    {
+        ArgumentNullException.ThrowIfNull(command);
+        if (WaitingActor is not { IsAlive: true }) throw new InvalidOperationException("No actor is waiting for input.");
+        return Run(command, stopAfterFirstActor: true);
+    }
+
+    private TurnState Run(IGameCommand? command, bool stopAfterFirstActor = false)
     {
         if (_stepping) throw new InvalidOperationException("Scheduler reentry is not allowed.");
         _stepping = true;
@@ -143,6 +157,8 @@ public sealed class TurnScheduler(IEventBus? events = null, int maxSteps = 10000
                     events?.Publish(new PlayerInputRequestedEvent(actor.Id, Time));
                     if (WaitingActor != null) return TurnState.WaitingForPlayerInput;
                 }
+                if (stopAfterFirstActor && i == 0)
+                    return IsGameOver ? TurnState.GameOver : _queue.Count == 0 ? TurnState.NoActors : TurnState.PendingWorldTurns;
             }
             return IsGameOver ? TurnState.GameOver : _queue.Count == 0 ? TurnState.NoActors : TurnState.StepLimitReached;
         }
