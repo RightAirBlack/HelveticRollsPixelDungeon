@@ -62,7 +62,7 @@ public partial class DungeonInputController : Node
     private int _restLastHp;
     private bool _restStartedBelowFullHp;
     private HungerStage _restLastHungerStage;
-    private MouseButton? _consumedClickForWake;
+    private MouseButton? _interruptButton;
 
     private double _exploreStepTimer;
     private int _exploreLastHp;
@@ -643,24 +643,31 @@ public partial class DungeonInputController : Node
         CommandExecuted?.Invoke();
     }
 
+    /// <summary>
+    /// 在 HUD 和动画锁处理输入前中断连续行动，避免回合结束时同帧续走。
+    /// 同时消费对应的鼠标释放事件，防止这次点击又触发新指令。
+    /// </summary>
+    /// <param name="event">当前输入事件。</param>
     public override void _Input(InputEvent @event)
     {
-        // Consume a wake gesture before Godot dispatches it to any HUD control.
         if (@event is InputEventMouseButton mouse)
         {
-            if (!mouse.Pressed && mouse.ButtonIndex == _consumedClickForWake)
+            if (!mouse.Pressed && mouse.ButtonIndex == _interruptButton)
             {
-                _consumedClickForWake = null;
+                _interruptButton = null;
                 GetViewport().SetInputAsHandled();
                 return;
             }
-            if (!IsResting || !mouse.Pressed) return;
-            _consumedClickForWake = mouse.ButtonIndex;
+            if (!IsBusy || !mouse.Pressed) return;
+            if (!IsResting && mouse.ButtonIndex is not (MouseButton.Left or MouseButton.Right or MouseButton.Middle))
+                return;
+            _interruptButton = mouse.ButtonIndex;
         }
-        else if (!IsResting || @event is not InputEventKey { Pressed: true, Echo: false })
+        else if (!IsBusy || @event is not InputEventKey { Pressed: true, Echo: false })
             return;
 
-        StopResting();
+        CancelAutoWalk();
+        ClearHeldInputs();
         GetViewport().SetInputAsHandled();
     }
 
