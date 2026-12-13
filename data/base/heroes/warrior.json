@@ -52,6 +52,7 @@
         "xp_per_level": 3,
         "level_heal": 3,
         "hungry_at": 100,
+        "hungry_buff_id": "base:hungry",
         "starving_at": 0,
         "hunger_per_time": 1,
         "starving_buff_id": "base:starving",

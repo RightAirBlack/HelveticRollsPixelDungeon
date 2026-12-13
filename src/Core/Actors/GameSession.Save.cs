@@ -316,7 +316,6 @@ public sealed partial class GameSession
                 session.RunStats.DeepestFloor = Math.Max(1, save.Depth);
             }
             session._heroJustMoved = save.Hero.JustMoved;
-            hero.RestoreHungerStage(save.Hero.HungerStage);
             RestoreStatsAndBuffs(hero, save.Hero.BaseStats, save.Hero.Modifiers, save.Hero.Buffs, database);
 
             if (save.Hero.Inventory.Capacity <= 0)
@@ -324,6 +323,7 @@ public sealed partial class GameSession
             hero.Inventory.RestoreBackpack(save.Hero.Inventory.Capacity);
             session.RestoreContents(hero.Inventory, hero.Inventory.Backpack, save.Hero.Inventory.Items, save.SaveVersion);
             session.Hero = hero;
+            hero.ChangeHunger(0, announce: false);
             if (session.IsDeveloperMode) session.GrantDeveloperTools();
             for (int i = 0; i < save.Hero.Inventory.QuickSlots.Length; i++)
             {

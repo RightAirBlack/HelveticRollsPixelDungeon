@@ -267,6 +267,12 @@ public sealed partial class GameSession : IDisposable
         return moved ? 1 / Math.Max(0.1, Hero.Stats.GetFinal(BaseStatIds.MoveSpeed)) : 0;
     }
 
+    /// <summary>攻击指示器仅允许选择当前视野内可直接近战的敌人。</summary>
+    /// <param name="mob">当前楼层的候选目标。</param>
+    /// <returns>该目标是否可由英雄直接攻击。</returns>
+    public bool CanHeroAttack(Mob mob) => mob.IsAlive && mob.Faction == Faction.Enemy
+        && Hero.FieldOfView.Contains(mob.Position) && Map.BlockingActorAt(mob.Position) == mob && CanMelee(Hero, mob);
+
     internal bool CanMelee(Character attacker, Character target) =>
         attacker.Position.ChebyshevDistance(target.Position) == 1;
 

@@ -192,7 +192,7 @@ internal static class ItemBehaviors
         Add(BehaviorIds.BlastVisible, ApplyPsionicBlast);
         Add(BehaviorIds.Cleanse, (u, _) =>
         {
-            foreach (var buff in u.Session.Hero.Buffs.Where(b => b.Def.IsNegative).ToArray()) buff.Detach();
+            u.Session.Hero.CleanseNegativeBuffs();
             if (u.Item.Def.Id == BaseItemIds.PotionPurity)
                 u.Session.Events.Publish(new SpellSpriteEvent(u.Session.Hero.Id, "purity"));
             u.Session.Events.Publish(new FlareVisualEvent(u.Session.Hero.Position, 10, 24f, 0.35f, "#FFFFFF"));
@@ -804,7 +804,7 @@ internal static class ItemBehaviors
             case 0: hero.ApplyBuff(BaseBuffIds.Invisibility, 8); break;
             case 1: hero.ApplyBuff(BaseBuffIds.Barkskin, 8); break;
             case 2:
-                foreach (var b in hero.Buffs.Where(b => b.Def.IsNegative).ToArray()) b.Detach();
+                hero.CleanseNegativeBuffs();
                 break;
             default: hero.Heal(Math.Max(1, hero.MaxHp / 4), u.Item.Def.Id); break;
         }

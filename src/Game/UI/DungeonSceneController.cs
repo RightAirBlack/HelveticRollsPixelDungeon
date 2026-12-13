@@ -18,7 +18,7 @@ namespace HelveticRollsPixelDungeon.UI;
 /// - 左上 StatusPane（点击头像开 WndHero，点击 Buff 图标开 WndInfoBuff）；
 /// - 右上角显示楼层和版本号，日志与菜单按钮共用底板；
 /// - 顶部居中 BossHealthBar；
-/// - 底部 Toolbar（Wait/Search/4 快捷栏支持空槽直选绑定与右键解绑/Bag + 右侧拾取真实物品图标的 Chrome.Tag 按钮）；
+/// - 底部 Toolbar（Wait/Search/4 快捷栏支持空槽直选绑定与右键解绑/Bag + 可翻转的拾取、楼梯与攻击标签）；
 /// - 拾取物品在 HudLayer 播放从地面格飞入背包按钮的原版抛物线动画。
 /// </summary>
 public partial class DungeonSceneController : Control
@@ -40,10 +40,6 @@ public partial class DungeonSceneController : Control
     private Label _hpText = null!;
     private Label _expText = null!;
     private Label _levelText = null!;
-    private Label _strText = null!;
-    private Label _hungerLabel = null!;
-    private Control _energyRow = null!;
-    private Label _energyLabel = null!;
     private HBoxContainer _buffIconsBox = null!;
     private bool _lowHpWarnPulse;
     private int _lastAvatarTier = -1;
@@ -82,7 +78,9 @@ public partial class DungeonSceneController : Control
     private Button _exploreBtn = null!;
     private Button _bagBtn = null!;
     private Button _switchWeaponBtn = null!;
-    private Button _contextBtn = null!;
+    private ActionTag _lootTag = null!;
+    private ActionTag _attackTag = null!;
+    private string? _attackTargetId;
 
     // 原版模态弹窗与过渡层
     private JournalDialog _journalDialog = null!;
@@ -206,6 +204,10 @@ public partial class DungeonSceneController : Control
             _avatarRect.Modulate = Colors.White;
         }
 
+        bool ready = CanUseTags();
+        _lootTag.Update(ready, delta);
+        _attackTag.Update(ready, delta);
+
         _turnClock?.UpdateState(_session.Scheduler.Time, _session.Hero.IsAlive && _input.IsBusy, (float)delta);
 
         // 工具栏按钮长按判定：等待按钮 >=0.45s 睡眠，放大镜 >=0.45s 直接搜索
@@ -319,7 +321,7 @@ public partial class DungeonSceneController : Control
         BuildHud();
         BuildOverlays();
         RefreshHud();
-        _recentLogView.SetRichTextLines(_logHistory.TakeLast(MaxRecentLogs));
+        RefreshRecentLogs();
 
         if (reopenSettings)
             _settingsDialog.Open();
@@ -570,39 +572,6 @@ public partial class DungeonSceneController : Control
         };
         container.AddChild(_turnClock);
 
-        var subRow = new HBoxContainer
-        {
-            Position = compact ? new Vector2(33, 23) * _uiScale : new Vector2(6f, 39f * _uiScale + 4f),
-            MouseFilter = MouseFilterEnum.Ignore
-        };
-        subRow.AddThemeConstantOverride("separation", 10);
-        container.AddChild(subRow);
-
-        _strText = new Label { MouseFilter = MouseFilterEnum.Ignore };
-        _strText.AddThemeFontSizeOverride("font_size", 14);
-        _strText.AddThemeColorOverride("font_color", new Color(0.9f, 0.9f, 0.95f));
-        subRow.AddChild(_strText);
-
-        _hungerLabel = new Label { MouseFilter = MouseFilterEnum.Ignore };
-        _hungerLabel.AddThemeFontSizeOverride("font_size", 14);
-        subRow.AddChild(_hungerLabel);
-
-        _energyRow = new HBoxContainer { MouseFilter = MouseFilterEnum.Ignore, Visible = false };
-        _energyRow.AddThemeConstantOverride("separation", 3);
-        subRow.AddChild(_energyRow);
-
-        _energyRow.AddChild(new TextureRect
-        {
-            Texture = PixelUiFactory.GetIcon(UiIcon.EnergySml, Math.Max(1, _uiScale - 1)),
-            StretchMode = TextureRect.StretchModeEnum.KeepCentered,
-            TextureFilter = TextureFilterEnum.Nearest,
-            MouseFilter = MouseFilterEnum.Ignore
-        });
-
-        _energyLabel = new Label { MouseFilter = MouseFilterEnum.Ignore };
-        _energyLabel.AddThemeFontSizeOverride("font_size", 14);
-        _energyLabel.AddThemeColorOverride("font_color", new Color(0.55f, 0.90f, 1f));
-        _energyRow.AddChild(_energyLabel);
     }
 
     private void BuildBossBar(Control root)
@@ -801,12 +770,14 @@ public partial class DungeonSceneController : Control
         }
     }
 
+    private int ToolbarActionScale => GamePlatform.IsAndroid && _uiScale != 5 ? _uiScale + 1 : _uiScale;
+
     private void BuildBottomHud(Control root)
     {
         float toolbarBottom = 8f;
-        int actionScale = GamePlatform.IsAndroid ? _uiScale + 1 : _uiScale;
+        int actionScale = ToolbarActionScale;
         float toolbarHeight = 26f * actionScale;
-        float aboveToolbarOffset = -(toolbarBottom + toolbarHeight + 6f);
+        float aboveToolbarOffset = -(toolbarBottom + toolbarHeight + (GamePlatform.IsAndroid ? 2 * _uiScale : 6));
 
         // 1. 左侧日志 + 右侧动作按钮独立锚定在工具栏上方，位置绝对固定，不随检视提示条增高或显隐偏移
         var aboveBar = new HBoxContainer { MouseFilter = MouseFilterEnum.Ignore };
@@ -820,7 +791,7 @@ public partial class DungeonSceneController : Control
 
         _recentLogView = new PixelRichText
         {
-            BaseFontSize = 16,
+            BaseFontSize = GamePlatform.IsAndroid ? Math.Max(18, 6 * _uiScale) : 16,
             SyncScrollState = false,
             ScrollFollowing = true,
             FitContent = true,
@@ -831,19 +802,27 @@ public partial class DungeonSceneController : Control
         };
 
         var contextHolder = new VBoxContainer { MouseFilter = MouseFilterEnum.Ignore, Alignment = BoxContainer.AlignmentMode.End };
-        _contextBtn = new Button
-        {
-            Visible = false,
-            CustomMinimumSize = new Vector2(126f, 44f)
-        };
-        PixelUiFactory.ApplyButtonChrome(_contextBtn, ChromeType.Tag, _uiScale, 12, 6);
-        _contextBtn.Pressed += OnContextButtonPressed;
-        contextHolder.AddChild(_contextBtn);
-
+        contextHolder.AddThemeConstantOverride("separation", 0);
+        _lootTag = new ActionTag(contextHolder, _uiScale, new Color("185898"), OnContextButtonPressed);
+        _attackTag = new ActionTag(contextHolder, _uiScale, new Color("c03838"), AttackIndicatedEnemy);
         _aboveBar = aboveBar;
         _contextHolder = contextHolder;
         aboveBar.AddChild(_recentLogView);
         aboveBar.AddChild(contextHolder);
+        if (GamePlatform.IsAndroid)
+        {
+            _recentLogView.AddThemeConstantOverride("line_separation", _uiScale);
+            _recentLogView.AddThemeConstantOverride("outline_size", Math.Max(2, _uiScale / 2));
+            _recentLogView.AddThemeColorOverride("font_outline_color", Colors.Black);
+            float lastWidth = 0;
+            _recentLogView.Resized += () =>
+            {
+                float width = _recentLogView.Size.X;
+                if (Mathf.IsEqualApprox(width, lastWidth)) return;
+                lastWidth = width;
+                RefreshRecentLogs();
+            };
+        }
 
         // 2. 中央检视提示条独立浮动锚定在工具栏正上方
         var examineAnchor = new CenterContainer { MouseFilter = MouseFilterEnum.Ignore };
@@ -855,6 +834,12 @@ public partial class DungeonSceneController : Control
         examineAnchor.OffsetBottom = aboveToolbarOffset;
         root.AddChild(examineAnchor);
         BuildExamineBanner(examineAnchor);
+        if (GamePlatform.IsAndroid)
+        {
+            var banner = _examineBanner;
+            var logs = _recentLogView;
+            banner.VisibilityChanged += () => logs.Visible = !banner.Visible;
+        }
 
         // 3. 底部 Toolbar 独立锚定在屏幕底边
         var toolbarRow = new HBoxContainer
@@ -1019,6 +1004,10 @@ public partial class DungeonSceneController : Control
     {
         bool flip = _app.Settings.FlipTags;
         _toolbarRow.LayoutDirection = flip ? LayoutDirectionEnum.Rtl : LayoutDirectionEnum.Ltr;
+        _lootTag.Flip(flip);
+        _attackTag.Flip(flip);
+        _aboveBar.OffsetLeft = flip ? 0 : 10;
+        _aboveBar.OffsetRight = flip ? -10 : 0;
         _aboveBar.MoveChild(_contextHolder, flip ? 0 : 1);
         if (!GamePlatform.IsAndroid)
         {
@@ -1033,8 +1022,8 @@ public partial class DungeonSceneController : Control
         if (view.X <= 0 || view.Y <= 0) return;
         float top = (flip ? 35 : 28) * _uiScale;
         Vector2 size = new Vector2(22, 24 * _quickSlots.Length + 23) * _uiScale;
-        float factor = Math.Clamp((view.Y - top - 10) / size.Y, 0.1f, 1.5f);
-        if (view.X < 104 * (_uiScale + 1) + size.X * factor + 24)
+        float factor = Math.Clamp((view.Y - top - 10) / size.Y, 0.1f, 1.25f);
+        if (view.X < 104 * ToolbarActionScale + size.X * factor + 24)
             factor = Math.Clamp((view.Y + _toolbarRow.OffsetTop - top - 6) / size.Y, 0.1f, factor);
         float width = MathF.Ceiling(size.X * factor);
         _slotStrip.Size = size;
@@ -1043,8 +1032,11 @@ public partial class DungeonSceneController : Control
         bool besideBag = top + size.Y * factor > view.Y + _toolbarRow.OffsetTop - 6;
         _toolbarRow.OffsetLeft = flip && besideBag ? width + 14 : 10;
         _toolbarRow.OffsetRight = !flip && besideBag ? -width - 14 : -10;
-        _aboveBar.OffsetLeft = flip ? width + 14 : 10;
-        _aboveBar.OffsetRight = flip ? -10 : -width - 14;
+        // 侧栏未伸入日志和情境按钮所在的区域时，让日志使用整行。
+        float logHeight = Math.Max(120, 2 * 24 * _uiScale);
+        float inset = top + size.Y * factor > view.Y + _aboveBar.OffsetBottom - logHeight ? width + 14 : 0;
+        _aboveBar.OffsetLeft = flip ? inset : 10;
+        _aboveBar.OffsetRight = flip ? -10 : -inset;
     }
 
     /// <summary>使用工具栏的翻页专用切片，四个预览都落在切片内的 8×9 窗口中。</summary>
@@ -1420,12 +1412,15 @@ public partial class DungeonSceneController : Control
         }));
         _subscriptions.Add(_session.Events.Subscribe<GameMessageEvent>(AppendGameMessage));
         _subscriptions.Add(_session.Events.Subscribe<CombatEvent>(e =>
+        {
+            if (e.AttackerId == _session.Hero.Id) _attackTargetId = e.TargetId;
             AppendLog($"${e.MessageKey}", new
             {
                 attacker = ResolveActorNameSource(e.AttackerId),
                 target = ResolveActorNameSource(e.TargetId),
                 damage = e.Damage
-            })));
+            });
+        }));
         _subscriptions.Add(_session.Events.Subscribe<BossChargeEvent>(e => AppendLog($"${e.MessageKey}")));
         _subscriptions.Add(_session.Events.Subscribe<LevelUpEvent>(e => AppendLog("$log.level", new { level = e.Level })));
         _subscriptions.Add(_session.Events.Subscribe<RegionClearedEvent>(_ => AppendLog("$log.cleared")));
@@ -1481,8 +1476,18 @@ public partial class DungeonSceneController : Control
     {
         _logHistory.Add((source, args));
         if (_logHistory.Count > 60) _logHistory.RemoveAt(0);
-        _recentLogView.AppendRichText(source, args, MaxRecentLogs);
+        RefreshRecentLogs();
         if (_journalDialog.Visible) _journalDialog.Refresh();
+    }
+
+    /// <summary>手机按换行后的实际行数从底部保留最近三行，最新一条始终完整显示。</summary>
+    private void RefreshRecentLogs()
+    {
+        int count = Math.Min(_logHistory.Count, GamePlatform.IsAndroid ? 3 : MaxRecentLogs);
+        _recentLogView.SetRichTextLines(_logHistory.TakeLast(count));
+        if (!GamePlatform.IsAndroid || _recentLogView.Size.X <= 0) return;
+        while (count > 1 && _recentLogView.GetLineCount() > 3)
+            _recentLogView.SetRichTextLines(_logHistory.TakeLast(--count));
     }
 
     private void RefreshAvatar()
@@ -1512,22 +1517,6 @@ public partial class DungeonSceneController : Control
         _expText.Text = $"{hero.Experience}/{hero.ExperienceToNextLevel}";
 
         _levelText.Text = compact ? hero.Level.ToString() : $"lv. {hero.Level}";
-        _strText.Text = _app.Text("ui.hud.str", new Dictionary<string, object?>
-        {
-            ["str"] = (int)hero.Stats.GetFinal(BaseStatIds.Strength)
-        });
-
-        _hungerLabel.Text = _app.Text("hunger." + hero.HungerStage.ToString().ToLowerInvariant());
-        _hungerLabel.Modulate = hero.HungerStage switch
-        {
-            HungerStage.Starving => new Color(1f, 0.35f, 0.35f),
-            HungerStage.Hungry => new Color(1f, 0.78f, 0.35f),
-            _ => new Color(0.85f, 0.92f, 0.78f)
-        };
-
-        _energyRow.Visible = hero.AlchemyEnergy > 0;
-        if (_energyRow.Visible)
-            _energyLabel.Text = hero.AlchemyEnergy.ToString();
 
         foreach (Node child in _buffIconsBox.GetChildren()) child.QueueFree();
         int buffIconScale = compact ? _uiScale : Math.Max(2, _uiScale + 1);
@@ -1681,41 +1670,7 @@ public partial class DungeonSceneController : Control
         if (secWep != null)
             _switchWeaponBtn.TooltipText = $"{_app.Text("ui.hud.switch_weapon")} ({ItemDisplayHelper.ResolveDisplayName(_app, secWep, includeCount: false)})";
 
-        // 5. 上下文操作按钮（脚下物品与楼梯保持一致的 UI 缩放倍率）
-        int ctxIconScale = Math.Clamp(_uiScale, 2, 3);
-        var map = _session.Map;
-        var groundItem = map.GroundItems.FirstOrDefault(gi => gi.Position == hero.Position);
-        if (groundItem != null)
-        {
-            var inst = _session.GroundItem(groundItem.ItemInstanceId);
-            _contextBtn.Text = _app.Text("ui.hud.pickup_item", new Dictionary<string, object?>
-            {
-                ["item"] = ItemDisplayHelper.ResolveDisplayName(_app, inst, includeCount: false)
-            });
-            Texture2D? rawItemTex = ItemDisplayHelper.ResolveItemIcon(_app, inst);
-            Texture2D? trimmedItemTex = (Texture2D?)PixelUiFactory.GetTrimmedTexture(rawItemTex) ?? rawItemTex;
-            _contextBtn.Icon = PixelUiFactory.ScaleTexture(trimmedItemTex, ctxIconScale)
-                ?? PixelUiFactory.GetIcon(UiIcon.BackpackLrg, ctxIconScale);
-            _contextBtn.Visible = true;
-        }
-        else if (hero.Position == map.ExitPos && !map.IsExitLocked)
-        {
-            _contextBtn.Icon = PixelUiFactory.GetIcon(UiIcon.Stairs, ctxIconScale);
-            _contextBtn.Text = _app.Text("ui.descend");
-            _contextBtn.Visible = true;
-        }
-        else if (hero.Position == map.EntrancePos && map.Depth > _session.Region.MinDepth)
-        {
-            _contextBtn.Icon = PixelUiFactory.GetIcon(UiIcon.Stairs, ctxIconScale);
-            _contextBtn.Text = _app.Text("ui.ascend");
-            _contextBtn.Visible = true;
-        }
-        else
-        {
-            _contextBtn.Visible = false;
-        }
-        if (_contextBtn.Visible)
-            _contextBtn.TooltipText = FormatActionTooltip(_contextBtn.Text, "pickup");
+        RefreshActionTags();
 
         // 6. 弹窗本地化刷新
         if (_pauseOverlay.Visible) RebuildPauseMenuButtons();
@@ -1934,27 +1889,69 @@ public partial class DungeonSceneController : Control
         }
     }
 
-    private void OnContextButtonPressed()
+    private bool CanUseTags() => _session.State == SessionState.Playing && _session.Hero.IsAlive
+        && !_input.IsUiBlocking && !_input.IsTargetMode && !_input.IsExamineMode
+        && !_session.HasPendingWorldTurns && !_renderer.IsVisualTimelineBusy;
+
+    /// <summary>保留上次攻击目标，失效后从视野内可近战的敌人中随机选取，不消耗地牢随机序列。</summary>
+    private void RefreshActionTags()
     {
+        var hero = _session.Hero;
         var map = _session.Map;
-        var pos = _session.Hero.Position;
-        var groundItem = map.GroundItems.FirstOrDefault(gi => gi.Position == pos);
-        if (groundItem != null)
+        if (!hero.IsAlive || _session.State != SessionState.Playing)
         {
-            var snapshot = _session.GroundItem(groundItem.ItemInstanceId);
-            if (SubmitHeroAction(new PickUpCommand()))
-                PlayPickupFlightAnimation(snapshot, pos);
+            _attackTag.Hide();
+            _lootTag.Hide();
+            return;
         }
-        else if (pos == map.ExitPos && !map.IsExitLocked)
+
+        var candidates = _session.Mobs.Where(_session.CanHeroAttack).ToArray();
+        var target = candidates.FirstOrDefault(m => m.Id == _attackTargetId);
+        if (target == null && candidates.Length > 0)
+            target = candidates[Random.Shared.Next(candidates.Length)];
+        _attackTargetId = target?.Id;
+        if (target == null) _attackTag.Hide(0.75);
+        else _attackTag.Show(target.Id, InfoSprites.Mob(_app, target.Def), _app.Text(target.Def.NameKey));
+
+        var ground = map.GroundItems.FirstOrDefault(i => i.Position == hero.Position);
+        if (ground != null)
         {
-            ExecuteSimpleCommand(new DescendCommand());
+            var item = _session.GroundItem(ground.ItemInstanceId);
+            string title = _app.Text("ui.hud.pickup_item", new Dictionary<string, object?>
+            {
+                ["item"] = ItemDisplayHelper.ResolveDisplayName(_app, item, includeCount: false)
+            });
+            var icon = ItemDisplayHelper.ResolveItemIcon(_app, item);
+            _lootTag.Show(item.Id, PixelUiFactory.GetTrimmedTexture(icon) ?? icon
+                ?? PixelUiFactory.GetIcon(UiIcon.BackpackLrg, 1), FormatActionTooltip(title, "pickup"), item.Quantity);
+            return;
         }
-        else if (pos == map.EntrancePos && map.Depth > _session.Region.MinDepth)
+
+        bool down = hero.Position == map.ExitPos && !map.IsExitLocked;
+        bool up = hero.Position == map.EntrancePos && map.Depth > _session.Region.MinDepth;
+        if (!down && !up)
         {
-            ExecuteSimpleCommand(new AscendCommand());
+            _lootTag.Hide();
+            return;
         }
+        string action = down ? "ui.descend" : "ui.ascend";
+        var tile = down ? HelveticRolls.Core.World.TerrainType.Exit : HelveticRolls.Core.World.TerrainType.Entrance;
+        _lootTag.Show(action, InfoSprites.Terrain(_app, tile, false), FormatActionTooltip(_app.Text(action), "pickup"));
     }
 
+    /// <summary>点击时按身份重新校验，避免攻击已经移走或被替换的目标。</summary>
+    private void AttackIndicatedEnemy()
+    {
+        if (!CanUseTags()) return;
+        var mob = _session.Mobs.FirstOrDefault(m => m.Id == _attackTargetId);
+        if (mob != null && _session.CanHeroAttack(mob))
+            SubmitHeroAction(new MeleeAttackCommand(mob.Position));
+    }
+
+    private void OnContextButtonPressed()
+    {
+        if (CanUseTags()) _input.TriggerInteractSelfOrStairs();
+    }
     /// <summary>原版拾取抛物线飞向背包按钮动画。</summary>
     private void PlayPickupFlightAnimation(ItemInstance item, GridPoint worldCell)
     {

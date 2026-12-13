@@ -1016,8 +1016,7 @@ public partial class DungeonInputController : Node
 
         if (target == heroPos)
         {
-            if (!TryPickUpAtHero(heroPos))
-                TriggerInteractSelfOrStairs(allowWaitFallback: true);
+            TriggerInteractSelfOrStairs(allowWaitFallback: true);
             return;
         }
 
@@ -1104,12 +1103,18 @@ public partial class DungeonInputController : Node
         return false;
     }
 
-    private void TriggerInteractSelfOrStairs(bool allowWaitFallback = false)
+    /// <summary>标签、键盘和自身格共用交互顺序，拾取失败时也不继续触发楼梯。</summary>
+    /// <param name="allowWaitFallback">点击没有物品和可用楼梯的自身格时允许等待。</param>
+    public void TriggerInteractSelfOrStairs(bool allowWaitFallback = false)
     {
         if (Session == null) return;
         var map = Session.Map;
         var pos = Session.Hero.Position;
-        if (TryPickUpAtHero(pos)) return;
+        if (map.GroundItems.Any(i => i.Position == pos))
+        {
+            TryPickUpAtHero(pos);
+            return;
+        }
         if (pos == map.ExitPos && !map.IsExitLocked)
             ExecuteAndNotify(new DescendCommand());
         else if (pos == map.EntrancePos && map.Depth > Session.Region.MinDepth)

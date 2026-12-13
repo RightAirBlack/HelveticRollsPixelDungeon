@@ -95,7 +95,7 @@ user://mods/my_awesome_mod/
 
 | 类别 | `behavior_id` | 常用 `params` 参数 | 说明 |
 | --- | --- | --- | --- |
-| 英雄初始化 | `warrior_rules` | `capacity`, `xp_base`, `xp_per_level`, `level_heal`, `hungry_at`, `starving_at`, `hunger_per_time`, `starving_buff_id`, `natural_buff_id` | 白板战士数值规则 |
+| 英雄初始化 | `warrior_rules` | `capacity`, `xp_base`, `xp_per_level`, `level_heal`, `hungry_at`, `starving_at`, `hunger_per_time`, `hungry_buff_id`, `starving_buff_id`, `natural_buff_id` | 两档饥饿效果使用不同 ID，省略 `hungry_buff_id` 时沿用 `base:hungry` |
 | 物品使用 | `heal_hp` | `amount` | 立即治疗固定生命 |
 | 物品使用 | `restore_hunger` | `amount` | 恢复饱食度 |
 | 物品使用 | `upgrade_equipment` | `amount` | 升级目标武器/护甲 |

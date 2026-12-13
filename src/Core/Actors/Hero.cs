@@ -18,7 +18,28 @@ public sealed class Hero : Character
     public override HeroDef Def { get; }
     private JsonElement _rules;
     public Inventory Inventory { get; private set; } = null!;
-    public HungerStage HungerStage { get; private set; }
+    private string HungryBuffId => _rules.TryGetProperty(BehaviorParameters.HungryBuffId, out var id)
+        ? id.GetString()! : BaseBuffIds.Hungry;
+    private string StarvingBuffId => _rules.Text(BehaviorParameters.StarvingBuffId);
+
+    /// <summary>状态栏、人物页与自动行动统一读取当前挂载的饥饿效果。</summary>
+    public HungerStage HungerStage => ReadHungerBuffs().Stage;
+
+    /// <summary>同时读取两档效果，以便在旧存档中清理重复状态并保留正确的计时。</summary>
+    /// <returns>当前阶段及两档效果的实例。</returns>
+    private (HungerStage Stage, Buff? Mild, Buff? Severe) ReadHungerBuffs()
+    {
+        string hungry = HungryBuffId, starving = StarvingBuffId;
+        Buff? mild = null, severe = null;
+        foreach (var buff in Buffs)
+        {
+            if (buff.Def.Id == hungry) mild = buff;
+            if (buff.Def.Id == starving) severe = buff;
+        }
+        var stage = severe != null ? HungerStage.Starving : mild != null ? HungerStage.Hungry : HungerStage.Satiated;
+        return (stage, mild, severe);
+    }
+
     public int AlchemyEnergy { get; internal set; }
     public int Level => (int)Stats.GetFinal(BaseStatIds.Level);
     public int ArmorTier => ArmorTierResolver.Resolve(Inventory.Equipped(EquipmentSlot.Armor));
@@ -71,9 +92,10 @@ public sealed class Hero : Character
         if (Inventory == null) throw new InvalidDataException($"{def.Id}: Missing hero starting configuration.");
     }
 
-    internal void RestoreHungerStage(HungerStage stage) => HungerStage = stage;
-
-    internal void ChangeHunger(double amount)
+    /// <summary>按饱食度互斥挂载两档效果，读档时保留已有的饥饿伤害计时。</summary>
+    /// <param name="amount">饱食度变化量，允许小数。</param>
+    /// <param name="announce">读档补齐旧版缺失的效果时关闭日志。</param>
+    internal void ChangeHunger(double amount, bool announce = true)
     {
         // 基础饱食度保留小数，快行动只扣实际耗时；面板的整数舍入不参与下一次扣减。
         // 先判最低阈值，再判饥饿阈值。只有跨越阈值才增删饥饿 Buff、发出提示。
@@ -81,12 +103,21 @@ public sealed class Hero : Character
         Stats.SetBase(BaseStatIds.Hunger, value);
         var stage = value <= _rules.Number(BehaviorParameters.StarvingAt) ? HungerStage.Starving
             : value <= _rules.Number(BehaviorParameters.HungryAt) ? HungerStage.Hungry : HungerStage.Satiated;
-        if (HungerStage == stage) return;
-        HungerStage = stage;
-        string id = _rules.Text(BehaviorParameters.StarvingBuffId);
-        if (stage == HungerStage.Starving) ApplyBuff(id);
-        else if (Buffs.FirstOrDefault(b => b.Def.Id == id) is {} buff) RemoveBuff(buff);
-        Session.Events.Publish(new GameMessageEvent("hunger." + stage.ToString().ToLowerInvariant()));
+        var (previous, mild, severe) = ReadHungerBuffs();
+        if (mild != null && stage != HungerStage.Hungry) RemoveBuff(mild);
+        if (severe != null && stage != HungerStage.Starving) RemoveBuff(severe);
+        if (stage == HungerStage.Hungry && mild == null) ApplyBuff(HungryBuffId);
+        if (stage == HungerStage.Starving && severe == null) ApplyBuff(StarvingBuffId);
+        if (announce && previous != stage)
+            Session.Events.Publish(new GameMessageEvent("hunger." + stage.ToString().ToLowerInvariant()));
+    }
+
+    /// <summary>净化不改变饱食度，也不应移除饥饿图标或重置饥饿伤害计时。</summary>
+    internal void CleanseNegativeBuffs()
+    {
+        string hungry = HungryBuffId, starving = StarvingBuffId;
+        foreach (var buff in Buffs.Where(b => b.Def.IsNegative && b.Def.Id != hungry && b.Def.Id != starving).ToArray())
+            RemoveBuff(buff);
     }
 
     internal void GainExperience(int amount)

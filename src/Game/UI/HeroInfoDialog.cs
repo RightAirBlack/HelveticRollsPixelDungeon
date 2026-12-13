@@ -198,6 +198,7 @@ public partial class HeroInfoDialog : Control
                 ($"$stat.accuracy: {(int)hero.Stats.GetFinal(BaseStatIds.Accuracy)}   |   $stat.evasion: {(int)hero.Stats.GetFinal(BaseStatIds.Evasion)}", null),
                 ($"$stat.view_distance: {(int)hero.Stats.GetFinal(BaseStatIds.ViewDistance)}", null),
                 ("$ui.hero_info.hunger", new { stage, val = hungerVal, max = hungerMax }),
+                ("$ui.hud.energy", new { energy = hero.AlchemyEnergy }),
                 ("$ui.hud.floor", new { region = $"${_session.Region.NameKey}", depth = _session.Map.Depth }),
                 ($"$ui.rankings.seed: [b]{DungeonSeed.FormatAnySeed(_session.Seed)}[/b]", null)
             ]);

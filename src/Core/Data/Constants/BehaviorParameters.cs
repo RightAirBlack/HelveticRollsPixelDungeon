@@ -21,6 +21,7 @@ public static class BehaviorParameters
     public const string HealInterval = "heal_interval";
     public const string HungerPerTime = "hunger_per_time";
     public const string HungryAt = "hungry_at";
+    public const string HungryBuffId = "hungry_buff_id";
     public const string Initial = "initial";
     public const string Interval = "interval";
     public const string LevelHeal = "level_heal";
