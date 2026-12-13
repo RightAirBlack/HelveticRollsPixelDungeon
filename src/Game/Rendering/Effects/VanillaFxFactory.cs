@@ -19,6 +19,30 @@ public sealed class VanillaFxFactory
     private static AtlasTexture? GetSpellFrame(string key) =>
         GameApp.Instance.Textures.GetNamedFrame(GameApp.Instance.Data.Database.Sprites[BaseVisualIds.SpellIcons], key);
 
+    /// <summary>伏击感叹号留在命中瞬间的精灵中心，独立于目标移动和死亡，在一秒内收缩并淡出。</summary>
+    /// <param name="actorLayer">当前楼层的角色层，切层时一并清理。</param>
+    /// <param name="center">命中位置在角色层中的坐标。</param>
+    public void SpawnSurprise(Node2D actorLayer, Vector2 center)
+    {
+        if (GetEffectRegion(SpriteKeys.FxExclamation) is not { } texture) return;
+        var mark = new Sprite2D
+        {
+            Texture = texture,
+            Position = center,
+            ZIndex = 1,
+            Scale = new Vector2(1.25f, 2f),
+            TextureFilter = CanvasItem.TextureFilterEnum.Nearest
+        };
+        actorLayer.AddChild(mark);
+        var tween = mark.CreateTween();
+        tween.TweenMethod(Callable.From<float>(remaining =>
+        {
+            mark.Scale = new Vector2(1f + remaining / 4f, 1f + remaining);
+            mark.Modulate = new Color(1f, 1f, 1f, MathF.Sqrt(remaining));
+        }), 1f, 0f, 1f);
+        tween.TweenCallback(Callable.From(mark.QueueFree));
+    }
+
     public float SpawnMissileFlight(Node2D fxLayer, string itemDefId, Vector2 from, Vector2 to, Action? onArrived = null)
     {
         var app = GameApp.Instance;

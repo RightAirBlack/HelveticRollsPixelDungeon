@@ -11,16 +11,23 @@ public enum MobState { Sleeping, Wandering, Hunting, Fleeing, Passive }
 
 public enum MobAlignment { Enemy, Ally, Neutral }
 
+/// <summary>怪物本次行动的短暂反应，不参与索敌和存档。</summary>
+public enum MobReaction { None, Alert, Lost }
+
 public sealed record MobNoticedEnemyEvent(string MobId, GridPoint Position) : IGameEvent;
 
 public sealed class Mob : Character
 {
     private readonly int _attackRange;
+    private bool _alertNextAction;
     private IReadOnlyList<GridPoint> _route = [];
     private int _nextStep;
     private GridPoint _routeGoal;
     public override MobDef Def { get; }
     public MobState State { get; internal set; }
+    /// <summary>自然睡眠由 AI 状态决定，魔法睡眠可暂时覆盖追猎等状态。</summary>
+    public bool IsSleeping => State == MobState.Sleeping || HasTag(DefTags.Asleep);
+    public MobReaction Reaction { get; private set; }
     public MobAlignment Alignment => Faction switch
     {
         Faction.Player => MobAlignment.Ally,
@@ -56,6 +63,8 @@ public sealed class Mob : Character
 
     public override ActorActResult Act(TurnContext context)
     {
+        Reaction = Alerted || _alertNextAction ? MobReaction.Alert : MobReaction.None;
+        _alertNextAction = false;
         if (Session.TurnCancelled(this) || HasTag(DefTags.Paralysis) || HasTag(DefTags.Asleep))
         {
             SeesHero = false;
@@ -170,6 +179,7 @@ public sealed class Mob : Character
         State = MobState.Wandering;
         WanderTarget = position;
         Alerted = true;
+        Reaction = MobReaction.Alert;
     }
 
     /// <summary>攻击尝试消耗门口伏击机会。被动怪仅在实际受伤后由其行为决定是否反击。</summary>
@@ -181,12 +191,21 @@ public sealed class Mob : Character
             DoorAmbush = false;
             SeesHero = true;
         }
-        if (State != MobState.Passive && Opposes(attacker)) AlertOnDamage(attacker);
+        if (State != MobState.Passive && Opposes(attacker)) RecordAttacker(attacker);
+    }
+
+    /// <summary>直接伤害会惊动尚未追猎的怪物。普通攻击已在命中判定前锁定目标，伏击另有命中反馈。</summary>
+    /// <param name="attacker">伤害来源。</param>
+    public void AlertOnDamage(Character attacker)
+    {
+        bool unaware = State is MobState.Sleeping or MobState.Wandering;
+        RecordAttacker(attacker);
+        if (unaware && State == MobState.Hunting) _alertNextAction = true;
     }
 
     /// <summary>记录袭击来源，保留被动和逃跑状态。追猎途中遭第三方攻击，等本怪行动时再决定是否换敌。</summary>
     /// <param name="attacker">伤害来源。</param>
-    public void AlertOnDamage(Character attacker)
+    private void RecordAttacker(Character attacker)
     {
         if (attacker == this || attacker.Map != Map) return;
         if (Faction != Faction.Neutral && !Opposes(attacker)) return;
@@ -212,6 +231,7 @@ public sealed class Mob : Character
 
     internal void LoseTarget()
     {
+        if (State == MobState.Hunting) Reaction = MobReaction.Lost;
         CurrentTarget = null;
         LastKnownTarget = null;
         WanderTarget = null;
@@ -240,6 +260,9 @@ public sealed class Mob : Character
 
     internal void Notice()
     {
+        // 游荡中发现敌人会将警觉延续到下一次行动，睡眠中惊醒只占当前行动。
+        _alertNextAction = State == MobState.Wandering;
+        Reaction = MobReaction.Alert;
         if (VisibleTarget is { } target) StartHunting(target, target.Position);
         else if (LastKnownTarget != null) State = MobState.Hunting;
         else State = MobState.Wandering;

@@ -57,8 +57,6 @@ public partial class DungeonRenderer : Node2D
     private float _pulseTime;
     private float _chargeParticleTimer;
     private bool _isHeroSleeping;
-    private Sprite2D _sleepIcon = null!;
-    private bool _sleepIconGrowing;
     private int _lastHeroStrength = -1;
 
     private readonly VisualSequenceQueue _sequenceQueue = new();
@@ -94,6 +92,9 @@ public partial class DungeonRenderer : Node2D
         public ColorRect? HealthBarBg { get; init; }
         public ColorRect? HealthBarFill { get; init; }
         public float HealthBarWidth { get; init; }
+        public Sprite2D? EmotionIcon { get; set; }
+        public UiIcon? Emotion { get; set; }
+        public float EmotionPhase { get; set; }
         public bool IsDying { get; set; }
     }
 
@@ -123,12 +124,6 @@ public partial class DungeonRenderer : Node2D
         AddChild(_fogSprite);
         AddChild(_fxLayer);
         _fxLayer.AddChild(_particles);
-        _sleepIcon = new Sprite2D
-        {
-            Texture = PixelUiFactory.GetIcon(UiIcon.Sleep, scale: 1),
-            TextureFilter = TextureFilterEnum.Nearest, Visible = false
-        };
-        _fxLayer.AddChild(_sleepIcon);
 
         _shadowTexture = _app.Textures.LoadTexture("res://assets/interfaces/shadow.png");
 
@@ -199,11 +194,6 @@ public partial class DungeonRenderer : Node2D
             if (_actorNodes.TryGetValue(e.HeroId, out var vis))
                 _particles.EmitSpeck(vis.Root.Position + new Vector2(0f, -8f), SpeckType.Star, 12);
         }));
-        _subscriptions.Add(session.Events.Subscribe<MobNoticedEnemyEvent>(e =>
-        {
-            if (session.Hero.FieldOfView.Contains(e.Position))
-                SpawnFloatingText(e.MobId, "!", Colors.Yellow);
-        }));
         _subscriptions.Add(session.Events.Subscribe<BossChargeEvent>(UpdateChargeWarning));
 
         RebuildFloor();
@@ -241,6 +231,7 @@ public partial class DungeonRenderer : Node2D
         // 驱动所有角色帧动画与平滑移动/死亡过渡（支持 attack/zap/operate/read/pumpAttack 单次后回 idle）。
         foreach (var (id, vis) in _actorNodes)
         {
+            if (vis.Emotion != null && !vis.IsDying && vis.Root.Visible) PulseEmotion(vis, dt);
             if (!vis.Sheet.Animations.TryGetValue(vis.Anim, out var anim) || anim.Frames.Count == 0)
                 continue;
 
@@ -287,19 +278,6 @@ public partial class DungeonRenderer : Node2D
                 }
             }
         }
-
-        if (_isHeroSleeping && _session?.Hero.IsAlive == true && _actorNodes.TryGetValue(_session.Hero.Id, out var heroVis))
-        {
-            float scale = Math.Clamp(_sleepIcon.Scale.X + (_sleepIconGrowing ? dt : -dt) * 0.5f, 1f, 1.2f);
-            if (scale >= 1.2f) _sleepIconGrowing = false;
-            if (scale <= 1f) _sleepIconGrowing = true;
-            _sleepIcon.Scale = Vector2.One * scale;
-            var rect = heroVis.Sprite.GetRect();
-            _sleepIcon.GlobalPosition = heroVis.Sprite.ToGlobal(new Vector2(rect.End.X, rect.Position.Y)) - new Vector2(0, 4);
-            _sleepIcon.Visible = true;
-        }
-        else
-            _sleepIcon.Visible = false;
     }
 
     public void RebuildFloor()
@@ -958,6 +936,7 @@ public partial class DungeonRenderer : Node2D
             else if (vis.Anim == SpriteKeys.Pump) SetActorAnim(actor.Id, SpriteKeys.Idle);
             UpdateMobHealthBar(vis);
         }
+        if (vis.Root.Visible) SyncEmotion(vis);
     }
 
     private void OnEntityMoved(EntityMovedEvent e)
@@ -1063,13 +1042,8 @@ public partial class DungeonRenderer : Node2D
     {
         if (!_actorNodes.TryGetValue(targetId, out var vis) || !vis.Root.Visible) return;
 
-        _particles.EmitParticle(vis.Root.Position + new Vector2(0f, -8f), ParticleKind.Spark, 8);
-        SpawnFloatingText(
-            targetId,
-            "",
-            new Color(1f, 0.92f, 0.18f),
-            FloatingTextIcon.Exclamation,
-            shouldScale: true);
+        var center = vis.Sprite.ToGlobal(vis.Sprite.GetRect().GetCenter());
+        _vanillaFx.SpawnSurprise(_ySortLayer, _ySortLayer.ToLocal(center));
     }
 
     private void OnHealthChanged(HealthChangedEvent e)
@@ -1143,6 +1117,7 @@ public partial class DungeonRenderer : Node2D
     private void TriggerDeathAnimation(string actorId, ActorVisual vis)
     {
         vis.IsDying = true;
+        if (vis.EmotionIcon != null) vis.EmotionIcon.Visible = false;
         if (vis.HealthBarBg != null) vis.HealthBarBg.Visible = false;
         vis.MoveTween?.Kill();
         vis.AttackTween?.Kill();
@@ -1168,13 +1143,64 @@ public partial class DungeonRenderer : Node2D
     public void SetSleeping(bool sleeping)
     {
         _isHeroSleeping = sleeping;
-        if (sleeping)
+        if (_session != null && _actorNodes.TryGetValue(_session.Hero.Id, out var vis))
+            SyncEmotion(vis);
+    }
+
+    /// <summary>每个角色只显示一个表情。图标跟随精灵移动，以原始像素尺寸锚定在右上角。</summary>
+    /// <param name="vis">已同步视野与行动状态的角色。</param>
+    private void SyncEmotion(ActorVisual vis)
+    {
+        UiIcon? emotion = vis.Actor switch
         {
-            _sleepIconGrowing = true;
-            _sleepIcon.Scale = Vector2.One * (1f + Random.Shared.NextSingle() * 0.2f);
+            Hero { IsAlive: true } when _isHeroSleeping => UiIcon.Sleep,
+            Mob { IsSleeping: true } => UiIcon.Sleep,
+            Mob { Reaction: MobReaction.Alert } => UiIcon.Alert,
+            Mob { Reaction: MobReaction.Lost } => UiIcon.Lost,
+            _ => null
+        };
+        if (vis.Emotion == emotion) return;
+        vis.Emotion = emotion;
+        if (emotion == null || PixelUiFactory.GetIcon(emotion.Value, scale: 1) is not { } texture)
+        {
+            if (vis.EmotionIcon != null) vis.EmotionIcon.Visible = false;
+            return;
         }
-        else
-            _sleepIcon.Visible = false;
+
+        if (vis.EmotionIcon == null)
+        {
+            vis.EmotionIcon = new Sprite2D { Centered = false, ZAsRelative = false, ZIndex = _fxLayer.ZIndex };
+            vis.Sprite.AddChild(vis.EmotionIcon);
+        }
+
+        var icon = vis.EmotionIcon;
+        icon.Visible = true;
+        icon.Texture = texture;
+        var size = texture.GetSize();
+        var pivot = emotion == UiIcon.Sleep ? size / 2f : new Vector2(2.5f, size.Y - 2.5f);
+        var rect = vis.Sprite.GetRect();
+        icon.Offset = -pivot;
+        icon.Position = new Vector2(rect.End.X, rect.Position.Y)
+            + (pivot - new Vector2(size.X / 2f, size.Y)) / vis.Sprite.Scale;
+        vis.EmotionPhase = Random.Shared.NextSingle();
+        PulseEmotion(vis, 0f);
+    }
+
+    /// <summary>复现原版表情的随机初始大小和往复缩放，抵消高清精灵的父节点缩放。</summary>
+    /// <param name="vis">当前有表情的角色。</param>
+    /// <param name="dt">帧间隔，初次显示时传零。</param>
+    private static void PulseEmotion(ActorVisual vis, float dt)
+    {
+        if (vis.EmotionIcon == null) return;
+        var (amplitude, speed) = vis.Emotion switch
+        {
+            UiIcon.Sleep => (0.2f, 0.5f),
+            UiIcon.Alert => (0.3f, 2f),
+            _ => (0.25f, 1f)
+        };
+        vis.EmotionPhase = (vis.EmotionPhase + dt * speed / amplitude) % 2f;
+        float scale = 1f + amplitude * Mathf.PingPong(vis.EmotionPhase, 1f);
+        vis.EmotionIcon.Scale = Vector2.One * scale / vis.Sprite.Scale;
     }
 
     public void ShowHeroStatus(string key)
@@ -1505,9 +1531,9 @@ public partial class DungeonRenderer : Node2D
     private void FlashActor(string actorId, Color flashColor)
     {
         if (!_actorNodes.TryGetValue(actorId, out var vis) || vis.IsDying) return;
-        vis.Sprite.Modulate = flashColor;
+        vis.Sprite.SelfModulate = flashColor;
         var tween = CreateTween();
-        tween.TweenProperty(vis.Sprite, "modulate", Colors.White, 0.18);
+        tween.TweenProperty(vis.Sprite, "self_modulate", Colors.White, 0.18);
     }
 
     private void SpawnFloatingText(
