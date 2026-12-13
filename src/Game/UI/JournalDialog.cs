@@ -8,7 +8,7 @@ namespace HelveticRollsPixelDungeon.UI;
 /// <summary>
 /// 统一复用原版 JournalScene / WndJournal 的全屏像素日志与图鉴窗口：
 /// - 标题界面模式：4 页签（徽章 / 图鉴[装备·消耗品·生物·附魔] / 冒险指南 / 炼金手册）
-/// - 局内模式：6 页签（冒险日志 / 当前楼层 + 冒险指南 / 炼金手册 / 图鉴 / 徽章）
+/// - 局内模式：5 页签（冒险日志 / 冒险指南 / 炼金手册 / 图鉴 / 徽章）
 /// 默认遵循游玩发现解锁（可在设置中切换「全解锁图鉴」）。
 /// </summary>
 public partial class JournalDialog : Control
@@ -16,7 +16,6 @@ public partial class JournalDialog : Control
     public enum JournalTabKind
     {
         Log,
-        Floor,
         Badges,
         Catalog,
         Guide,
@@ -55,7 +54,7 @@ public partial class JournalDialog : Control
 
     public override void _Ready()
     {
-        Theme = ThemeFactory.GetDefaultTheme();
+        Theme = ThemeFactory.GetMenuTheme();
         SetAnchorsPreset(LayoutPreset.FullRect);
         Visible = false;
 
@@ -66,11 +65,7 @@ public partial class JournalDialog : Control
         _backdrop = new ColorRect { Color = new Color(0f, 0f, 0f, 0.70f) };
         AddChild(_backdrop);
         _backdrop.SetAnchorsAndOffsetsPreset(LayoutPreset.FullRect);
-        _backdrop.GuiInput += @event =>
-        {
-            if (!_titleMode && @event is InputEventMouseButton { Pressed: true, ButtonIndex: MouseButton.Left })
-                Close();
-        };
+        PixelUiFactory.BindBackdropDismiss(_backdrop, () => { if (!_titleMode) Close(); });
 
         (_titleHeader, _titleHeaderIcon, _titleHeaderLabel, _titleExitBtn) = PixelUiFactory.CreateFullscreenHeader(
             this, UiIcon.Journal, "", 2, Close);
@@ -98,7 +93,7 @@ public partial class JournalDialog : Control
         };
         _panel.AddChild(_contentHost);
 
-        PixelUiFactory.ConfigureFullscreenModal(this);
+        PixelUiFactory.ConfigureFullscreenModal(this, menu: true);
         var vp = GetViewport();
         if (vp != null) vp.SizeChanged += () => { if (Visible) Refresh(); };
 
@@ -152,19 +147,19 @@ public partial class JournalDialog : Control
         });
     }
 
-    public void OpenFromTitle(int tabIndex = 0)
+    public void OpenFromTitle(JournalTabKind tab = JournalTabKind.Badges)
     {
         _session = null;
         _logs = [];
         _titleMode = true;
         _tabs = [JournalTabKind.Badges, JournalTabKind.Catalog, JournalTabKind.Guide, JournalTabKind.Alchemy];
-        _activeTabIdx = Math.Clamp(tabIndex, 0, _tabs.Length - 1);
+        _activeTabIdx = Math.Max(0, Array.IndexOf(_tabs, tab));
         _detailOverlay.Visible = false;
         Refresh();
         Visible = true;
     }
 
-    public void Open(GameSession session, IReadOnlyList<(string Source, object? Args)> logs, int tab = 0)
+    public void Open(GameSession session, IReadOnlyList<(string Source, object? Args)> logs, JournalTabKind tab = JournalTabKind.Log)
     {
         _session = session;
         _logs = logs;
@@ -172,13 +167,12 @@ public partial class JournalDialog : Control
         _tabs =
         [
             JournalTabKind.Log,
-            JournalTabKind.Floor,
             JournalTabKind.Guide,
             JournalTabKind.Alchemy,
             JournalTabKind.Catalog,
             JournalTabKind.Badges
         ];
-        _activeTabIdx = Math.Clamp(tab, 0, _tabs.Length - 1);
+        _activeTabIdx = Math.Max(0, Array.IndexOf(_tabs, tab));
         _detailOverlay.Visible = false;
         Refresh();
         Visible = true;
@@ -187,9 +181,9 @@ public partial class JournalDialog : Control
     public void OpenAlchemyGuide(GameSession? session = null, IReadOnlyList<(string Source, object? Args)>? logs = null)
     {
         if (session != null)
-            Open(session, logs ?? [], 3);
+            Open(session, logs ?? [], JournalTabKind.Alchemy);
         else
-            OpenFromTitle(3);
+            OpenFromTitle(JournalTabKind.Alchemy);
     }
 
     public void Close()
@@ -218,10 +212,7 @@ public partial class JournalDialog : Control
         if (!IsInsideTree()) return;
         if (!_titleMode && _session == null) return;
 
-        Vector2 viewSize = GetViewportRect().Size;
-        if (viewSize.X <= 1f || viewSize.Y <= 1f) viewSize = new Vector2(1152f, 648f);
-
-        int scale = PixelUiFactory.GetEffectiveUiScale(viewSize);
+        var (viewSize, scale) = PixelUiFactory.MenuLayout(this);
         int chromeScale = Math.Clamp(scale, 2, 3);
         bool landscape = PixelUiFactory.IsLandscape(viewSize);
 
@@ -244,7 +235,7 @@ public partial class JournalDialog : Control
             _titleExitBtn.OffsetBottom = _titleExitBtn.CustomMinimumSize.Y;
 
             _centerWrap.OffsetTop = headerH;
-            float baseW = landscape ? 216f : 126f;
+            float baseW = GamePlatform.IsAndroid ? (landscape ? 266f : 168f) : (landscape ? 216f : 126f);
             float panelW = PixelUiFactory.ComputeAdaptiveWindowWidth(viewSize, scale, ChromeType.Toast, chromeScale, MathF.Max(baseW, 180f), 0f, 0.92f);
             float panelH = MathF.Max(220f, viewSize.Y - headerH - 36f * scale);
             _shell.AddThemeConstantOverride("separation", -3 * chromeScale);
@@ -257,7 +248,7 @@ public partial class JournalDialog : Control
         {
             // 对照 WndJournal.java：居中 TabSet 弹窗（横屏 216×130 / 竖屏 126×180 自适应），底部 TabSelected/Unselected，无红底 X
             _centerWrap.OffsetTop = 0f;
-            float baseW = landscape ? 216f : 126f;
+            float baseW = GamePlatform.IsAndroid ? (landscape ? 266f : 168f) : (landscape ? 216f : 126f);
             float panelW = PixelUiFactory.ComputeAdaptiveWindowWidth(viewSize, scale, ChromeType.TabSet, chromeScale, baseW, 0f, 0.92f);
             float targetH = (landscape ? 130f : 180f) * scale;
             float panelH = MathF.Min(MathF.Max(260f, targetH), viewSize.Y * 0.80f);
@@ -336,7 +327,6 @@ public partial class JournalDialog : Control
     private string GetTabTitle(JournalTabKind kind) => kind switch
     {
         JournalTabKind.Log => _app.Text("ui.journal.tab_log"),
-        JournalTabKind.Floor => _app.Text("ui.journal.tab_floor"),
         JournalTabKind.Badges => _app.Text("ui.journal.tab_badges"),
         JournalTabKind.Catalog => _app.Text("ui.journal.tab_catalog"),
         JournalTabKind.Guide => _app.Text("ui.journal.tab_guide"),
@@ -347,7 +337,6 @@ public partial class JournalDialog : Control
     private static UiIcon GetTabIcon(JournalTabKind kind) => kind switch
     {
         JournalTabKind.Log => UiIcon.Journal,
-        JournalTabKind.Floor => UiIcon.Stairs,
         JournalTabKind.Badges => UiIcon.Badges,
         JournalTabKind.Catalog => UiIcon.Catalog,
         JournalTabKind.Guide => UiIcon.Info,
@@ -364,9 +353,6 @@ public partial class JournalDialog : Control
             case JournalTabKind.Log:
                 BuildLogTab();
                 break;
-            case JournalTabKind.Floor:
-                BuildFloorTab();
-                break;
             case JournalTabKind.Badges:
                 BuildBadgesTab(chromeScale, landscape);
                 break;
@@ -377,7 +363,7 @@ public partial class JournalDialog : Control
                 BuildGuideTab(chromeScale, landscape);
                 break;
             case JournalTabKind.Alchemy:
-                BuildAlchemyTab(chromeScale);
+                BuildAlchemyTab();
                 break;
         }
     }
@@ -396,34 +382,6 @@ public partial class JournalDialog : Control
         _contentHost.AddChild(view);
     }
 
-    private void BuildFloorTab()
-    {
-        if (_session == null) return;
-        var view = new PixelRichText
-        {
-            BaseFontSize = 16,
-            FitContent = false,
-            ScrollActive = true,
-            SizeFlagsVertical = SizeFlags.ExpandFill
-        };
-
-        var map = _session.Map;
-        int exploredCount = map.Explored.Count(e => e);
-        int totalCells = map.Width * map.Height;
-        int livingMobs = _session.Mobs.Count(m => m.IsAlive);
-        int groundItems = map.GroundItems.Count;
-
-        view.SetRichText($"[b]$ui.hud.floor[/b]\n\n${_session.Region.DescriptionKey}\n\n$ui.journal.floor_desc", new
-        {
-            region = $"${_session.Region.NameKey}",
-            depth = map.Depth,
-            explored = exploredCount,
-            total = totalCells,
-            mobs = livingMobs,
-            items = groundItems
-        });
-        _contentHost.AddChild(view);
-    }
 
     private void BuildBadgesTab(int chromeScale, bool landscape)
     {
@@ -441,7 +399,7 @@ public partial class JournalDialog : Control
         foreach (var badge in _app.Data.Database.Badges.OrderBy(b => b.Order).ThenBy(b => b.Id, StringComparer.Ordinal))
         {
             bool unlocked = unlockAll || _app.Journal.Progress.UnlockedBadges.Contains(badge.Id);
-            var card = new PanelContainer { SizeFlagsHorizontal = SizeFlags.ExpandFill };
+            var card = new PanelContainer { MouseFilter = MouseFilterEnum.Pass, SizeFlagsHorizontal = SizeFlags.ExpandFill };
             card.AddThemeStyleboxOverride("panel",
                 PixelUiFactory.GetChromeStyle(
                     unlocked ? ChromeType.ToastTrHeavy : ChromeType.GreyButton,
@@ -457,6 +415,7 @@ public partial class JournalDialog : Control
             var icon = new TextureRect
             {
                 Texture = PixelUiFactory.GetIcon(UiIcon.Badges, 2),
+                MouseFilter = MouseFilterEnum.Ignore,
                 StretchMode = TextureRect.StretchModeEnum.KeepCentered,
                 TextureFilter = TextureFilterEnum.Nearest,
                 Modulate = unlocked ? Colors.White : new Color(0.30f, 0.30f, 0.35f)
@@ -489,8 +448,9 @@ public partial class JournalDialog : Control
 
     private void BuildCatalogTab(int chromeScale, bool landscape)
     {
-        var subBar = new HBoxContainer();
-        subBar.AddThemeConstantOverride("separation", 4);
+        var subBar = new GridContainer { Columns = GamePlatform.IsAndroid && !landscape ? 2 : 4 };
+        subBar.AddThemeConstantOverride("h_separation", 4);
+        subBar.AddThemeConstantOverride("v_separation", 4);
         _contentHost.AddChild(subBar);
 
         string[] subKeys =
@@ -508,6 +468,7 @@ public partial class JournalDialog : Control
             var btn = new Button
             {
                 Text = _app.Text(subKeys[i]),
+                AutowrapMode = TextServer.AutowrapMode.WordSmart,
                 SizeFlagsHorizontal = SizeFlags.ExpandFill,
                 CustomMinimumSize = new Vector2(0f, 30f),
                 FocusMode = FocusModeEnum.None
@@ -563,7 +524,7 @@ public partial class JournalDialog : Control
                 Color cornerTint = seen ? Colors.White : unseenCornerTint;
 
                 var captured = def;
-                var slot = new ItemSlotControl(slotSize, slotScale);
+                var slot = new ItemSlotControl(slotSize, slotScale) { MouseFilter = MouseFilterEnum.Pass };
                 slot.BindCustomVisual(baseTex, cornerTex, cellBg, iconTint, cornerTint, clickable: true);
                 slot.SlotPressed += () =>
                 {
@@ -663,7 +624,7 @@ public partial class JournalDialog : Control
                 if (!string.IsNullOrEmpty(mob.SpriteSheetId) && _app.Data.Database.Sprites.TryGet(mob.SpriteSheetId, out var sheet))
                     tex = _app.Textures.GetNamedFrame(sheet, SpriteKeys.Idle);
                 var captured = mob;
-                var slot = new ItemSlotControl(slotSize, slotScale);
+                var slot = new ItemSlotControl(slotSize, slotScale) { MouseFilter = MouseFilterEnum.Pass };
                 slot.BindCustomVisual(tex, null, cellBg, seen ? Colors.White : unseenIconTint, clickable: true);
                 slot.SlotPressed += () =>
                 {
@@ -711,7 +672,7 @@ public partial class JournalDialog : Control
                 {
                     bool seen = unlockAll || progress.SeenEnchantments.Contains(ench.Id);
                     var captured = ench;
-                    var slot = new ItemSlotControl(slotSize, slotScale);
+                    var slot = new ItemSlotControl(slotSize, slotScale) { MouseFilter = MouseFilterEnum.Pass };
                     slot.BindCustomVisual(enchIcon, null, cellBg, seen ? activeTint : unseenIconTint, clickable: true);
                     slot.SlotPressed += () =>
                     {
@@ -762,6 +723,7 @@ public partial class JournalDialog : Control
             var btn = new Button
             {
                 Text = _app.Text(g.TitleKey),
+                AutowrapMode = TextServer.AutowrapMode.WordSmart,
                 Alignment = HorizontalAlignment.Left,
                 CustomMinimumSize = new Vector2(0f, 34f),
                 FocusMode = FocusModeEnum.None
@@ -809,18 +771,14 @@ public partial class JournalDialog : Control
         rightVbox.AddChild(gBody);
     }
 
-    private void BuildAlchemyTab(int chromeScale)
+    private void BuildAlchemyTab()
     {
-        Vector2 viewSize = GetViewportRect().Size;
-        if (viewSize.X <= 1f || viewSize.Y <= 1f) viewSize = new Vector2(1152f, 648f);
-        int scale = PixelUiFactory.GetEffectiveUiScale(viewSize);
-
         var tab = new AlchemyTabControl();
         _contentHost.AddChild(tab);
         tab.ItemInfoRequested += (title, tex, corner, desc) =>
             ShowEntryDetail(title, tex, corner, desc, darken: false);
         float availW = MathF.Max(220f, _panel.CustomMinimumSize.X - 36f);
-        tab.Bind(_session, inAlchemyScene: false, availW, scale);
+        tab.Bind(_session, inAlchemyScene: false, availW, PixelUiFactory.LocalLayout(this).Scale);
     }
 
     private void ShowEntryDetail(string title, Texture2D? tex, Texture2D? cornerTex, string source, bool darken, object? args = null)

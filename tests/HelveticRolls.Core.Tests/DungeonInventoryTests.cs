@@ -18,7 +18,7 @@ public class DungeonInventoryTests
         var inventory = game.Hero.Inventory;
         var stone = game.Item("throwing_stone");
         Assert.Equal(inventory.Capacity, inventory.Items.Count);
-        Assert.Equal(4, inventory.QuickSlots.Count);
+        Assert.Equal(8, inventory.QuickSlots.Count);
         Assert.True(inventory.Bind(2, stone.Id));
         Assert.True(game.Execute(new ThrowItemCommand(stone.Id, new(3, 4))));
         Assert.True(game.Execute(new MoveCommand(new(1, 0))));

@@ -33,7 +33,7 @@ public partial class KeyBindingsDialog : Control
 
     public override void _Ready()
     {
-        Theme = ThemeFactory.GetDefaultTheme();
+        Theme = ThemeFactory.GetMenuTheme();
         SetAnchorsPreset(LayoutPreset.FullRect);
         Visible = false;
 
@@ -181,10 +181,7 @@ public partial class KeyBindingsDialog : Control
     private void RebuildLayout()
     {
         if (!IsInsideTree()) return;
-        var viewSize = GetViewportRect().Size;
-        if (viewSize.X <= 1f || viewSize.Y <= 1f) viewSize = new Vector2(1152f, 648f);
-
-        int scale = PixelUiFactory.GetEffectiveUiScale(viewSize);
+        var (viewSize, scale) = PixelUiFactory.LocalLayout(this);
         int chromeScale = Math.Clamp(scale, 2, 3);
         int btnScale = Math.Max(2, scale - 1);
         bool landscape = PixelUiFactory.IsLandscape(viewSize);

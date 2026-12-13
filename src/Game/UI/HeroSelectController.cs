@@ -1,4 +1,5 @@
 using Godot;
+using HelveticRollsPixelDungeon.Audio;
 using HelveticRolls.Core.Common;
 using HelveticRolls.Core.Data;
 using HelveticRollsPixelDungeon.Bootstrap;
@@ -23,14 +24,15 @@ public partial class HeroSelectController : Control
     private PixelArchsBackground _archs = null!;
     private TextureRect _splashRect = null!;
     private Control _leftFade = null!;
-    private Control _headerBar = null!;
+    private bool _viewingArt;
     private Control _stageRoot = null!;
     private Control? _optionsOverlay;
     private Control? _infoOverlay;
 
     public override void _Ready()
     {
-        Theme = ThemeFactory.GetDefaultTheme();
+        AudioManager.Instance.PlayMenuMusic();
+        Theme = ThemeFactory.GetMenuTheme();
         SetAnchorsPreset(LayoutPreset.FullRect);
 
         foreach (var hero in _app.Data.Database.Heroes.OrderBy(h => h.Id, StringComparer.Ordinal))
@@ -43,6 +45,7 @@ public partial class HeroSelectController : Control
         {
             ExpandMode = TextureRect.ExpandModeEnum.IgnoreSize,
             StretchMode = TextureRect.StretchModeEnum.KeepAspectCovered,
+            TextureFilter = TextureFilterEnum.Linear,
             MouseFilter = MouseFilterEnum.Ignore
         };
         _splashRect.SetAnchorsPreset(LayoutPreset.FullRect);
@@ -56,11 +59,19 @@ public partial class HeroSelectController : Control
         _stageRoot.SetAnchorsPreset(LayoutPreset.FullRect);
         AddChild(_stageRoot);
 
-        Resized += RebuildLayout;
+        if (!GamePlatform.IsAndroid) Resized += RebuildLayout;
         var vp = GetViewport();
         if (vp != null) vp.SizeChanged += RebuildLayout;
 
         CallDeferred(nameof(RebuildLayout));
+    }
+
+    /// <summary>立绘模式下先消费点按，避免恢复界面后同一次点按触发启动按钮。</summary>
+    public override void _Input(InputEvent @event)
+    {
+        if (!_viewingArt || @event is not InputEventMouseButton { ButtonIndex: MouseButton.Left } click) return;
+        GetViewport().SetInputAsHandled();
+        if (!click.Pressed) SetArtView(false);
     }
 
     public override void _UnhandledInput(InputEvent @event)
@@ -69,6 +80,7 @@ public partial class HeroSelectController : Control
             return;
 
         GetViewport()?.SetInputAsHandled();
+        if (_viewingArt) { SetArtView(false); return; }
         if (IsInstanceValid(_optionsOverlay))
         {
             CloseOverlay(ref _optionsOverlay);
@@ -85,324 +97,178 @@ public partial class HeroSelectController : Control
     private void RebuildLayout()
     {
         if (!IsInsideTree()) return;
-        Vector2 viewSize = GetViewportRect().Size;
-        if (viewSize.X <= 1f || viewSize.Y <= 1f) viewSize = new Vector2(1152f, 648f);
-
-        int scale = PixelUiFactory.GetEffectiveUiScale(viewSize);
+        var (viewSize, scale) = PixelUiFactory.MenuLayout(this);
         int chromeScale = Math.Clamp(scale, 2, 3);
         bool landscape = PixelUiFactory.IsLandscape(viewSize);
 
-        if (IsInstanceValid(_headerBar))
-            _headerBar.QueueFree();
-
-        (_headerBar, _, _, _) = PixelUiFactory.CreateFullscreenHeader(
-            this,
-            UiIcon.Enter,
-            _app.Text("ui.hero_select.title"),
-            scale,
-            () => GetTree().ChangeSceneToFile("res://scenes/StartScene.tscn"));
-
         foreach (Node c in _stageRoot.GetChildren()) c.QueueFree();
         foreach (Node c in _leftFade.GetChildren()) c.QueueFree();
+        SetArtView(false);
 
-        HeroDef? hero = _heroes.Count > 0 ? _heroes[Math.Clamp(_selectedIndex, 0, _heroes.Count - 1)] : null;
-        UpdateSplashArt(hero, viewSize, landscape);
+        var exit = PixelUiFactory.CreateExitButton(scale,
+            () => GetTree().ChangeSceneToFile("res://scenes/StartScene.tscn"));
+        _stageRoot.AddChild(exit);
+        exit.Size = exit.CustomMinimumSize;
+        exit.SetAnchorsAndOffsetsPreset(LayoutPreset.TopRight, LayoutPresetMode.KeepSize);
+        exit.Position = new Vector2(viewSize.X - exit.CustomMinimumSize.X, 0);
+        if (_heroes.Count == 0) return;
 
+        var hero = _heroes[_selectedIndex];
+        float left = MathF.Max(116 * scale, viewSize.X / 3f);
+        UpdateSplashArt(hero, viewSize, landscape ? left : 0);
+        var controls = new VBoxContainer();
+        _stageRoot.AddChild(controls);
+        controls.AddThemeConstantOverride("separation", landscape ? 4 * scale : 0);
         if (landscape)
-            BuildLandscapeLayout(viewSize, scale, chromeScale, hero);
+        {
+            float height = MathF.Min(viewSize.Y - 18 * scale, 240 * scale);
+            controls.Position = new Vector2(0, (viewSize.Y - height) / 2).Round();
+            controls.Size = new Vector2(left, height);
+            var title = new Label { Text = _app.Text("ui.hero_select.title"), HorizontalAlignment = HorizontalAlignment.Center };
+            title.AddThemeFontSizeOverride("font_size", 11 * scale);
+            title.AddThemeColorOverride("font_color", new Color(1, 0.88f, 0.45f));
+            controls.AddChild(title);
+            AddHeroStrip(controls, scale, chromeScale, true, left);
+
+            var nameRow = new HBoxContainer { Alignment = BoxContainer.AlignmentMode.Center };
+            controls.AddChild(nameRow);
+            var name = new Label { Text = _app.Text(hero.NameKey), VerticalAlignment = VerticalAlignment.Center };
+            name.AddThemeFontSizeOverride("font_size", 9 * scale);
+            name.AddThemeColorOverride("font_color", new Color(1, 0.88f, 0.45f));
+            nameRow.AddChild(name);
+            nameRow.AddChild(CreateIconButton(UiIcon.Info, scale, () => OpenHeroInfoModal(hero)));
+
+            var description = new PixelRichText
+            {
+                BaseFontSize = 7 * scale,
+                SizeFlagsHorizontal = SizeFlags.ShrinkCenter,
+                CustomMinimumSize = new Vector2(84 * scale, 0),
+                SizeFlagsVertical = SizeFlags.ExpandFill,
+                FitContent = false,
+                ScrollActive = true
+            };
+            description.SetRichText($"[center]${hero.DescriptionKey}[/center]");
+            controls.AddChild(description);
+            controls.AddChild(CreateAdventureRow(hero, scale, true));
+        }
         else
-            BuildPortraitLayout(viewSize, scale, chromeScale, hero);
+        {
+            controls.SetAnchorsAndOffsetsPreset(LayoutPreset.BottomWide);
+            controls.GrowVertical = GrowDirection.Begin;
+            controls.AddChild(CreateAdventureRow(hero, scale, false));
+            AddHeroStrip(controls, scale, chromeScale, false, viewSize.X);
+        }
     }
 
-    private void UpdateSplashArt(HeroDef? hero, Vector2 viewSize, bool landscape)
+    /// <summary>以屏幕高度等比显示立绘，横屏右移给左侧说明留出空间。</summary>
+    private void UpdateSplashArt(HeroDef hero, Vector2 view, float left)
     {
-        if (hero == null)
-        {
-            _splashRect.Texture = null;
-            _archs.Visible = true;
-            return;
-        }
-
         string localName = hero.Id.Contains(':') ? hero.Id[(hero.Id.IndexOf(':') + 1)..] : hero.Id;
-        string splashPath = $"res://assets/splashes/{localName}.jpg";
-        var tex = _app.Textures.LoadTexture(splashPath);
-        _splashRect.Texture = tex;
-        _archs.Visible = tex == null || landscape;
-
-        if (landscape)
+        var texture = _app.Textures.LoadTexture($"res://assets/splashes/{localName}.jpg");
+        _splashRect.Texture = texture;
+        _archs.Visible = true;
+        if (texture == null) return;
+        float width = view.Y * texture.GetWidth() / texture.GetHeight();
+        _splashRect.SetAnchorsPreset(LayoutPreset.TopLeft);
+        _splashRect.Size = new Vector2(width, view.Y);
+        _splashRect.Position = new Vector2((view.X - width) / 2 + left / 6, 0).Round();
+        if (left <= 0) return;
+        var shade = new TextureRect
         {
-            float leftArea = MathF.Max(120f * PixelUiFactory.GetEffectiveUiScale(viewSize), viewSize.X * 0.34f);
-            _splashRect.Modulate = new Color(1f, 1f, 1f, 0.86f);
-            _splashRect.OffsetLeft = leftArea * 0.35f;
-            _splashRect.OffsetRight = 0f;
-
-            // 左侧渐变遮罩确保左栏文字清晰可读（对标 fadeLeft）
-            var gradTex = new GradientTexture1D
+            Texture = new GradientTexture1D
             {
                 Gradient = new Gradient
                 {
-                    Colors = [new Color(0f, 0f, 0f, 0.96f), new Color(0f, 0f, 0f, 0.72f), new Color(0f, 0f, 0f, 0f)],
-                    Offsets = [0f, 0.38f, 0.65f]
+                    Colors = [Colors.Black, new Color(0, 0, 0, 0.7f), new Color(0, 0, 0, 0)],
+                    Offsets = [0, 0.6f, 1]
                 }
-            };
-            var fadeRect = new TextureRect
-            {
-                Texture = gradTex,
-                ExpandMode = TextureRect.ExpandModeEnum.IgnoreSize,
-                MouseFilter = MouseFilterEnum.Ignore
-            };
-            fadeRect.SetAnchorsPreset(LayoutPreset.FullRect);
-            _leftFade.AddChild(fadeRect);
-        }
-        else
-        {
-            _splashRect.OffsetLeft = 0f;
-            _splashRect.OffsetRight = 0f;
-            _splashRect.Modulate = new Color(1f, 1f, 1f, 0.68f);
-        }
-    }
-
-    private void BuildLandscapeLayout(Vector2 viewSize, int scale, int chromeScale, HeroDef? hero)
-    {
-        int headerH = Math.Max(36, 20 * scale);
-        float leftArea = MathF.Max(130f * scale, viewSize.X * 0.36f);
-
-        var leftCol = new VBoxContainer
-        {
-            Position = new Vector2(8f * scale, headerH + 6f * scale),
-            Size = new Vector2(leftArea - 16f * scale, viewSize.Y - headerH - 14f * scale)
-        };
-        leftCol.AddThemeConstantOverride("separation", Math.Max(8, 5 * scale));
-        _stageRoot.AddChild(leftCol);
-
-        // 英雄选择按钮流式居中排布
-        var heroFlow = new HFlowContainer
-        {
-            Alignment = FlowContainer.AlignmentMode.Center,
-            SizeFlagsHorizontal = SizeFlags.ExpandFill
-        };
-        heroFlow.AddThemeConstantOverride("h_separation", Math.Max(4, 2 * scale));
-        heroFlow.AddThemeConstantOverride("v_separation", Math.Max(4, 2 * scale));
-        leftCol.AddChild(heroFlow);
-
-        for (int i = 0; i < _heroes.Count; i++)
-        {
-            int idx = i;
-            var h = _heroes[i];
-            bool selected = idx == _selectedIndex;
-            var btn = new Button
-            {
-                Text = _app.Text(h.NameKey),
-                CustomMinimumSize = new Vector2(Math.Max(70f, 38f * scale), Math.Max(36f, 24f * scale)),
-                FocusMode = FocusModeEnum.None
-            };
-            btn.AddThemeFontSizeOverride("font_size", Math.Clamp(scale * 4 + 4, 13, 18));
-            PixelUiFactory.ApplyButtonChrome(btn, selected ? ChromeType.RedButton : ChromeType.GreyButtonTr, chromeScale, 8, 4);
-            btn.AddThemeColorOverride("font_color", selected ? new Color(1f, 0.94f, 0.45f) : Colors.White);
-            btn.Pressed += () => SelectHero(idx);
-            heroFlow.AddChild(btn);
-        }
-
-        if (hero != null)
-        {
-            var infoCard = new PanelContainer
-            {
-                SizeFlagsHorizontal = SizeFlags.ExpandFill,
-                SizeFlagsVertical = SizeFlags.ExpandFill
-            };
-            infoCard.AddThemeStyleboxOverride("panel",
-                PixelUiFactory.GetChromeStyle(ChromeType.Toast, chromeScale, new Color(1f, 1f, 1f, 0.85f)));
-            leftCol.AddChild(infoCard);
-
-            var cardBox = new VBoxContainer();
-            cardBox.AddThemeConstantOverride("separation", Math.Max(4, 3 * scale));
-            infoCard.AddChild(cardBox);
-
-            var nameRow = new HBoxContainer { Alignment = BoxContainer.AlignmentMode.Center };
-            nameRow.AddThemeConstantOverride("separation", Math.Max(4, 2 * scale));
-            cardBox.AddChild(nameRow);
-
-            var spritePreview = new TextureRect
-            {
-                Texture = GetHeroIdleTex(hero, scale),
-                StretchMode = TextureRect.StretchModeEnum.KeepCentered,
-                TextureFilter = TextureFilterEnum.Nearest,
-                MouseFilter = MouseFilterEnum.Ignore
-            };
-            nameRow.AddChild(spritePreview);
-
-            var nameLbl = new Label { Text = _app.Text(hero.NameKey) };
-            nameLbl.AddThemeFontSizeOverride("font_size", Math.Clamp(scale * 5 + 6, 17, 26));
-            nameLbl.AddThemeColorOverride("font_color", new Color(1f, 0.9f, 0.48f));
-            nameRow.AddChild(nameLbl);
-
-            var infoBtn = new Button
-            {
-                Icon = PixelUiFactory.GetIcon(UiIcon.Info, Math.Clamp(scale, 2, 3)),
-                Flat = true,
-                CustomMinimumSize = new Vector2(20f * scale, 20f * scale),
-                FocusMode = FocusModeEnum.None
-            };
-            infoBtn.Pressed += () => OpenHeroInfoModal(hero);
-            nameRow.AddChild(infoBtn);
-
-            var statsLbl = new Label
-            {
-                Text = FormatHeroStats(hero),
-                HorizontalAlignment = HorizontalAlignment.Center
-            };
-            statsLbl.AddThemeFontSizeOverride("font_size", Math.Clamp(scale * 3 + 5, 12, 16));
-            statsLbl.AddThemeColorOverride("font_color", new Color(0.75f, 0.92f, 1f));
-            cardBox.AddChild(statsLbl);
-
-            var descScroll = new ScrollContainer
-            {
-                SizeFlagsVertical = SizeFlags.ExpandFill,
-                HorizontalScrollMode = ScrollContainer.ScrollMode.Disabled
-            };
-            cardBox.AddChild(descScroll);
-
-            var descLbl = new PixelRichText
-            {
-                BaseFontSize = Math.Clamp(scale * 3 + 5, 13, 17),
-                SizeFlagsHorizontal = SizeFlags.ExpandFill
-            };
-            descLbl.SetRichText($"${hero.DescriptionKey}");
-            descScroll.AddChild(descLbl);
-
-            var gearLbl = new Label
-            {
-                Text = FormatHeroGear(hero),
-                AutowrapMode = TextServer.AutowrapMode.WordSmart
-            };
-            gearLbl.AddThemeFontSizeOverride("font_size", Math.Clamp(scale * 3 + 4, 12, 15));
-            gearLbl.AddThemeColorOverride("font_color", new Color(0.88f, 0.88f, 0.82f));
-            cardBox.AddChild(gearLbl);
-        }
-
-        // 底部居中：开始按钮 + 右侧齿轮开局选项按钮
-        var actionRow = new HBoxContainer { Alignment = BoxContainer.AlignmentMode.Center };
-        actionRow.AddThemeConstantOverride("separation", Math.Max(4, 2 * scale));
-        leftCol.AddChild(actionRow);
-
-        var (startBtn, _) = PixelUiFactory.CreateStyledButton(
-            _app.Text("ui.hero_select.start") + (_developerMode ? " · " + _app.Text("dev.badge") : ""),
-            PixelUiFactory.GetIcon(UiIcon.Enter, Math.Clamp(scale, 2, 3)),
-            ChromeType.RedButton,
-            scale,
-            StartSelectedHero,
-            minHeight: (int)MathF.Max(38f, 21f * scale));
-        startBtn.CustomMinimumSize = new Vector2(MathF.Max(130f, 64f * scale), startBtn.CustomMinimumSize.Y);
-        startBtn.SizeFlagsHorizontal = SizeFlags.ShrinkCenter;
-        actionRow.AddChild(startBtn);
-
-        var optBtn = CreateIconChromeButton(UiIcon.Prefs, scale, chromeScale, OpenGameOptions);
-        if (_customSeed.HasValue || _developerMode)
-            optBtn.Modulate = new Color(1f, 0.94f, 0.45f);
-        actionRow.AddChild(optBtn);
-    }
-
-    private void BuildPortraitLayout(Vector2 viewSize, int scale, int chromeScale, HeroDef? hero)
-    {
-        float margin = 6f * scale;
-        float heroStripH = MathF.Max(40f, 24f * scale);
-
-        var bottomWrap = new VBoxContainer
-        {
-            AnchorLeft = 0f,
-            AnchorRight = 1f,
-            AnchorTop = 1f,
-            AnchorBottom = 1f,
-            OffsetLeft = margin,
-            OffsetRight = -margin,
-            OffsetTop = -(heroStripH + 64f * scale),
-            OffsetBottom = -margin
-        };
-        bottomWrap.AddThemeConstantOverride("separation", Math.Max(6, 3 * scale));
-        _stageRoot.AddChild(bottomWrap);
-
-        if (hero != null)
-        {
-            var nameLbl = new Label
-            {
-                Text = _app.Text(hero.NameKey),
-                HorizontalAlignment = HorizontalAlignment.Center
-            };
-            nameLbl.AddThemeFontSizeOverride("font_size", Math.Clamp(scale * 5 + 6, 17, 24));
-            nameLbl.AddThemeColorOverride("font_color", new Color(1f, 0.9f, 0.48f));
-            nameLbl.AddThemeColorOverride("font_outline_color", Colors.Black);
-            nameLbl.AddThemeConstantOverride("outline_size", 3);
-            bottomWrap.AddChild(nameLbl);
-
-            var actionRow = new HBoxContainer { Alignment = BoxContainer.AlignmentMode.Center };
-            actionRow.AddThemeConstantOverride("separation", Math.Max(4, 2 * scale));
-            bottomWrap.AddChild(actionRow);
-
-            var optBtn = CreateIconChromeButton(UiIcon.Prefs, scale, chromeScale, OpenGameOptions);
-            if (_customSeed.HasValue || _developerMode)
-                optBtn.Modulate = new Color(1f, 0.94f, 0.45f);
-            actionRow.AddChild(optBtn);
-
-            var (startBtn, _) = PixelUiFactory.CreateStyledButton(
-                _app.Text("ui.hero_select.start") + (_developerMode ? " · " + _app.Text("dev.badge") : ""),
-                PixelUiFactory.GetIcon(UiIcon.Enter, Math.Clamp(scale, 2, 3)),
-                ChromeType.RedButton,
-                scale,
-                StartSelectedHero,
-                minHeight: (int)MathF.Max(36f, 21f * scale));
-            startBtn.CustomMinimumSize = new Vector2(MathF.Max(120f, 60f * scale), startBtn.CustomMinimumSize.Y);
-            startBtn.SizeFlagsHorizontal = SizeFlags.ShrinkCenter;
-            actionRow.AddChild(startBtn);
-
-            var infoBtn = CreateIconChromeButton(UiIcon.Info, scale, chromeScale, () => OpenHeroInfoModal(hero));
-            actionRow.AddChild(infoBtn);
-        }
-
-        var heroRow = new HBoxContainer { Alignment = BoxContainer.AlignmentMode.Center };
-        heroRow.AddThemeConstantOverride("separation", Math.Max(3, scale));
-        bottomWrap.AddChild(heroRow);
-
-        for (int i = 0; i < _heroes.Count; i++)
-        {
-            int idx = i;
-            var h = _heroes[i];
-            bool selected = idx == _selectedIndex;
-            var btn = new Button
-            {
-                Text = _app.Text(h.NameKey),
-                CustomMinimumSize = new Vector2(MathF.Max(56f, 26f * scale), heroStripH),
-                SizeFlagsHorizontal = SizeFlags.ExpandFill,
-                FocusMode = FocusModeEnum.None
-            };
-            btn.AddThemeFontSizeOverride("font_size", Math.Clamp(scale * 3 + 4, 12, 16));
-            PixelUiFactory.ApplyButtonChrome(btn, selected ? ChromeType.RedButton : ChromeType.GreyButtonTr, chromeScale, 6, 3);
-            btn.AddThemeColorOverride("font_color", selected ? new Color(1f, 0.94f, 0.45f) : Colors.White);
-            btn.Pressed += () => SelectHero(idx);
-            heroRow.AddChild(btn);
-        }
-    }
-
-    private static Button CreateIconChromeButton(UiIcon icon, int scale, int chromeScale, Action onPressed)
-    {
-        float side = MathF.Max(36f, 21f * scale);
-        var btn = new Button
-        {
-            Text = "",
-            CustomMinimumSize = new Vector2(side, side),
-            FocusMode = FocusModeEnum.None
-        };
-        PixelUiFactory.ApplyButtonChrome(btn, ChromeType.GreyButtonTr, chromeScale, 4, 4);
-        var iconRect = new TextureRect
-        {
-            Texture = PixelUiFactory.GetIcon(icon, Math.Clamp(scale, 2, 3)),
-            StretchMode = TextureRect.StretchModeEnum.KeepCentered,
-            TextureFilter = TextureFilterEnum.Nearest,
+            },
+            ExpandMode = TextureRect.ExpandModeEnum.IgnoreSize,
+            Size = new Vector2(left * 1.5f, view.Y),
             MouseFilter = MouseFilterEnum.Ignore
         };
-        iconRect.SetAnchorsPreset(LayoutPreset.FullRect);
-        btn.AddChild(iconRect);
-        btn.Pressed += onPressed;
-        return btn;
+        _leftFade.AddChild(shade);
+    }
+
+    /// <summary>原版职业头像取精灵表第七行，缺少专用帧的模组使用待机帧。</summary>
+    private void AddHeroStrip(VBoxContainer parent, int scale, int chrome, bool landscape, float width)
+    {
+        int columns = landscape ? (_heroes.Count + 1) / 2 : _heroes.Count;
+        columns = Math.Clamp(columns, 1, Math.Max(1, (int)(width / (20 * scale))));
+        for (int first = 0; first < _heroes.Count; first += columns)
+        {
+            var row = new HBoxContainer { Alignment = BoxContainer.AlignmentMode.Center };
+            row.AddThemeConstantOverride("separation", landscape ? scale : 0);
+            parent.AddChild(row);
+            for (int i = first; i < Math.Min(first + columns, _heroes.Count); i++)
+            {
+                int index = i;
+                var hero = _heroes[i];
+                string path = PixelUiFactory.ResolveHeroSpritePath(hero.Id);
+                var icon = PixelUiFactory.GetSourceImage(path) is { } sheet && sheet.GetHeight() >= 105
+                    ? PixelUiFactory.GetScaledTexture(path, new Rect2I(0, 90, 12, 15), scale)
+                    : GetHeroIdleTex(hero, scale);
+                var button = new Button
+                {
+                    Icon = icon,
+                    IconAlignment = HorizontalAlignment.Center,
+                    TooltipText = _app.Text(hero.NameKey),
+                    CustomMinimumSize = new Vector2(MathF.Min(35 * scale, width / columns - scale), 24 * scale),
+                    Modulate = index == _selectedIndex ? Colors.White : new Color(0.6f, 0.6f, 0.6f),
+                    FocusMode = FocusModeEnum.None
+                };
+                PixelUiFactory.ApplyButtonChrome(button, ChromeType.GreyButtonTr, chrome, 0, 0);
+                button.Pressed += () =>
+                {
+                    if (_selectedIndex == index) OpenHeroInfoModal(hero);
+                    else SelectHero(index);
+                };
+                row.AddChild(button);
+            }
+        }
+    }
+
+    private void SetArtView(bool enabled)
+    {
+        _viewingArt = enabled;
+        _stageRoot.Visible = _leftFade.Visible = !enabled;
+    }
+
+    /// <summary>竖屏以职业名启动冒险，横屏将详情移到职业名旁，操作行提供隐藏界面和游戏选项。</summary>
+    private HBoxContainer CreateAdventureRow(HeroDef hero, int scale, bool landscape)
+    {
+        var row = new HBoxContainer { Alignment = BoxContainer.AlignmentMode.Center };
+        row.AddThemeConstantOverride("separation", 0);
+        var options = CreateIconButton(UiIcon.Prefs, scale, OpenGameOptions);
+        options.TooltipText = _app.Text("ui.hero_select.options");
+        if (_customSeed.HasValue || _developerMode) options.Modulate = new Color(1f, 0.94f, 0.45f);
+        if (landscape) row.AddChild(CreateIconButton(UiIcon.Arrow, scale, () => SetArtView(true)));
+        else row.AddChild(options);
+
+        string text = _app.Text(landscape ? "ui.hero_select.start" : hero.NameKey);
+        if (_developerMode) text += " · " + _app.Text("dev.badge");
+        var (start, label) = PixelUiFactory.CreateStyledButton(text, PixelUiFactory.GetIcon(UiIcon.Enter, scale),
+            ChromeType.GreyButtonTr, scale, StartSelectedHero, new Color(1, 0.88f, 0.45f), 21 * scale);
+        start.TooltipText = _app.Text("ui.hero_select.start");
+        start.CustomMinimumSize = new Vector2(label.GetCombinedMinimumSize().X + 26 * scale, 21 * scale);
+        start.SizeFlagsHorizontal = SizeFlags.ShrinkCenter;
+        row.AddChild(start);
+        row.AddChild(landscape ? options : CreateIconButton(UiIcon.Info, scale, () => OpenHeroInfoModal(hero)));
+        return row;
+    }
+
+    private static TextureButton CreateIconButton(UiIcon icon, int scale, Action onPressed)
+    {
+        var button = new TextureButton
+        {
+            TextureNormal = PixelUiFactory.GetIcon(icon, scale),
+            CustomMinimumSize = Vector2.One * (21 * scale),
+            StretchMode = TextureButton.StretchModeEnum.KeepCentered,
+            TextureFilter = TextureFilterEnum.Nearest,
+            FocusMode = FocusModeEnum.None
+        };
+        button.Pressed += onPressed;
+        return button;
     }
 
     private void SelectHero(int index)
@@ -436,16 +302,12 @@ public partial class HeroSelectController : Control
 
     private void OpenHeroInfoModal(HeroDef hero)
     {
-        CloseOverlay(ref _infoOverlay);
+        if (IsInstanceValid(_infoOverlay)) { CloseOverlay(ref _infoOverlay); return; }
         var backdrop = new ColorRect { Color = new Color(0f, 0f, 0f, 0.65f) };
         _infoOverlay = backdrop;
         AddChild(backdrop);
         backdrop.SetAnchorsAndOffsetsPreset(LayoutPreset.FullRect);
-        backdrop.GuiInput += @event =>
-        {
-            if (@event is InputEventMouseButton { Pressed: true, ButtonIndex: MouseButton.Left })
-                CloseOverlay(ref _infoOverlay);
-        };
+        PixelUiFactory.BindBackdropDismiss(backdrop, () => CloseOverlay(ref _infoOverlay));
 
         var center = new CenterContainer { MouseFilter = MouseFilterEnum.Ignore };
         center.SetAnchorsAndOffsetsPreset(LayoutPreset.FullRect);
@@ -503,10 +365,8 @@ public partial class HeroSelectController : Control
 
     private void OpenGameOptions()
     {
-        CloseOverlay(ref _optionsOverlay);
-        var viewSize = GetViewportRect().Size;
-        if (viewSize.X <= 1f || viewSize.Y <= 1f) viewSize = new Vector2(1152f, 648f);
-        int scale = PixelUiFactory.GetEffectiveUiScale(viewSize);
+        if (IsInstanceValid(_optionsOverlay)) { CloseOverlay(ref _optionsOverlay); return; }
+        int scale = PixelUiFactory.LocalLayout(this).Scale;
         int chromeScale = Math.Clamp(scale, 2, 3);
         int btnScale = Math.Max(2, scale - 1);
 
@@ -514,42 +374,54 @@ public partial class HeroSelectController : Control
         _optionsOverlay = backdrop;
         AddChild(backdrop);
         backdrop.SetAnchorsAndOffsetsPreset(LayoutPreset.FullRect);
-        backdrop.GuiInput += @event =>
-        {
-            if (@event is InputEventMouseButton { Pressed: true, ButtonIndex: MouseButton.Left })
-                CloseOverlay(ref _optionsOverlay);
-        };
+        PixelUiFactory.BindBackdropDismiss(backdrop, () => CloseOverlay(ref _optionsOverlay));
 
         var center = new CenterContainer { MouseFilter = MouseFilterEnum.Ignore };
         center.SetAnchorsAndOffsetsPreset(LayoutPreset.FullRect);
         backdrop.AddChild(center);
 
-        float panelW = PixelUiFactory.ComputeAdaptiveWindowWidth(viewSize, scale, ChromeType.Window, chromeScale, 145f);
-        var panel = new PanelContainer { CustomMinimumSize = new Vector2(panelW, 0f), MouseFilter = MouseFilterEnum.Stop };
+        var panel = new PanelContainer { MouseFilter = MouseFilterEnum.Stop };
         panel.AddThemeStyleboxOverride("panel", PixelUiFactory.GetChromeStyle(ChromeType.Window, chromeScale));
         center.AddChild(panel);
+        void ResizePanel()
+        {
+            float width = PixelUiFactory.ComputeAdaptiveWindowWidth(backdrop.Size, scale, ChromeType.Window, chromeScale, 145f);
+            panel.CustomMinimumSize = new Vector2(width, 0);
+        }
+        backdrop.Resized += ResizePanel;
+        ResizePanel();
 
         var box = new VBoxContainer();
         box.AddThemeConstantOverride("separation", Math.Max(6, 3 * scale));
         panel.AddChild(box);
 
-        var header = new HBoxContainer();
-        header.AddThemeConstantOverride("separation", 6);
-        box.AddChild(header);
-        header.AddChild(new TextureRect
+        var title = new Label
         {
-            Texture = PixelUiFactory.GetIcon(UiIcon.Seed, chromeScale),
-            StretchMode = TextureRect.StretchModeEnum.KeepCentered,
-            TextureFilter = TextureFilterEnum.Nearest
-        });
-        var titleLbl = new Label
-        {
-            Text = _app.Text("ui.hero_select.custom_seed"),
-            SizeFlagsHorizontal = SizeFlags.ExpandFill
+            Text = _app.Text("ui.hero_select.options"),
+            HorizontalAlignment = HorizontalAlignment.Center
         };
-        titleLbl.AddThemeFontSizeOverride("font_size", Math.Clamp(scale * 5 + 4, 15, 22));
-        titleLbl.AddThemeColorOverride("font_color", new Color(1f, 0.88f, 0.45f));
-        header.AddChild(titleLbl);
+        title.AddThemeFontSizeOverride("font_size", Math.Clamp(scale * 5 + 4, 15, 24));
+        title.AddThemeColorOverride("font_color", new Color(1f, 0.88f, 0.45f));
+        box.AddChild(title);
+
+        bool developerMode = _developerMode;
+        var modes = new HBoxContainer();
+        modes.AddThemeConstantOverride("separation", scale);
+        box.AddChild(modes);
+        modes.AddChild(PixelUiFactory.CreatePixelCheckBox(_app.Text("dev.mode"), developerMode,
+            scale, enabled => developerMode = enabled));
+        var details = new Label
+        {
+            Text = _app.Text("dev.mode_description"),
+            AutowrapMode = TextServer.AutowrapMode.WordSmart,
+            Visible = false
+        };
+        var info = CreateIconButton(UiIcon.Info, scale, () => details.Visible = !details.Visible);
+        info.CustomMinimumSize = Vector2.One * (16 * scale);
+        modes.AddChild(info);
+        box.AddChild(details);
+        box.AddChild(new HSeparator());
+        box.AddChild(new Label { Text = _app.Text("ui.hero_select.custom_seed") });
 
         var input = new LineEdit
         {
@@ -583,13 +455,6 @@ public partial class HeroSelectController : Control
         UpdatePreview(_customSeedRawText);
         input.TextChanged += UpdatePreview;
 
-        var developer = new Button { ToggleMode = true, ButtonPressed = _developerMode };
-        PixelUiFactory.ApplyButtonChrome(developer, ChromeType.GreyButton, btnScale, 6, 3);
-        void ShowMode(bool enabled) => developer.Text = _app.Text(enabled ? "dev.mode_on" : "dev.mode_off");
-        developer.Toggled += ShowMode;
-        ShowMode(_developerMode);
-        box.AddChild(developer);
-
         var actions = new HBoxContainer();
         actions.AddThemeConstantOverride("separation", Math.Max(4, 2 * scale));
         box.AddChild(actions);
@@ -604,7 +469,7 @@ public partial class HeroSelectController : Control
         PixelUiFactory.ApplyButtonChrome(clearBtn, ChromeType.GreyButton, btnScale, 6, 3);
         clearBtn.Pressed += () =>
         {
-            _developerMode = developer.ButtonPressed;
+            _developerMode = developerMode;
             _customSeed = null;
             _customSeedRawText = "";
             CloseOverlay(ref _optionsOverlay);
@@ -622,7 +487,7 @@ public partial class HeroSelectController : Control
         PixelUiFactory.ApplyButtonChrome(confirmBtn, ChromeType.RedButton, btnScale, 6, 3);
         confirmBtn.Pressed += () =>
         {
-            _developerMode = developer.ButtonPressed;
+            _developerMode = developerMode;
             string raw = input.Text.Trim();
             _customSeedRawText = raw;
             if (string.IsNullOrEmpty(raw))
@@ -640,7 +505,7 @@ public partial class HeroSelectController : Control
         actions.AddChild(confirmBtn);
 
         PixelUiFactory.ConfigureFullscreenModal(backdrop);
-        input.CallDeferred(Control.MethodName.GrabFocus);
+        if (GamePlatform.IsDesktop) input.CallDeferred(Control.MethodName.GrabFocus);
     }
 
     private static void CloseOverlay(ref Control? overlay)

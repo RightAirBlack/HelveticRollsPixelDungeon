@@ -7,7 +7,7 @@ namespace HelveticRollsPixelDungeon.UI;
 /// <summary>
 /// 严格复刻原版 WndSettings 的全屏居中设置弹窗：
 /// 顶部 6 个原版图标页签（显示 / 界面 / 输入 / 数据 / 音频 / 语言），
-/// 包含原版界面尺寸（移动 / 平板 / 完整）与 UI 缩放倍率（自动 / 2X / 3X / 4X），
+/// 包含原版界面尺寸（移动 / 平板 / 完整）与平台可用的 UI 缩放倍率，
 /// 所有修改实时保存至 user://settings.json 并通知当前场景刷新。
 /// </summary>
 public partial class SettingsDialog : Control
@@ -29,18 +29,14 @@ public partial class SettingsDialog : Control
 
     public override void _Ready()
     {
-        Theme = ThemeFactory.GetDefaultTheme();
+        Theme = ThemeFactory.GetMenuTheme();
         SetAnchorsPreset(LayoutPreset.FullRect);
         Visible = false;
 
         var backdrop = new ColorRect { Color = new Color(0f, 0f, 0f, 0.68f) };
         AddChild(backdrop);
         backdrop.SetAnchorsAndOffsetsPreset(LayoutPreset.FullRect);
-        backdrop.GuiInput += @event =>
-        {
-            if (@event is InputEventMouseButton { Pressed: true, ButtonIndex: MouseButton.Left })
-                Close();
-        };
+        PixelUiFactory.BindBackdropDismiss(backdrop, Close);
 
         var center = new CenterContainer { MouseFilter = MouseFilterEnum.Ignore };
         AddChild(center);
@@ -79,7 +75,7 @@ public partial class SettingsDialog : Control
         };
         AddChild(_keyBindingsDialog);
 
-        PixelUiFactory.ConfigureFullscreenModal(this);
+        PixelUiFactory.ConfigureFullscreenModal(this, menu: true);
         var vp = GetViewport();
         if (vp != null)
             vp.SizeChanged += OnViewportResized;
@@ -117,22 +113,21 @@ public partial class SettingsDialog : Control
     public void RebuildLayout()
     {
         if (!IsInsideTree()) return;
-        var viewSize = GetViewportRect().Size;
-        if (viewSize.X <= 1f || viewSize.Y <= 1f) viewSize = new Vector2(1152f, 648f);
-
-        int scale = PixelUiFactory.GetEffectiveUiScale(viewSize);
+        var (viewSize, scale) = PixelUiFactory.MenuLayout(this);
         int chromeScale = Math.Clamp(scale, 2, 3);
         bool landscape = PixelUiFactory.IsLandscape(viewSize);
 
         // 先构建当前页签内容以测量实际所需最大宽度，再联动撑开面板与底部 TabBar
         RenderCurrentTab(scale, landscape);
         float measuredContentW = _tabContent.GetCombinedMinimumSize().X + 20f;
-        float baseLogicalW = landscape ? 223f : 122f;
+        float baseLogicalW = landscape ? 223f : GamePlatform.IsAndroid ? 168f : 122f;
         float panelW = PixelUiFactory.ComputeAdaptiveWindowWidth(
             viewSize, scale, ChromeType.TabSet, chromeScale, baseLogicalW, measuredContentW, 0.92f);
 
         float targetH = landscape ? 176f * scale : 210f * scale;
-        float maxH = MathF.Max(260f, viewSize.Y * 0.84f);
+        float maxH = GamePlatform.IsAndroid
+            ? MathF.Min(viewSize.Y - 19 * chromeScale - 16, viewSize.Y * 0.84f)
+            : MathF.Max(260f, viewSize.Y * 0.84f);
         float panelH = MathF.Min(targetH, maxH);
 
         _shell.AddThemeConstantOverride("separation", -6 * chromeScale);
@@ -374,11 +369,12 @@ public partial class SettingsDialog : Control
         scaleTitle.AddThemeColorOverride("font_color", new Color(1f, 0.92f, 0.65f));
         scaleBox.AddChild(scaleTitle);
 
-        var scaleRow = new HBoxContainer();
-        scaleRow.AddThemeConstantOverride("separation", 4);
+        var scaleRow = new GridContainer { Columns = GamePlatform.IsAndroid && !landscape ? 3 : GameSettings.MaximumUiScale };
+        scaleRow.AddThemeConstantOverride("h_separation", 4);
+        scaleRow.AddThemeConstantOverride("v_separation", 4);
         scaleBox.AddChild(scaleRow);
 
-        int[] choices = [0, 2, 3, 4];
+        int[] choices = [0, .. Enumerable.Range(2, GameSettings.MaximumUiScale - 1)];
         foreach (int ch in choices)
         {
             int captured = ch;
@@ -388,7 +384,7 @@ public partial class SettingsDialog : Control
             {
                 Text = label,
                 SizeFlagsHorizontal = SizeFlags.ExpandFill,
-                CustomMinimumSize = new Vector2(0f, Math.Max(26f, 9f * scale)),
+                CustomMinimumSize = new Vector2(0f, GamePlatform.IsAndroid ? 34f : Math.Max(26f, 9f * scale)),
                 FocusMode = FocusModeEnum.None
             };
             b.AddThemeFontSizeOverride("font_size", Math.Clamp(scale * 4 + 4, 12, 16));

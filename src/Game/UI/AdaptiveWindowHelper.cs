@@ -146,9 +146,7 @@ public sealed class AdaptiveWindowHandle : IDisposable
     /// <returns>已按视口安全范围限制的布局。</returns>
     private AdaptiveWindowLayout ComputeLayout()
     {
-        var view = _overlay.GetViewportRect().Size;
-        if (view.X <= 0 || view.Y <= 0) view = new Vector2(1152, 648);
-        int scale = PixelUiFactory.GetEffectiveUiScale(view);
+        var (view, scale) = PixelUiFactory.LocalLayout(_overlay);
         int chromeScale = Math.Clamp(scale, 2, 3);
         var chrome = _options.Chrome;
         var (left, top, right, bottom) = PixelUiFactory.GetChromeMargins(chrome, chromeScale);

@@ -11,14 +11,21 @@ config_version=5
 [application]
 
 config/name="瑞士卷的像素地牢"
-run/main_scene="res://scenes/MainMenu.tscn"
+run/main_scene="res://scenes/Startup.tscn"
+config/quit_on_go_back.android=false
 config/features=PackedStringArray("4.7", "C#", "Mobile")
 config/icon="res://icon.svg"
+
+[autoload]
+
+MobileLifecycle="*res://src/Game/Bootstrap/MobileLifecycle.cs"
+GameAudio="*res://src/Game/Audio/AudioManager.cs"
 
 [display]
 
 window/stretch/mode="canvas_items"
 window/stretch/aspect="expand"
+window/handheld/orientation.android=6
 
 [dotnet]
 
@@ -125,8 +132,10 @@ quickslot_4={
 [rendering]
 
 textures/canvas_textures/default_texture_filter=0
+rendering_device/driver.windows="d3d12"
+renderer/rendering_method="mobile"
+renderer/rendering_method.android="gl_compatibility"
+textures/vram_compression/import_etc2_astc=true
 environment/defaults/default_clear_color=Color(0, 0, 0, 1)
 2d/snap/snap_2d_transforms_to_pixel=true
 2d/snap/snap_2d_vertices_to_pixel=true
-rendering_device/driver.windows="d3d12"
-renderer/rendering_method="mobile"

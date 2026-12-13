@@ -30,6 +30,11 @@ public partial class BuffInfoDialog : WndInfo
 
     public void Open(Buff buff)
     {
+        if (Visible && ReferenceEquals(_buff, buff))
+        {
+            Close();
+            return;
+        }
         _buff = buff;
         _titleLabel.Text = _app.Text(buff.Def.NameKey);
         _durationLabel.Text = buff.Remaining > 0

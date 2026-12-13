@@ -67,6 +67,7 @@ public sealed record HeroDef : ActorDef
     public ImmutableList<string> StartingEquipment { get; init; } = [];
     public ImmutableList<string> StartingInventory { get; init; } = [];
     // 数组下标是快捷栏槽位，null 表示空槽。
+    [AllowNullElements]
     public ImmutableList<string?> QuickSlots { get; init; } = [];
 }
 

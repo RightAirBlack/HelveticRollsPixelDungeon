@@ -16,26 +16,27 @@ public partial class AudioManager : Node
     private readonly List<AudioStreamPlayer> _sfxPool = [];
     private AudioStreamPlayer _bgmPlayer = null!;
     private string? _currentBgmId;
+    private bool _bgmStartPending;
     private GameSession? _boundSession;
     private readonly List<IDisposable> _subscriptions = [];
 
-    private float _musicVolume01 = 0.8f;
-    private float _sfxVolume01 = 0.8f;
-    private bool _musicMuted;
-    private bool _sfxMuted;
+    public static AudioManager Instance { get; private set; } = null!;
+    private GameSettings? _settings;
+    private float _musicGain;
+    private float _sfxVolume01;
     private float _turnFlightAudioDelay;
-
-    public bool IsMuted => _musicMuted && _sfxMuted;
+    private int _sessionGeneration;
 
     public override void _Ready()
     {
-        _bgmPlayer = new AudioStreamPlayer { Name = "BgmPlayer" };
-        AddChild(_bgmPlayer);
-        _bgmPlayer.Finished += () =>
+        Instance = this;
+        _bgmPlayer = new AudioStreamPlayer
         {
-            if (!_musicMuted && _musicVolume01 > 0.001f && _bgmPlayer.Stream != null)
-                _bgmPlayer.Play();
+            Name = "BgmPlayer",
+            PlaybackType = AudioServer.PlaybackType.Stream,
+            MaxPolyphony = 1
         };
+        AddChild(_bgmPlayer);
 
         for (int i = 0; i < 8; i++)
         {
@@ -43,90 +44,70 @@ public partial class AudioManager : Node
             AddChild(sfx);
             _sfxPool.Add(sfx);
         }
-
-        ApplySettings(GameApp.Instance.Settings);
-        GameApp.Instance.Settings.Changed += OnSettingsChanged;
     }
 
-    private void OnSettingsChanged() => ApplySettings(GameApp.Instance.Settings);
+    /// <summary>菜单、存档和选角共享一首主题曲，场景往返时保留播放位置。</summary>
+    public void PlayMenuMusic() => PlayBgm("theme_1", 0.5f);
 
-    public void ApplySettings(GameSettings settings)
-    {
-        SetMusicVolume(settings.MusicVolume / 10f);
-        SetSfxVolume(settings.SfxVolume / 10f);
-        SetMusicMuted(settings.MusicMute);
-        SetSfxMuted(settings.SfxMute);
-    }
-
-    public void SetMusicVolume(float linear01)
-    {
-        _musicVolume01 = Math.Clamp(linear01, 0f, 1f);
-        SyncVolumes();
-    }
-
-    public void SetSfxVolume(float linear01)
-    {
-        _sfxVolume01 = Math.Clamp(linear01, 0f, 1f);
-        SyncVolumes();
-    }
-
-    public void SetMusicMuted(bool muted)
-    {
-        _musicMuted = muted;
-        SyncVolumes();
-        if (!_musicMuted && _musicVolume01 > 0.001f && _bgmPlayer.Stream != null && !_bgmPlayer.Playing)
-            _bgmPlayer.Play();
-    }
-
-    public void SetSfxMuted(bool muted)
-    {
-        _sfxMuted = muted;
-        SyncVolumes();
-    }
-
-    public void SetMuted(bool muted)
-    {
-        _musicMuted = muted;
-        _sfxMuted = muted;
-        SyncVolumes();
-    }
-
+    /// <summary>静音时暂停已有曲目，静音期间切换的曲目在恢复音量后才开始播放。</summary>
     private void SyncVolumes()
     {
-        if (IsInstanceValid(_bgmPlayer))
-        {
-            float bgmDb = _musicMuted || _musicVolume01 <= 0.001f
-                ? -80f
-                : Mathf.LinearToDb(_musicVolume01 * 0.55f);
-            _bgmPlayer.VolumeDb = bgmDb;
-            _bgmPlayer.StreamPaused = _musicMuted || _musicVolume01 <= 0.001f;
-        }
+        if (_settings == null) return;
+        float music = _settings.MusicMute ? 0f : Math.Clamp(_settings.MusicVolume / 10f, 0f, 1f);
+        _sfxVolume01 = _settings.SfxMute ? 0f : Math.Clamp(_settings.SfxVolume / 10f, 0f, 1f);
+        foreach (var player in _sfxPool)
+            player.VolumeDb = _sfxVolume01 > 0 ? Mathf.LinearToDb(_sfxVolume01) : -80f;
 
-        float sfxDb = _sfxMuted || _sfxVolume01 <= 0.001f
-            ? -80f
-            : Mathf.LinearToDb(_sfxVolume01);
-        foreach (var p in _sfxPool)
+        _bgmPlayer.VolumeDb = music > 0 ? Mathf.LinearToDb(music * _musicGain) : -80f;
+        _bgmPlayer.StreamPaused = music <= 0;
+        // 仅新曲目允许启动一次，调整音量和解除静音只改变现有播放状态。
+        if (music > 0 && _bgmStartPending)
         {
-            if (IsInstanceValid(p))
-                p.VolumeDb = sfxDb;
+            _bgmStartPending = false;
+            _bgmPlayer.Play();
         }
     }
 
-    public void PlayBgm(string? bgmId)
+    /// <summary>首次请求才连接设置，避免常驻节点提前触发启动场景负责的数据初始化。</summary>
+    private void PlayBgm(string? bgmId, float gain = 0.55f)
     {
-        if (string.IsNullOrWhiteSpace(bgmId) || bgmId == _currentBgmId) return;
-        _currentBgmId = bgmId;
-        var stream = LoadAudio($"res://assets/music/{bgmId}.ogg");
-        if (stream == null) return;
-        _bgmPlayer.Stream = stream;
-        SyncVolumes();
-        if (!_musicMuted && _musicVolume01 > 0.001f)
-            _bgmPlayer.Play();
+        if (AudioServer.GetDriverName() == "Dummy") return;
+        if (_settings == null)
+        {
+            _settings = GameApp.Instance.Settings;
+            _settings.Changed += SyncVolumes;
+        }
+
+        if (_currentBgmId != bgmId)
+        {
+            // 先终止旧曲的循环并解绑，再装载新曲，同曲跨场景不经过这里。
+            _bgmPlayer.Stop();
+            _bgmPlayer.Stream = null;
+            _currentBgmId = null;
+            _bgmStartPending = false;
+
+            var stream = string.IsNullOrWhiteSpace(bgmId) ? null : LoadAudio($"res://assets/music/{bgmId}.ogg");
+            if (stream == null)
+            {
+                if (!string.IsNullOrWhiteSpace(bgmId))
+                    GD.PushWarning($"[Audio] Cannot load music: {bgmId}");
+                return;
+            }
+
+            if (stream is AudioStreamOggVorbis ogg) ogg.Loop = true;
+            _bgmPlayer.Stream = stream;
+            _currentBgmId = bgmId;
+            _musicGain = gain;
+            _bgmStartPending = true;
+            SyncVolumes();
+        }
+        if (OS.IsDebugBuild())
+            GD.Print($"[Audio] {bgmId} position={_bgmPlayer.GetPlaybackPosition():F2}s paused={_bgmPlayer.StreamPaused}");
     }
 
     public void PlaySfx(string soundId, float pitchScale = 1f)
     {
-        if (_sfxMuted || _sfxVolume01 <= 0.001f || string.IsNullOrWhiteSpace(soundId)) return;
+        if (_sfxVolume01 <= 0.001f || string.IsNullOrWhiteSpace(soundId)) return;
         var stream = LoadAudio($"res://assets/sounds/{soundId}.mp3");
         if (stream == null) return;
         var player = _sfxPool.FirstOrDefault(p => !p.Playing) ?? _sfxPool[0];
@@ -144,10 +125,12 @@ public partial class AudioManager : Node
             return;
         }
 
-        var timer = GetTree().CreateTimer(Math.Clamp(delaySec, 0.01f, 0.45f));
+        // 场景切换后常驻播放器仍有效，旧会话的弹道音效必须失效。
+        int generation = _sessionGeneration;
+        var timer = GetTree().CreateTimer(Math.Clamp(delaySec, 0.01f, 0.45f), processAlways: false);
         timer.Timeout += () =>
         {
-            if (IsInstanceValid(this))
+            if (IsInstanceValid(this) && generation == _sessionGeneration)
                 PlaySfx(soundId, pitchScale);
         };
     }
@@ -155,6 +138,7 @@ public partial class AudioManager : Node
     public void BindSession(GameSession session)
     {
         UnbindSession();
+        if (AudioServer.GetDriverName() == "Dummy") return;
         _boundSession = session;
         _turnFlightAudioDelay = 0f;
         UpdateBgmForFloor(session.Map.Depth);
@@ -255,6 +239,9 @@ public partial class AudioManager : Node
 
     public void UnbindSession()
     {
+        _sessionGeneration++;
+        foreach (var player in _sfxPool)
+            if (IsInstanceValid(player)) player.Stop();
         foreach (var sub in _subscriptions) sub.Dispose();
         _subscriptions.Clear();
         _boundSession = null;
@@ -263,7 +250,8 @@ public partial class AudioManager : Node
 
     public override void _ExitTree()
     {
-        GameApp.Instance.Settings.Changed -= OnSettingsChanged;
+        if (_settings != null) _settings.Changed -= SyncVolumes;
+        Instance = null!;
         UnbindSession();
     }
 

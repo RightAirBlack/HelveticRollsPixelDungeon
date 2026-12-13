@@ -38,6 +38,8 @@ public partial class RankingsDialog : Control
     private VBoxContainer _detailStack = null!;
     private PanelContainer _detailPanel = null!;
     private VBoxContainer _detailBody = null!;
+    private ScrollContainer _detailScroll = null!;
+    private ScrollContainer _scoreScroll = null!;
     private HBoxContainer _detailTabRow = null!;
     private MarginContainer _detailTabInset = null!;
     private static readonly (UiIcon Icon, string Title)[] DetailTabs =
@@ -68,7 +70,7 @@ public partial class RankingsDialog : Control
 
     public override void _Ready()
     {
-        Theme = ThemeFactory.GetDefaultTheme();
+        Theme = ThemeFactory.GetMenuTheme();
         SetAnchorsPreset(LayoutPreset.FullRect);
         Visible = false;
 
@@ -151,7 +153,7 @@ public partial class RankingsDialog : Control
         BuildScoreBreakdownOverlay();
         BuildItemInfoOverlay();
 
-        PixelUiFactory.ConfigureFullscreenModal(this);
+        PixelUiFactory.ConfigureFullscreenModal(this, menu: true);
         var vp = GetViewport();
         if (vp != null)
             vp.SizeChanged += () => { if (Visible) RefreshAllVisible(); };
@@ -218,10 +220,7 @@ public partial class RankingsDialog : Control
 
     public void Refresh()
     {
-        Vector2 viewSize = GetViewportRect().Size;
-        if (viewSize.X <= 1f || viewSize.Y <= 1f) viewSize = new Vector2(1152f, 648f);
-
-        int scale = PixelUiFactory.GetEffectiveUiScale(viewSize);
+        var (viewSize, scale) = PixelUiFactory.MenuLayout(this);
         int iconScale = Math.Clamp(scale, 2, 3);
         _titleIcon.Texture = PixelUiFactory.GetIcon(UiIcon.Rankings, iconScale);
 
@@ -259,6 +258,7 @@ public partial class RankingsDialog : Control
         }
 
         float compactRowH = Math.Clamp((listH - 12f) / Math.Max(1, data.Records.Count) - 3f, 26f, 44f);
+        if (GamePlatform.IsAndroid) compactRowH = 50f;
         bool stagger = compactRowH <= 32f;
         for (int i = 0; i < data.Records.Count; i++)
         {
@@ -378,6 +378,8 @@ public partial class RankingsDialog : Control
         var descLbl = new Label
         {
             Text = FormatRecordDesc(rec),
+            MaxLinesVisible = GamePlatform.IsAndroid ? 2 : -1,
+            TextOverrunBehavior = TextServer.OverrunBehavior.TrimEllipsis,
             SizeFlagsHorizontal = SizeFlags.ExpandFill,
             VerticalAlignment = VerticalAlignment.Center,
             AutowrapMode = TextServer.AutowrapMode.WordSmart,
@@ -465,7 +467,9 @@ public partial class RankingsDialog : Control
             SizeFlagsVertical = SizeFlags.ExpandFill
         };
         _detailBody.AddThemeConstantOverride("separation", 4);
-        _detailPanel.AddChild(_detailBody);
+        _detailScroll = new ScrollContainer { HorizontalScrollMode = ScrollContainer.ScrollMode.Disabled };
+        _detailPanel.AddChild(_detailScroll);
+        _detailScroll.AddChild(_detailBody);
 
         _detailTabInset = new MarginContainer();
         _detailStack.AddChild(_detailTabInset);
@@ -519,7 +523,9 @@ public partial class RankingsDialog : Control
 
         _scoreBody = new VBoxContainer { SizeFlagsHorizontal = SizeFlags.ExpandFill };
         _scoreBody.AddThemeConstantOverride("separation", 4);
-        _scorePanel.AddChild(_scoreBody);
+        _scoreScroll = new ScrollContainer { HorizontalScrollMode = ScrollContainer.ScrollMode.Disabled };
+        _scorePanel.AddChild(_scoreScroll);
+        _scoreScroll.AddChild(_scoreBody);
     }
 
     private void BuildItemInfoOverlay()
@@ -598,15 +604,15 @@ public partial class RankingsDialog : Control
     {
         if (_activeRecord is not { } rec) return;
 
-        Vector2 viewSize = GetViewportRect().Size;
-        if (viewSize.X <= 1f || viewSize.Y <= 1f) viewSize = new Vector2(1152f, 648f);
-        int scale = PixelUiFactory.GetEffectiveUiScale(viewSize);
+        var (viewSize, scale) = PixelUiFactory.MenuLayout(this);
         int chromeScale = Math.Clamp(scale, 2, 3);
 
         // 对照 WndRanking (115 x 144)：紧凑纵向面板 + 底部突出的纯图标页签
         float panelW = Math.Clamp(viewSize.X * 0.78f, 300f, 380f);
         float panelH = Math.Clamp(viewSize.Y * 0.70f, 360f, 446f);
-        _detailPanel.CustomMinimumSize = new Vector2(panelW, panelH);
+        _detailScroll.ScrollVertical = 0;
+        _detailPanel.CustomMinimumSize = new Vector2(
+            MathF.Min(panelW, viewSize.X - 24), MathF.Min(panelH, viewSize.Y - 25 * chromeScale - 16));
         _detailPanel.AddThemeStyleboxOverride("panel",
             PixelUiFactory.GetChromeStyle(ChromeType.TabSet, chromeScale, Colors.White, 14, 12));
         RefreshDetailTabs(chromeScale);
@@ -784,8 +790,9 @@ public partial class RankingsDialog : Control
         // 底部：原版快捷栏 + 饰品方槽横排（带 1:1 角标与强化等级）
         if (rec.QuickSlotItems.Count > 0)
         {
-            var quickRow = new HBoxContainer();
-            quickRow.AddThemeConstantOverride("separation", 4);
+            var quickRow = new HFlowContainer { Alignment = FlowContainer.AlignmentMode.Center };
+            quickRow.AddThemeConstantOverride("h_separation", 4);
+            quickRow.AddThemeConstantOverride("v_separation", 4);
             _detailBody.AddChild(quickRow);
 
             foreach (var snap in rec.QuickSlotItems)
@@ -854,16 +861,9 @@ public partial class RankingsDialog : Control
             return;
         }
 
-        var scroll = new ScrollContainer
-        {
-            SizeFlagsVertical = SizeFlags.ExpandFill,
-            HorizontalScrollMode = ScrollContainer.ScrollMode.Disabled
-        };
-        _detailBody.AddChild(scroll);
-
         var list = new VBoxContainer { SizeFlagsHorizontal = SizeFlags.ExpandFill };
         list.AddThemeConstantOverride("separation", 4);
-        scroll.AddChild(list);
+        _detailBody.AddChild(list);
 
         foreach (string badgeId in rec.RunBadges)
         {
@@ -894,13 +894,13 @@ public partial class RankingsDialog : Control
 
     private void RefreshScoreBreakdown(RankingRecord rec)
     {
-        Vector2 viewSize = GetViewportRect().Size;
-        if (viewSize.X <= 1f || viewSize.Y <= 1f) viewSize = new Vector2(1152f, 648f);
-        int scale = PixelUiFactory.GetEffectiveUiScale(viewSize);
+        var (viewSize, scale) = PixelUiFactory.MenuLayout(this);
         int chromeScale = Math.Clamp(scale, 2, 3);
 
         float panelW = Math.Clamp(viewSize.X * 0.76f, 290f, 370f);
-        _scorePanel.CustomMinimumSize = new Vector2(panelW, 0f);
+        _scoreScroll.ScrollVertical = 0;
+        _scorePanel.CustomMinimumSize = new Vector2(MathF.Min(panelW, viewSize.X - 24),
+            MathF.Min(440f, viewSize.Y * 0.86f));
         _scorePanel.AddThemeStyleboxOverride("panel",
             PixelUiFactory.GetChromeStyle(ChromeType.Window, chromeScale, Colors.White, 14, 12));
 

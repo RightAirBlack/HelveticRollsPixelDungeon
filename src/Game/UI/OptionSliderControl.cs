@@ -54,7 +54,7 @@ public partial class OptionSliderControl : Control
         MouseFilter = MouseFilterEnum.Stop;
         FocusMode = FocusModeEnum.None;
         SizeFlagsHorizontal = SizeFlags.ExpandFill;
-        CustomMinimumSize = new Vector2(0f, MathF.Max(54f, 22f * _scale));
+        CustomMinimumSize = new Vector2(0f, MathF.Max(GamePlatform.IsAndroid ? 66f : 54f, 22f * _scale));
 
         var redStyle = PixelUiFactory.GetChromeStyle(ChromeType.RedButton, _scale, Colors.White, 0, 0);
 
@@ -239,7 +239,8 @@ public partial class OptionSliderControl : Control
 
         Vector2 minSize = _minLbl.GetMinimumSize();
         Vector2 maxSize = _maxLbl.GetMinimumSize();
-        float labelY = MathF.Max(_titleLbl.Position.Y + titleSize.Y + 1f, trackY - MathF.Max(minSize.Y, maxSize.Y) - MathF.Max(4f, 2f * _scale));
+        float labelY = MathF.Max(_titleLbl.Position.Y + titleSize.Y + 1f,
+            trackY - MathF.Max(minSize.Y, maxSize.Y) - _knobH * 0.5f - 2f);
         _minLbl.Position = new Vector2(MathF.Max(5f, 2f * _scale), labelY);
         _minLbl.Size = minSize;
 

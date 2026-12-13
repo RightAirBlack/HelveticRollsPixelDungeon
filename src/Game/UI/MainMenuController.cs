@@ -1,4 +1,5 @@
 using Godot;
+using HelveticRollsPixelDungeon.Audio;
 using HelveticRollsPixelDungeon.Bootstrap;
 
 namespace HelveticRollsPixelDungeon.UI;
@@ -22,13 +23,9 @@ public partial class MainMenuController : Control
     private Button _modsButton = null!;
     private Button _aboutButton = null!;
     private Button? _quitButton;
-    private Button _audioButton = null!;
+    private HBoxContainer? _portraitRankingsRow;
     private TextureButton? _exitButton;
     private Label _versionLabel = null!;
-
-    private static bool IsDesktopPlatform => OS.GetName() is "Windows" or "macOS" or "Linux";
-
-    private AudioStreamPlayer _bgmPlayer = null!;
 
     private Control _modsOverlay = null!;
     private PanelContainer _modsPanel = null!;
@@ -47,6 +44,7 @@ public partial class MainMenuController : Control
 
     public override void _Ready()
     {
+        AudioManager.Instance.PlayMenuMusic();
         Theme = ThemeFactory.GetDefaultTheme();
         SetAnchorsPreset(LayoutPreset.FullRect);
         Resized += LayoutTitleStage;
@@ -55,7 +53,6 @@ public partial class MainMenuController : Control
         BuildBannerStage();
         BuildButtonGrid();
         BuildCornerControls();
-        BuildBgm();
         BuildModsOverlay();
         BuildSettingsDialog();
         BuildSubDialogs();
@@ -170,7 +167,7 @@ public partial class MainMenuController : Control
         _aboutButton = CreateMenuButton(UiIcon.Info);
         _aboutButton.Pressed += () => _aboutDialog.Open();
 
-        if (IsDesktopPlatform)
+        if (GamePlatform.IsDesktop)
         {
             // Desktop uses top-right ExitButton; arrange 7 buttons as 1 full row + 3 dual rows.
             AddButtonRow(_playButton);
@@ -184,6 +181,8 @@ public partial class MainMenuController : Control
             _quitButton.Pressed += () => GetTree().Quit();
 
             AddButtonRow(_playButton, _rankingsButton);
+            AddButtonRow();
+            _portraitRankingsRow = _buttonRows[^1];
             AddButtonRow(_journalButton, _changesButton);
             AddButtonRow(_settingsButton, _modsButton);
             AddButtonRow(_aboutButton, _quitButton);
@@ -205,22 +204,7 @@ public partial class MainMenuController : Control
 
     private void BuildCornerControls()
     {
-        _audioButton = new Button
-        {
-            Flat = true,
-            CustomMinimumSize = new Vector2(44f, 44f),
-            Icon = PixelUiFactory.GetIcon(UiIcon.Audio, scale: 2),
-            IconAlignment = HorizontalAlignment.Center
-        };
-        _audioButton.SetAnchorsPreset(LayoutPreset.TopLeft);
-        _audioButton.OffsetLeft = 10f;
-        _audioButton.OffsetRight = 54f;
-        _audioButton.OffsetTop = 10f;
-        _audioButton.OffsetBottom = 54f;
-        _audioButton.Pressed += ToggleMute;
-        AddChild(_audioButton);
-
-        if (IsDesktopPlatform)
+        if (GamePlatform.IsDesktop)
         {
             _exitButton = PixelUiFactory.CreateExitButton(2, () => GetTree().Quit());
             _exitButton.SetAnchorsPreset(LayoutPreset.TopRight);
@@ -271,7 +255,7 @@ public partial class MainMenuController : Control
         int rawH = landscape ? 57 : 100;
         int scaleW = (int)MathF.Floor(viewSize.X * 0.80f / rawW);
         int scaleH = (int)MathF.Floor(viewSize.Y * 0.40f / rawH);
-        int scale = Math.Clamp(Math.Min(scaleW, scaleH), 1, 4);
+        int scale = Math.Clamp(Math.Min(scaleW, scaleH), 1, GamePlatform.IsAndroid && landscape ? 5 : 4);
 
         if (_titleBanner.Texture == null || landscape != _lastLandscape || scale != _currentBannerScale)
         {
@@ -291,6 +275,11 @@ public partial class MainMenuController : Control
         _titleGlow.Size = bannerSize;
 
         int uiScale = PixelUiFactory.GetEffectiveUiScale(viewSize);
+        if (GamePlatform.IsAndroid)
+        {
+            LayoutMobileButtons(viewSize, landscape, topRegion, uiScale);
+            return;
+        }
         int rowCount = Math.Max(1, _buttonRows.Count);
         float availH = MathF.Max(120f, viewSize.Y - topRegion - 28f);
         int vGap = availH < 180f ? 6 : 8;
@@ -307,13 +296,6 @@ public partial class MainMenuController : Control
         int menuIconScale = Math.Clamp((int)MathF.Floor((btnH - 12f) / 16f), 2, 3);
         foreach (var (btn, icon) in _menuButtons)
             btn.Icon = PixelUiFactory.GetIcon(icon, menuIconScale);
-
-        int cornerScale = Math.Clamp(uiScale, 2, 3);
-        _audioButton.Icon = PixelUiFactory.GetIcon(UiIcon.Audio, cornerScale);
-        float audioSide = MathF.Max(40f, 20f * uiScale);
-        _audioButton.CustomMinimumSize = new Vector2(audioSide, audioSide);
-        _audioButton.OffsetRight = 10f + audioSide;
-        _audioButton.OffsetBottom = 10f + audioSide;
 
         _buttonsBox.AddThemeConstantOverride("separation", vGap);
         foreach (var row in _buttonRows)
@@ -337,18 +319,47 @@ public partial class MainMenuController : Control
         _buttonsBox.Size = new Vector2(areaW, totalH);
     }
 
-    private void BuildBgm()
+
+    /// <summary>沿用原版竖屏双主按钮、横屏双列布局，额外保留模组和退出入口。</summary>
+    /// <param name="view">可用视口。</param>
+    /// <param name="landscape">是否横屏。</param>
+    /// <param name="top">标题区域下沿。</param>
+    /// <param name="scale">玩家选择的界面倍率。</param>
+    private void LayoutMobileButtons(Vector2 view, bool landscape, float top, int scale)
     {
-        _bgmPlayer = new AudioStreamPlayer { Name = "TitleBgm", VolumeDb = -8f };
-        AddChild(_bgmPlayer);
-        const string bgmPath = "res://assets/music/theme_1.ogg";
-        if (ResourceLoader.Exists(bgmPath) && ResourceLoader.Load<AudioStream>(bgmPath) is { } stream)
+        if (_portraitRankingsRow == null) return;
+        var target = landscape ? _buttonRows[0] : _portraitRankingsRow;
+        if (_rankingsButton.GetParent() != target)
+            _rankingsButton.Reparent(target, false);
+        _portraitRankingsRow.Visible = !landscape;
+
+        int rows = landscape ? 4 : 5;
+        float width = MathF.Min(view.X - 32, landscape ? MathF.Max(760, 240 * scale) : view.X * 0.92f);
+        float available = view.Y - top - 48;
+        int gap = (int)Math.Clamp(available / (rows * 9), 6, 18);
+        float height = MathF.Floor(MathF.Min((available - gap * (rows - 1)) / rows,
+            MathF.Max(64, scale * (landscape ? 24 : 28))));
+        int iconScale = Math.Clamp((int)((height - 16) / 16), 2, 5);
+        int fontSize = Math.Clamp((int)(height * 0.36f), 22, 42);
+        _versionLabel.AddThemeFontSizeOverride("font_size", Math.Clamp(scale * 5, 16, 24));
+        _buttonsBox.AddThemeConstantOverride("separation", gap);
+        foreach (var (button, icon) in _menuButtons)
         {
-            if (stream is AudioStreamOggVorbis ogg) ogg.Loop = true;
-            _bgmPlayer.Stream = stream;
-            _bgmPlayer.Play();
+            var row = (HBoxContainer)button.GetParent();
+            row.AddThemeConstantOverride("separation", gap);
+            float cell = row.GetChildCount() == 1 ? width : MathF.Floor((width - gap) / 2);
+            button.Icon = PixelUiFactory.GetIcon(icon, iconScale);
+            button.CustomMinimumSize = new Vector2(cell, height);
+            float textWidth = cell - (button.Icon?.GetWidth() ?? 0) - 40;
+            var font = button.GetThemeFont("font");
+            int fit = fontSize;
+            while (fit > 16 && font.GetStringSize(button.Text, HorizontalAlignment.Left, -1, fit).X > textWidth) fit--;
+            button.AddThemeFontSizeOverride("font_size", fit);
         }
-        UpdateMuteVisual();
+
+        float total = rows * height + (rows - 1) * gap;
+        _buttonsBox.Size = new Vector2(width, total);
+        _buttonsBox.Position = new Vector2((view.X - width) * 0.5f, top + (available - total) * 0.5f).Round();
     }
 
     private void BuildModsOverlay()
@@ -361,7 +372,7 @@ public partial class MainMenuController : Control
             if (@event is InputEventMouseButton { Pressed: true, ButtonIndex: MouseButton.Left })
                 _modsOverlay.Visible = false;
         };
-        PixelUiFactory.ConfigureFullscreenModal(_modsOverlay);
+        PixelUiFactory.ConfigureFullscreenModal(_modsOverlay, menu: true);
 
         var center = new CenterContainer { MouseFilter = MouseFilterEnum.Ignore };
         _modsOverlay.AddChild(center);
@@ -439,42 +450,13 @@ public partial class MainMenuController : Control
     private void OnSettingsChanged()
     {
         RefreshTexts();
-        SyncBgmFromSettings();
         LayoutTitleStage();
     }
 
-    private void SyncBgmFromSettings()
-    {
-        var s = _app.Settings;
-        if (IsInstanceValid(_bgmPlayer))
-        {
-            bool mute = s.MusicMute || s.MusicVolume <= 0;
-            _bgmPlayer.VolumeDb = mute ? -80f : Mathf.LinearToDb((s.MusicVolume / 10f) * 0.5f);
-            _bgmPlayer.StreamPaused = mute;
-        }
-        UpdateMuteVisual();
-    }
 
     private void OnPlayPressed()
     {
-        _bgmPlayer.Stop();
         GetTree().ChangeSceneToFile("res://scenes/StartScene.tscn");
-    }
-
-    private void ToggleMute()
-    {
-        var s = _app.Settings;
-        bool nextMute = !(s.MusicMute && s.SfxMute);
-        s.MusicMute = nextMute;
-        s.SfxMute = nextMute;
-        s.ApplyAndNotify();
-    }
-
-    private void UpdateMuteVisual()
-    {
-        var s = _app.Settings;
-        bool muted = s.MusicMute && s.SfxMute;
-        _audioButton.Modulate = muted ? new Color(0.55f, 0.55f, 0.55f, 0.8f) : Colors.White;
     }
 
     private void OpenModsDialog()
@@ -522,6 +504,5 @@ public partial class MainMenuController : Control
             _quitButton.Text = _app.Text("ui.menu.quit");
         if (_rankingsDialog.Visible) _rankingsDialog.Refresh();
         if (_journalDialog.Visible) _journalDialog.Refresh();
-        SyncBgmFromSettings();
     }
 }

@@ -90,9 +90,7 @@ public partial class PixelArchsBackground : Control
 
     private void EnsureTextures()
     {
-        Vector2 viewSize = GetViewportRect().Size;
-        if (viewSize.X <= 1f || viewSize.Y <= 1f) viewSize = new Vector2(1152f, 648f);
-        int scale = PixelUiFactory.GetEffectiveUiScale(viewSize);
+        int scale = PixelUiFactory.LocalLayout(this).Scale;
         if (scale == _texScale && _bgTex != null && _fgTex != null) return;
 
         _texScale = scale;

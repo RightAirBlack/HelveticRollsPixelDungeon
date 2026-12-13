@@ -1,9 +1,8 @@
 # Godot 4+ caches & local exports (keep *.uid and *.import tracked)
 .godot/
 .mono/
-/android/
 data_*/
-export_presets.cfg
+export_credentials.cfg
 override.cfg
 *.translation
 
@@ -15,6 +14,37 @@ TestResults/
 # Workspace-local reference, prompt, build report, and temp directories
 references/
 build/
+# Android 工程位于 android/build，子项目的 build 仍为生成目录。
+!/android/build/
+/android/**/.gradle/
+/android/**/.kotlin/
+/android/**/.cxx/
+/android/**/.externalNativeBuild/
+/android/**/local.properties
+/android/**/key.properties
+/android/**/keystore.properties
+/android/**/*.iml
+/android/**/*.apk
+/android/**/*.aab
+/android/**/*.apks
+
+# Godot 导出时写入的资源、清单和运行库；模板自带的引擎测试不参与游戏导出。
+/android/build/src/main/assets/
+/android/build/assetPackInstallTime/src/main/assets/
+/android/build/src/debug/AndroidManifest.xml
+/android/build/src/release/AndroidManifest.xml
+/android/build/src/androidTestInstrumented/
+/android/build/src/instrumented/
+/android/build/libs/*/godot-lib.template_*.aar
+/android/build/libs/gdextensionlibs.json
+/android/build/libs/*/arm64-v8a/
+/android/build/libs/*/armeabi-v7a/
+/android/build/libs/*/x86*/
+/android/build/res/values*/godot_project_name_string.xml
+/android/build/res/drawable/splash_icon.webp
+/android/build/res/mipmap*/icon*.webp
+/android/build/res/mipmap-anydpi-v26/icon.xml
+
 prompts/
 tmp/
 
@@ -32,6 +62,13 @@ tmp/
 # Python asset tooling cache
 __pycache__/
 *.py[cod]
+
+#secrets
+secrets/
+*.jks
+*.keystore
+*.p12
+*.pfx
 
 # Logs, backups, and OS metadata
 *.bak

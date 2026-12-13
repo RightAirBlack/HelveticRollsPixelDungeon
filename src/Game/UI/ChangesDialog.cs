@@ -36,7 +36,7 @@ public partial class ChangesDialog : Control
 
     public override void _Ready()
     {
-        Theme = ThemeFactory.GetDefaultTheme();
+        Theme = ThemeFactory.GetMenuTheme();
         SetAnchorsPreset(LayoutPreset.FullRect);
         Visible = false;
 
@@ -46,7 +46,7 @@ public partial class ChangesDialog : Control
         _contentRoot.SetAnchorsPreset(LayoutPreset.FullRect);
         AddChild(_contentRoot);
 
-        PixelUiFactory.ConfigureFullscreenModal(this);
+        PixelUiFactory.ConfigureFullscreenModal(this, menu: true);
         var vp = GetViewport();
         if (vp != null) vp.SizeChanged += () => { if (Visible) RebuildLayout(); };
     }
@@ -94,10 +94,7 @@ public partial class ChangesDialog : Control
     private void RebuildLayout()
     {
         if (!IsInsideTree()) return;
-        Vector2 viewSize = GetViewportRect().Size;
-        if (viewSize.X <= 1f || viewSize.Y <= 1f) viewSize = new Vector2(1152f, 648f);
-
-        int scale = PixelUiFactory.GetEffectiveUiScale(viewSize);
+        var (viewSize, scale) = PixelUiFactory.MenuLayout(this);
         int chromeScale = Math.Clamp(scale, 2, 3);
 
         // 原版分界：虚拟宽 >= 300 且 虚拟高 >= 200 进入桌面双栏内嵌详情
@@ -118,7 +115,7 @@ public partial class ChangesDialog : Control
         _detailBody = null;
 
         int headerH = Math.Max(36, 20 * scale);
-        float panelW = MathF.Min(MathF.Max(260f, 141f * scale), dualPane ? (viewSize.X - 24f) * 0.5f - 2f * scale : viewSize.X - 24f);
+        float panelW = MathF.Min(MathF.Max(260f, (GamePlatform.IsAndroid && !dualPane ? 168f : 141f) * scale), dualPane ? (viewSize.X - 24f) * 0.5f - 2f * scale : viewSize.X - 24f);
         float tabAreaH = MathF.Max(34f, 19f * scale);
         float panelH = MathF.Max(180f, viewSize.Y - headerH - tabAreaH - 12f * scale);
         float topY = headerH + 2f * scale;
@@ -331,13 +328,7 @@ public partial class ChangesDialog : Control
             else if (ver.Entries.Count > 0)
             {
                 // 向下兼容无 sections 的单条/多条格式，居中流式 16×16 图标按钮
-                var flow = new HFlowContainer
-                {
-                    Alignment = FlowContainer.AlignmentMode.Center,
-                    SizeFlagsHorizontal = SizeFlags.ExpandFill
-                };
-                flow.AddThemeConstantOverride("h_separation", Math.Max(4, 2 * scale));
-                flow.AddThemeConstantOverride("v_separation", Math.Max(4, 2 * scale));
+                var flow = CreateIconFlow();
                 _listBox.AddChild(flow);
 
                 foreach (var entry in ver.Entries)
@@ -400,13 +391,7 @@ public partial class ChangesDialog : Control
             box.AddChild(lbl);
         }
 
-        var flow = new HFlowContainer
-        {
-            Alignment = FlowContainer.AlignmentMode.Center,
-            SizeFlagsHorizontal = SizeFlags.ExpandFill
-        };
-        flow.AddThemeConstantOverride("h_separation", Math.Max(3, 2 * scale));
-        flow.AddThemeConstantOverride("v_separation", Math.Max(3, 2 * scale));
+        var flow = CreateIconFlow();
         box.AddChild(flow);
 
         foreach (var entry in sec.Entries)
@@ -418,13 +403,28 @@ public partial class ChangesDialog : Control
         return box;
     }
 
+    /// <summary>原版按连续的 16 像素格居中排列，最后一行从上一行首格开始。</summary>
+    private static HFlowContainer CreateIconFlow()
+    {
+        var flow = new HFlowContainer
+        {
+            Alignment = FlowContainer.AlignmentMode.Center,
+            LastWrapAlignment = FlowContainer.LastWrapAlignmentMode.Begin,
+            SizeFlagsHorizontal = SizeFlags.ExpandFill
+        };
+        flow.AddThemeConstantOverride("h_separation", 0);
+        flow.AddThemeConstantOverride("v_separation", 0);
+        return flow;
+    }
+
     private TextureButton CreateChangeIconButton(ChangelogVersionDef ver, ChangelogEntryDef entry, int scale)
     {
-        float side = MathF.Max(28f, 16f * scale);
+        float side = 16f * scale;
         var tex = ResolveEntryIcon(entry, scale);
         var btn = new TextureButton
         {
             TextureNormal = tex,
+            IgnoreTextureSize = true,
             CustomMinimumSize = new Vector2(side, side),
             StretchMode = TextureButton.StretchModeEnum.KeepAspectCentered,
             TextureFilter = TextureFilterEnum.Nearest,
@@ -613,8 +613,11 @@ public partial class ChangesDialog : Control
                 UpdateTabs();
                 available -= tabBar.GetCombinedMinimumSize().Y - 6 * chromeScale;
             }
-            float height = MathF.Min(150f * scale, GetViewportRect().Size.Y * 0.52f);
-            scroll.CustomMinimumSize = new Vector2(0f, MathF.Max(72f, MathF.Min(height, available)));
+            float height = MathF.Min(150f * scale, PixelUiFactory.LocalLayout(this).View.Y * 0.52f);
+            // 按正文实际换行高度收紧短日志，长日志仍由外层滚动。
+            bodyLbl.Size = new Vector2(layout.ContentWidth, bodyLbl.Size.Y);
+            float content = MathF.Max(36f, bodyLbl.GetContentHeight() + 2 * scale);
+            scroll.CustomMinimumSize = new Vector2(0f, MathF.Min(content, MathF.Max(72f, MathF.Min(height, available))));
         }
     }
 

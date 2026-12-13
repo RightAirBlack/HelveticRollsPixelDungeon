@@ -30,11 +30,7 @@ public abstract partial class WndInfo : Control
         var backdrop = new ColorRect { Color = BackdropColor };
         AddChild(backdrop);
         backdrop.SetAnchorsAndOffsetsPreset(LayoutPreset.FullRect);
-        backdrop.GuiInput += @event =>
-        {
-            if (@event is InputEventMouseButton { Pressed: true, ButtonIndex: MouseButton.Left })
-                Close();
-        };
+        PixelUiFactory.BindBackdropDismiss(backdrop, Close);
         PixelUiFactory.ConfigureFullscreenModal(this);
 
         var center = new CenterContainer { MouseFilter = MouseFilterEnum.Ignore };

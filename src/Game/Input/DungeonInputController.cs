@@ -76,6 +76,44 @@ public partial class DungeonInputController : Node
     private bool _leftDragging;
     private Vector2 _leftDownPos;
     private bool _rightOrMidDragging;
+    private readonly Dictionary<int, Vector2> _touches = [];
+    private float _pinchDistance;
+    private bool _pinching;
+    private double _touchHold;
+
+    /// <summary>切后台时可能收不到抬手事件，清除手势以免恢复后误触。</summary>
+    public void ResetTouch()
+    {
+        _touches.Clear();
+        _pinching = _leftButtonDown = _leftDragging = false;
+        _interruptButton = null;
+    }
+
+    /// <summary>单指沿用 Godot 合成鼠标事件。第二指按下后取消待处理的点击，直到所有手指离开。</summary>
+    /// <param name="ev">进入 GUI 分发前的指针事件。</param>
+    private void TrackTouch(InputEvent ev)
+    {
+        if (ev is InputEventScreenTouch touch)
+        {
+            if (touch.Pressed && !touch.Canceled) _touches[touch.Index] = touch.Position;
+            else _touches.Remove(touch.Index);
+            if (touch.Canceled) _leftButtonDown = false;
+            if (_touches.Count == 0) _pinching = false;
+            if (_touches.Count != 2 || IsUiBlocking || !_leftButtonDown && !_pinching) return;
+            _pinching = true;
+            _leftButtonDown = false;
+            _pinchDistance = _touches.Values.First().DistanceTo(_touches.Values.Last());
+        }
+        else if (ev is InputEventScreenDrag drag && _touches.ContainsKey(drag.Index))
+        {
+            _touches[drag.Index] = drag.Position;
+            if (!_pinching || _touches.Count != 2 || IsUiBlocking) return;
+            float distance = _touches.Values.First().DistanceTo(_touches.Values.Last());
+            if (Math.Abs(distance - _pinchDistance) < Math.Max(24, _pinchDistance * 0.18f)) return;
+            Camera?.AdjustZoom(distance - _pinchDistance);
+            _pinchDistance = distance;
+        }
+    }
 
     public GameSession? Session { get; set; }
     public DungeonRenderer? Renderer { get; set; }
@@ -211,6 +249,13 @@ public partial class DungeonInputController : Node
 
     public override void _Process(double delta)
     {
+        if (_leftButtonDown && !_leftDragging && _touches.Count == 1 && !_pinching &&
+            !IsUiBlocking && !IsAnimationBlocking && !IsTargetMode && Renderer != null &&
+            Session?.State == SessionState.Playing && (_touchHold += delta) >= ActionLongPressSeconds)
+        {
+            _leftButtonDown = false;
+            CellExamined?.Invoke(Renderer.WorldToGrid(Renderer.GetGlobalMousePosition()));
+        }
         if (IsUiBlocking || Session == null || Session.State != SessionState.Playing)
         {
             _heldMoveAction = null;
@@ -650,6 +695,7 @@ public partial class DungeonInputController : Node
     /// <param name="event">当前输入事件。</param>
     public override void _Input(InputEvent @event)
     {
+        if (@event is InputEventScreenTouch or InputEventScreenDrag) TrackTouch(@event);
         if (@event is InputEventMouseButton mouse)
         {
             if (!mouse.Pressed && mouse.ButtonIndex == _interruptButton)
@@ -854,7 +900,7 @@ public partial class DungeonInputController : Node
             return true;
         }
 
-        for (int i = 0; i < 4; i++)
+        for (int i = 0; i < Inventory.QuickSlotsPerPage; i++)
         {
             if (kb.IsActionPressed(@event, $"quickslot_{i + 1}"))
             {
@@ -907,8 +953,10 @@ public partial class DungeonInputController : Node
             }
             if (mb.ButtonIndex == MouseButton.Left)
             {
+                if (_pinching) return;
                 if (mb.Pressed)
                 {
+                    _touchHold = 0;
                     _leftButtonDown = true;
                     _leftDragging = false;
                     _leftDownPos = mb.Position;

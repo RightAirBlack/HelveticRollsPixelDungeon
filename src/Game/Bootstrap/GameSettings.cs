@@ -26,8 +26,9 @@ public sealed class GameSettings
     /// <summary>0=移动(Compact), 1=平板(Tablet), 2=完整(Full)</summary>
     public int InterfaceSize { get; set; } = 2;
 
-    /// <summary>0=自动随视口计算，2/3/4 为手动整数倍锁定</summary>
+    /// <summary>0 表示自动；手动从 2 倍起，安卓最高 6 倍，桌面最高 4 倍。</summary>
     public int UiScale { get; set; } = 0;
+    public static int MaximumUiScale => GamePlatform.IsAndroid ? 6 : 4;
 
     public bool FlipTags { get; set; }
     public int MusicVolume { get; set; } = 8; // 0..10
@@ -63,6 +64,7 @@ public sealed class GameSettings
         }
 
         var defaults = new GameSettings();
+        if (GamePlatform.IsAndroid) defaults.InterfaceSize = 0;
         defaults.ClampAll();
         return defaults;
     }
@@ -74,7 +76,7 @@ public sealed class GameSettings
         CameraFollow = Math.Clamp(CameraFollow, 1, 4);
         ScreenShake = Math.Clamp(ScreenShake, 0, 4);
         InterfaceSize = Math.Clamp(InterfaceSize, 0, 2);
-        UiScale = UiScale <= 0 ? 0 : Math.Clamp(UiScale, 2, 4);
+        UiScale = UiScale <= 0 ? 0 : Math.Clamp(UiScale, 2, MaximumUiScale);
         MusicVolume = Math.Clamp(MusicVolume, 0, 10);
         SfxVolume = Math.Clamp(SfxVolume, 0, 10);
         if (string.IsNullOrWhiteSpace(Locale))
@@ -110,7 +112,7 @@ public sealed class GameSettings
 
     public void ApplyDisplaySettings()
     {
-        if (DisplayServer.GetName().Equals("headless", StringComparison.OrdinalIgnoreCase))
+        if (GamePlatform.IsAndroid || GamePlatform.IsHeadless)
             return;
 
         try

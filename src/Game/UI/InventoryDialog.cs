@@ -31,6 +31,7 @@ public partial class InventoryDialog : Control
     private GameSession? _session;
     private ItemInstance? _pendingTargetSource;
     private int? _quickSlotSelectIndex;
+    internal int QuickSlotPageStart { get; set; }
     private string? _customSelectTitle;
     private Func<ItemInstance, bool>? _customSelectFilter;
     private Action<ItemInstance>? _customSelectCallback;
@@ -73,11 +74,7 @@ public partial class InventoryDialog : Control
         var backdrop = new ColorRect { Color = new Color(0f, 0f, 0f, 0.65f) };
         AddChild(backdrop);
         backdrop.SetAnchorsAndOffsetsPreset(LayoutPreset.FullRect);
-        backdrop.GuiInput += @event =>
-        {
-            if (@event is InputEventMouseButton { Pressed: true, ButtonIndex: MouseButton.Left })
-                Close();
-        };
+        PixelUiFactory.BindBackdropDismiss(backdrop, Close);
 
         var center = new CenterContainer { MouseFilter = MouseFilterEnum.Ignore };
         AddChild(center);
@@ -594,18 +591,19 @@ public partial class InventoryDialog : Control
         if (!item.Def.CanQuickSlot)
             return;
 
-        // 原版便捷右键绑定：寻找第一个空闲快捷栏，若已全部占用则绑定至第 1 格
+        // 优先填充当前页，再查另一页；已有绑定保持原位。
         var inv = _session.Hero.Inventory;
         int existing = -1;
         int freeSlot = -1;
-        for (int i = 0; i < 4; i++)
+        for (int offset = 0; offset < Inventory.QuickSlotCount; offset++)
         {
+            int i = (QuickSlotPageStart + offset) % Inventory.QuickSlotCount;
             if (inv.QuickSlots[i] == item.Id) { existing = i; break; }
             if (freeSlot == -1 && (inv.QuickSlots[i] == null || inv.Find(inv.QuickSlots[i]!) == null))
                 freeSlot = i;
         }
 
-        int targetSlot = existing >= 0 ? existing : (freeSlot >= 0 ? freeSlot : 0);
+        int targetSlot = existing >= 0 ? existing : (freeSlot >= 0 ? freeSlot : QuickSlotPageStart);
         if (!inv.Bind(targetSlot, item.Id))
             return;
         StatusMessage?.Invoke("$ui.bag.bound_quick_msg", new

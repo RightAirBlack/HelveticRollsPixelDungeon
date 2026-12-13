@@ -39,11 +39,7 @@ public partial class HeroInfoDialog : Control
         var backdrop = new ColorRect { Color = new Color(0f, 0f, 0f, 0.62f) };
         AddChild(backdrop);
         backdrop.SetAnchorsAndOffsetsPreset(LayoutPreset.FullRect);
-        backdrop.GuiInput += @event =>
-        {
-            if (@event is InputEventMouseButton { Pressed: true, ButtonIndex: MouseButton.Left })
-                Close();
-        };
+        PixelUiFactory.BindBackdropDismiss(backdrop, Close);
 
         var center = new CenterContainer { MouseFilter = MouseFilterEnum.Ignore };
         AddChild(center);

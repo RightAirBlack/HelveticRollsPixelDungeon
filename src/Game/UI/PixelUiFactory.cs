@@ -383,13 +383,14 @@ public static class PixelUiFactory
 
     /// <summary>
     /// 按原版 PixelScene / WndSettings 逻辑计算有效 UI 像素缩放倍率：
-    /// UiScale == 0 为自动档（依视口宽高在 2..4 之间自适应），否则使用手动设定倍率。
+    /// 自动档在安卓采用 4 倍，桌面依视口在 2 至 4 倍之间自适应。
     /// </summary>
     public static int GetEffectiveUiScale(Vector2 viewportSize)
     {
         var settings = GameApp.Instance.Settings;
-        if (settings.UiScale >= 2)
-            return Math.Clamp(settings.UiScale, 2, 4);
+        if (settings.UiScale > 0)
+            return Math.Clamp(settings.UiScale, 2, GameSettings.MaximumUiScale);
+        if (GamePlatform.IsAndroid) return 4;
 
         float w = MathF.Max(1f, viewportSize.X);
         float h = MathF.Max(1f, viewportSize.Y);
@@ -398,7 +399,7 @@ public static class PixelUiFactory
 
     /// <summary>对照原版 PixelScene.landscape()：界面模式为平板/完整或视口宽度大于高度时为横屏。</summary>
     public static bool IsLandscape(Vector2 viewportSize) =>
-        GameApp.Instance.Settings.InterfaceSize > 0 || viewportSize.X > viewportSize.Y;
+        viewportSize.X > viewportSize.Y || (!GamePlatform.IsAndroid && GameApp.Instance.Settings.InterfaceSize > 0);
 
     /// <summary>
     /// 从原版 items.png（32 列 × 16×16）按整数倍 Nearest 缩放裁剪指定帧（用于占位图标与金币显示）。
@@ -901,11 +902,10 @@ public static class PixelUiFactory
         Action? onCancelled = null,
         bool allowBackdropDismiss = true)
     {
-        var viewSize = host is Control hostCtrl
-            ? hostCtrl.GetViewportRect().Size
-            : new Vector2(1152f, 648f);
-        if (viewSize.X <= 1f || viewSize.Y <= 1f) viewSize = new Vector2(1152f, 648f);
-        int scale = GetEffectiveUiScale(viewSize);
+        var fallback = new Vector2(1152f, 648f);
+        var (viewSize, scale) = host is Control hostCtrl
+            ? LocalLayout(hostCtrl)
+            : (fallback, GetEffectiveUiScale(fallback));
         int chromeScale = Math.Clamp(scale, 2, 3);
         bool landscape = IsLandscape(viewSize);
 
@@ -1024,11 +1024,48 @@ public static class PixelUiFactory
         return ImageTexture.CreateFromImage(copy);
     }
 
+    /// <summary>菜单以两倍素材和字号排版，统一缩放根节点，给窄屏和横屏保留最小可用空间。</summary>
+    /// <param name="root">直接覆盖视口的菜单根节点。</param>
+    /// <returns>根节点局部尺寸和内部素材倍率。</returns>
+    public static (Vector2 View, int Scale) MenuLayout(Control root)
+    {
+        Vector2 view = root.GetViewportRect().Size;
+        if (view.X <= 1 || view.Y <= 1) view = new Vector2(1152, 648);
+        int scale = GetEffectiveUiScale(view);
+        if (!GamePlatform.IsAndroid) return (view, scale);
+
+        // 在 4 倍以上分配剩余空间，避免 5 倍和 6 倍同时触及上限。
+        float limit = MathF.Min(view.X / 336f, view.Y / 352f);
+        float zoom = scale > 4 && limit > 2f
+            ? Mathf.Lerp(2f, MathF.Min(3f, limit), (scale - 4) / 2f)
+            : MathF.Min(scale / 2f, limit);
+        Vector2 local = view / zoom;
+        root.Scale = Vector2.One * zoom;
+        root.OffsetRight = local.X - view.X;
+        root.OffsetBottom = local.Y - view.Y;
+        return (local, 2);
+    }
+
+    /// <summary>子弹窗沿用父菜单的坐标，防止字体、边框和布局尺寸重复放大。</summary>
+    /// <param name="control">已进入场景树的子控件。</param>
+    /// <returns>当前坐标系内的视口尺寸与素材倍率。</returns>
+    public static (Vector2 View, int Scale) LocalLayout(Control control)
+    {
+        Vector2 view = control.GetViewportRect().Size;
+        if (view.X <= 1 || view.Y <= 1) view = new Vector2(1152, 648);
+        if (GamePlatform.IsAndroid)
+        {
+            float zoom = control.GetGlobalTransform().Scale.X;
+            if (!Mathf.IsEqualApprox(zoom, 1f) && zoom > 0f) return (view / zoom, 2);
+        }
+        return (view, GetEffectiveUiScale(view));
+    }
+
     /// <summary>
     /// 强制全屏模态弹窗在 CanvasLayer 或 Control 节点下都能铺满当前视口，
     /// 并在可见化、进树与窗口大小变更时实时更新，防止弹窗缩在左上角 (0, 0)。
     /// </summary>
-    public static void ConfigureFullscreenModal(Control overlay)
+    public static void ConfigureFullscreenModal(Control overlay, bool menu = false)
     {
         void Sync()
         {
@@ -1037,6 +1074,11 @@ public static class PixelUiFactory
             if (viewSize.X <= 0f || viewSize.Y <= 0f) return;
 
             overlay.SetAnchorsAndOffsetsPreset(Control.LayoutPreset.FullRect);
+            if (menu && GamePlatform.IsAndroid)
+            {
+                MenuLayout(overlay);
+                return;
+            }
 
             foreach (Node child in overlay.GetChildren())
             {
@@ -1079,6 +1121,24 @@ public static class PixelUiFactory
         button.AddThemeColorOverride("font_color", new Color(0.96f, 0.94f, 0.88f));
         button.AddThemeColorOverride("font_outline_color", new Color(0f, 0f, 0f, 0.9f));
         button.AddThemeConstantOverride("outline_size", 2);
+    }
+
+    /// <summary>遮罩接收完整的一次点击，松开后再关闭，防止同一次触摸落到下面的打开按钮。</summary>
+    /// <param name="backdrop">对话框外的遮罩。</param>
+    /// <param name="dismiss">关闭当前弹窗的回调。</param>
+    public static void BindBackdropDismiss(Control backdrop, Action dismiss)
+    {
+        bool armed = false;
+        backdrop.MouseFilter = Control.MouseFilterEnum.Stop;
+        backdrop.VisibilityChanged += () => armed = false;
+        backdrop.GuiInput += ev =>
+        {
+            if (ev is not InputEventMouseButton { ButtonIndex: MouseButton.Left } mouse) return;
+            backdrop.AcceptEvent();
+            bool close = armed && !mouse.Pressed && !mouse.Canceled;
+            armed = mouse.Pressed && !mouse.Canceled;
+            if (close) dismiss();
+        };
     }
 
     public static bool IsEscapePressed(InputEvent @event) =>

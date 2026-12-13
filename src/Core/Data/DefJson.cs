@@ -7,6 +7,10 @@ using HelveticRolls.Core.Stats;
 
 namespace HelveticRolls.Core.Data;
 
+/// <summary>显式标记允许空槽的集合，避免移动端反射将可空泛型参数误判为非空。</summary>
+[AttributeUsage(AttributeTargets.Property)]
+internal sealed class AllowNullElementsAttribute : Attribute;
+
 /// <summary>统一数据包的 JSON 字段命名、属性运算枚举格式和引用类型空值校验。</summary>
 internal static class DefJson
 {
@@ -30,7 +34,8 @@ internal static class DefJson
             var annotation = annotations.Create(info);
             if (annotation.ReadState != NullabilityState.NotNull) continue;
             var element = annotation.GenericTypeArguments.LastOrDefault();
-            bool checkElements = element?.ReadState == NullabilityState.NotNull && !element.Type.IsValueType;
+            bool checkElements = element?.ReadState == NullabilityState.NotNull && !element.Type.IsValueType
+                && !info.IsDefined(typeof(AllowNullElementsAttribute), false);
             type.OnDeserialized += instance =>
             {
                 object value = get(instance) ?? throw new JsonException($"Field {property.Name} cannot be null.");

@@ -19,7 +19,7 @@ public partial class AboutDialog : Control
 
     public override void _Ready()
     {
-        Theme = ThemeFactory.GetDefaultTheme();
+        Theme = ThemeFactory.GetReadingTheme();
         SetAnchorsPreset(LayoutPreset.FullRect);
         Visible = false;
 
@@ -43,13 +43,13 @@ public partial class AboutDialog : Control
         scroll.AddChild(outerCenter);
 
         var pad = new MarginContainer();
-        pad.AddThemeConstantOverride("margin_top", 28);
+        pad.AddThemeConstantOverride("margin_top", GamePlatform.IsAndroid ? 44 : 28);
         pad.AddThemeConstantOverride("margin_bottom", 28);
         pad.AddThemeConstantOverride("margin_left", 16);
         pad.AddThemeConstantOverride("margin_right", 16);
         outerCenter.AddChild(pad);
 
-        _centerWrap = new PanelContainer();
+        _centerWrap = new PanelContainer { MouseFilter = MouseFilterEnum.Pass };
         _centerWrap.AddThemeStyleboxOverride("panel", new StyleBoxEmpty());
         pad.AddChild(_centerWrap);
 
@@ -66,7 +66,7 @@ public partial class AboutDialog : Control
         _exitBtn.OffsetBottom = _exitBtn.CustomMinimumSize.Y;
         AddChild(_exitBtn);
 
-        PixelUiFactory.ConfigureFullscreenModal(this);
+        PixelUiFactory.ConfigureFullscreenModal(this, menu: true);
         var vp = GetViewport();
         if (vp != null) vp.SizeChanged += () => { if (Visible) Rebuild(); };
     }
@@ -93,13 +93,11 @@ public partial class AboutDialog : Control
 
     private void Rebuild()
     {
-        Vector2 viewSize = GetViewportRect().Size;
-        if (viewSize.X <= 1f || viewSize.Y <= 1f) viewSize = new Vector2(1152f, 648f);
-
-        int scale = PixelUiFactory.GetEffectiveUiScale(viewSize);
+        var (viewSize, scale) = PixelUiFactory.MenuLayout(this);
         bool landscape = PixelUiFactory.IsLandscape(viewSize);
 
-        float colW = MathF.Max(260f, 120f * scale);
+        float colW = GamePlatform.IsAndroid ? 340f : MathF.Max(260f, 120f * scale);
+        landscape &= viewSize.X >= 600f;
         float fullW = MathF.Min(viewSize.X - 32f, landscape ? colW * 2f : colW);
         _centerWrap.CustomMinimumSize = new Vector2(fullW, 0f);
 
@@ -207,7 +205,7 @@ public partial class AboutDialog : Control
 
     private void BuildAuthorTopBlock(int scale)
     {
-        var card = new PanelContainer();
+        var card = new PanelContainer { MouseFilter = MouseFilterEnum.Pass };
         card.AddThemeStyleboxOverride("panel",
             PixelUiFactory.GetChromeStyle(ChromeType.ToastTrHeavy, Math.Clamp(scale, 2, 3), Colors.White, 14, 12));
         _contentBox.AddChild(card);
@@ -219,6 +217,7 @@ public partial class AboutDialog : Control
         var title = new Label
         {
             Text = "Helvetic Roll's Pixel Dungeon",
+            AutowrapMode = TextServer.AutowrapMode.WordSmart,
             HorizontalAlignment = HorizontalAlignment.Center
         };
         title.AddThemeFontSizeOverride("font_size", 22);
@@ -235,7 +234,7 @@ public partial class AboutDialog : Control
                 pixelArt: false));
         }
 
-        var authorLine = new PixelRichText { BaseFontSize = 16 };
+        var authorLine = new PixelRichText { BaseFontSize = 16, MouseFilter = MouseFilterEnum.Ignore };
         authorLine.SetRichText("[center][color #FFE488]Author:[/color] Right Air Black[/center]");
         vbox.AddChild(authorLine);
 
@@ -344,7 +343,7 @@ public partial class AboutDialog : Control
 
     private void BuildLicenseBlock(int scale)
     {
-        var card = new PanelContainer();
+        var card = new PanelContainer { MouseFilter = MouseFilterEnum.Pass };
         card.AddThemeStyleboxOverride("panel",
             PixelUiFactory.GetChromeStyle(ChromeType.WindowSilver, Math.Clamp(scale, 2, 3), Colors.White, 12, 10));
         _contentBox.AddChild(card);
@@ -356,18 +355,19 @@ public partial class AboutDialog : Control
         var title = new Label
         {
             Text = _app.Text("ui.about.license_title"),
+            AutowrapMode = TextServer.AutowrapMode.WordSmart,
             HorizontalAlignment = HorizontalAlignment.Center
         };
         title.AddThemeFontSizeOverride("font_size", 18);
         title.AddThemeColorOverride("font_color", new Color(1f, 0.88f, 0.45f));
         vbox.AddChild(title);
 
-        var body = new PixelRichText { BaseFontSize = 14 };
+        var body = new PixelRichText { BaseFontSize = 14, MouseFilter = MouseFilterEnum.Ignore };
         body.SetRichText("$ui.about.license_body");
         vbox.AddChild(body);
 
-        var linkRow = new HBoxContainer { Alignment = BoxContainer.AlignmentMode.Center };
-        linkRow.AddThemeConstantOverride("separation", 12);
+        var linkRow = new HFlowContainer { Alignment = FlowContainer.AlignmentMode.Center };
+        linkRow.AddThemeConstantOverride("h_separation", 12);
         vbox.AddChild(linkRow);
         linkRow.AddChild(CreateLinkButton("GNU GPLv3", "https://www.gnu.org/licenses/gpl-3.0.html", new Color(1f, 0.88f, 0.45f)));
         linkRow.AddChild(CreateLinkButton("Godot MIT License", "https://godotengine.org/license", new Color(0.55f, 0.84f, 1f)));
@@ -400,6 +400,7 @@ public partial class AboutDialog : Control
         var titleLbl = new Label
         {
             Text = mainTitle,
+            AutowrapMode = TextServer.AutowrapMode.WordSmart,
             HorizontalAlignment = HorizontalAlignment.Center
         };
         titleLbl.AddThemeFontSizeOverride("font_size", 18);
@@ -418,7 +419,7 @@ public partial class AboutDialog : Control
                 pixelArt: true));
         }
 
-        var bodyLbl = new PixelRichText { BaseFontSize = 14 };
+        var bodyLbl = new PixelRichText { BaseFontSize = 14, MouseFilter = MouseFilterEnum.Ignore };
         bodyLbl.SetRichText($"[center]{mainBody}[/center]");
         mainBox.AddChild(bodyLbl);
 
@@ -446,6 +447,7 @@ public partial class AboutDialog : Control
                     var av = new TextureRect
                     {
                         Texture = sub.Avatar,
+                        MouseFilter = MouseFilterEnum.Ignore,
                         CustomMinimumSize = new Vector2(32f, 32f),
                         ExpandMode = TextureRect.ExpandModeEnum.IgnoreSize,
                         StretchMode = TextureRect.StretchModeEnum.KeepAspectCentered,
@@ -525,6 +527,7 @@ public partial class AboutDialog : Control
         {
             Text = text,
             Flat = true,
+            CustomMinimumSize = new Vector2(0, GamePlatform.IsAndroid ? 32 : 0),
             FocusMode = FocusModeEnum.None,
             MouseDefaultCursorShape = CursorShape.PointingHand
         };

@@ -1,4 +1,5 @@
 using Godot;
+using HelveticRollsPixelDungeon.Audio;
 using HelveticRolls.Core.Common;
 using HelveticRolls.Core.Save;
 using HelveticRollsPixelDungeon.Bootstrap;
@@ -15,8 +16,10 @@ public partial class StartSceneController : Control
 
     public override void _Ready()
     {
-        Theme = ThemeFactory.GetDefaultTheme();
-        _uiScale = PixelUiFactory.GetEffectiveUiScale(GetViewportRect().Size);
+        AudioManager.Instance.PlayMenuMusic();
+        Theme = ThemeFactory.GetMenuTheme();
+        _uiScale = PixelUiFactory.MenuLayout(this).Scale;
+        if (GamePlatform.IsAndroid) GetViewport().SizeChanged += ResizeMenu;
         AddChild(new PixelArchsBackground());
 
         int headerH = Math.Max(36, 20 * _uiScale);
@@ -37,6 +40,8 @@ public partial class StartSceneController : Control
 
         RefreshSlots();
     }
+
+    private void ResizeMenu() => PixelUiFactory.MenuLayout(this);
 
     public override void _UnhandledInput(InputEvent ev)
     {
@@ -73,7 +78,12 @@ public partial class StartSceneController : Control
 
     private Button SlotButton()
     {
-        var button = new Button { CustomMinimumSize = new Vector2(130, 24) * _uiScale };
+        var button = new Button();
+        void FitSlot() => button.CustomMinimumSize = new Vector2(
+            Math.Min((GamePlatform.IsAndroid ? 166 : 130) * _uiScale, PixelUiFactory.LocalLayout(this).View.X * 0.92f), 24 * _uiScale);
+        Resized += FitSlot;
+        button.TreeExiting += () => Resized -= FitSlot;
+        FitSlot();
         PixelUiFactory.ApplyButtonChrome(button, ChromeType.GreyButtonTr, Math.Clamp(_uiScale, 2, 3));
         _slots.AddChild(button);
         return button;
@@ -111,7 +121,7 @@ public partial class StartSceneController : Control
             row.AddChild(names);
             names.AddChild(new Label { Text = HeroName(slot) });
             var time = new Label { Text = LastPlayed(slot.SavedAt) };
-            time.AddThemeFontSizeOverride("font_size", 5 * _uiScale);
+            time.AddThemeFontSizeOverride("font_size", Math.Max(12, 5 * _uiScale));
             names.AddChild(time);
             AddBadge(row, PixelUiFactory.GetIcon(UiIcon.Stairs, _uiScale), slot.Depth);
             AddBadge(row, PixelUiFactory.GetHeroClassIcon(slot.HeroId, _uiScale), slot.Level);
@@ -151,14 +161,8 @@ public partial class StartSceneController : Control
         overlay = backdrop;
         AddChild(backdrop);
         backdrop.SetAnchorsAndOffsetsPreset(LayoutPreset.FullRect);
-        if (closeOnBackdrop)
-        {
-            backdrop.GuiInput += @event =>
-            {
-                if (@event is InputEventMouseButton { Pressed: true, ButtonIndex: MouseButton.Left })
-                    onBackdropClosed?.Invoke();
-            };
-        }
+        if (closeOnBackdrop && onBackdropClosed != null)
+            PixelUiFactory.BindBackdropDismiss(backdrop, onBackdropClosed);
         var center = new CenterContainer { MouseFilter = MouseFilterEnum.Ignore };
         backdrop.AddChild(center);
         center.SetAnchorsAndOffsetsPreset(LayoutPreset.FullRect);

@@ -3,7 +3,7 @@ using Godot;
 namespace HelveticRollsPixelDungeon.Rendering;
 
 /// <summary>
-/// 地牢像素相机：支持整数倍缩放（2x~6x 杜绝像素拼缝闪烁）、像素对齐平滑跟随、拖拽平移与一键居中回英雄。
+/// 地牢像素相机使用整数缩放，移动端与桌面端分别设置初始倍率。
 /// </summary>
 public partial class DungeonCamera : Camera2D
 {
@@ -20,6 +20,7 @@ public partial class DungeonCamera : Camera2D
     public override void _Ready()
     {
         Enabled = true;
+        if (GamePlatform.IsAndroid) _zoomLevel = 5f;
         Zoom = new Vector2(_zoomLevel, _zoomLevel);
     }
 

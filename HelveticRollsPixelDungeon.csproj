@@ -1,12 +1,13 @@
 <Project Sdk="Godot.NET.Sdk/4.7.2">
-  <PropertyGroup>
-    <TargetFramework>net8.0</TargetFramework>
-    <ImplicitUsings>enable</ImplicitUsings>
-    <Nullable>enable</Nullable>
-    <EnableDynamicLoading>true</EnableDynamicLoading>
-    <DefaultItemExcludes>$(DefaultItemExcludes);src/Core/**;tests/**;references/**</DefaultItemExcludes>
-  </PropertyGroup>
-  <ItemGroup>
-    <ProjectReference Include="src/Core/HelveticRolls.Core.csproj" />
-  </ItemGroup>
+    <PropertyGroup>
+        <TargetFramework>net9.0</TargetFramework>
+        <ImplicitUsings>enable</ImplicitUsings>
+        <Nullable>enable</Nullable>
+        <EnableDynamicLoading>true</EnableDynamicLoading>
+        <!-- Android 导出会生成同名脚本占位文件，避免下次编译把 Gradle 中间产物当作源码。 -->
+        <DefaultItemExcludes>$(DefaultItemExcludes);src/Core/**;tests/**;references/**;android/**</DefaultItemExcludes>
+    </PropertyGroup>
+    <ItemGroup>
+        <ProjectReference Include="src/Core/HelveticRolls.Core.csproj" />
+    </ItemGroup>
 </Project>

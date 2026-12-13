@@ -386,7 +386,7 @@ public partial class ItemSlotControl : Control
                             SlotPressed?.Invoke();
                     }
                 }
-                AcceptEvent();
+                if (MouseFilter != MouseFilterEnum.Pass) AcceptEvent();
             }
             else if (mb.ButtonIndex == MouseButton.Right && Item != null)
             {
@@ -409,7 +409,7 @@ public partial class ItemSlotControl : Control
 
     public override void _Notification(int what)
     {
-        if (what == NotificationMouseExit)
+        if ((long)what is NotificationMouseExit or NotificationScrollBegin)
         {
             _pressedLeft = false;
             _pressedRight = false;

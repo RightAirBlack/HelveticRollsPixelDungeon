@@ -103,8 +103,10 @@ public enum EquipmentSlot { Weapon, SecondaryWeapon, Armor, Artifact, Misc, Ring
 public sealed class Inventory(int capacity, StatSet stats) : Belongings(capacity)
 {
     private readonly Dictionary<EquipmentSlot, ItemInstance> _equipment = [];
-    private readonly string?[] _quickSlots = new string?[4];
-    private readonly string?[] _quickSlotPlaceholders = new string?[4];
+    public const int QuickSlotsPerPage = 4;
+    public const int QuickSlotCount = 2 * QuickSlotsPerPage;
+    private readonly string?[] _quickSlots = new string?[QuickSlotCount];
+    private readonly string?[] _quickSlotPlaceholders = new string?[QuickSlotCount];
     public IReadOnlyList<string?> QuickSlotPlaceholders => Array.AsReadOnly(_quickSlotPlaceholders);
     public IReadOnlyList<string?> QuickSlots => Array.AsReadOnly(_quickSlots);
     public ItemInstance? Equipped(EquipmentSlot slot) => _equipment.GetValueOrDefault(slot);

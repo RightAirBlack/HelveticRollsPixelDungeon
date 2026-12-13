@@ -2,11 +2,21 @@
 
 ## 场景流与画面基调
 
-`MainMenu.tscn`（`PixelArchsBackground` 滚动拱门背景 + 宽高双约束标题横幅 + 桌面端 7 按钮网格与右上角无边框 `Icons.EXIT`） -> `StartScene.tscn`（4 槽位存档选择与纯文本删除确认） -> `HeroSelectScene.tscn`（支持 `XXX-XXX-XXX` 种子输入与挑战/英雄信息） -> `DungeonScene.tscn`。
-- 主窗口拉伸适配桌面与移动端（`canvas_items` / `expand`），通过 `PixelUiFactory.IsLandscape(viewSize)`（按原版 `InterfaceSize > 0 || width > height` 语义）与 `GameSettings.InterfaceSize` / `UiScale` 实时重排 HUD 与全屏布局。
+`MainMenu.tscn`（滚动拱门背景和标题横幅，桌面 7 个按钮，安卓竖屏开始和排行榜各占一行） -> `StartScene.tscn`（4 槽位存档选择与纯文本删除确认） -> `HeroSelectScene.tscn`（支持自定义种子、开发者模式和英雄信息） -> `DungeonScene.tscn`。
+- `Startup.tscn` 先绘制启动页，再初始化 GameApp，失败时可重试。平台判断统一经 `GamePlatform`。Android 按可用视口宽高决定横竖屏，桌面沿用界面模式及宽高判断。
+- `GameAudio` 常驻节点统一管理音乐和音效。主菜单、存档和选角在进入时调用 `PlayMenuMusic()`，同曲保留进度。地牢通过 `BindSession` 选择区域或首领音乐，退出时调用 `UnbindSession` 清理事件和延迟音效。音量和静音由设置页统一控制。
+- Android 使用 `canvas_items` / `expand`，逻辑短边 760。原生 `GodotApp.java` 按挖孔和导航键区域给整个游戏视图留黑边，HUD 不再二次扣减。手机血条 50×4，经验条沿可用屏顶边铺满、高 1，均随 UI 倍率缩放。
+- 单指复用鼠标点击与拖拽，长按地块检视，第二指按下取消点击并进入缩放。返回键复用 Escape；切后台时取消连续动作并保存进行中的游戏。
+- Android 地图缩放 2–6 倍，默认 5 倍。界面可选自动（4 倍）或 2–6 倍。底部操作按钮比界面倍率大一级，侧边快捷栏按界面倍率的 1.5 倍显示，空间不足时自动缩小。翻页按钮使用工具栏 21×23 专用切片，四个窗口均预览另一页物品。
+- 每个存档有两页共 8 格快捷栏，旧存档的 4 格位于第一页。手机侧边竖排，桌面横排。田字按钮预览并切换到另一页，数字键 1–4 对应当前页。触摸或左键长按 0.45 秒、鼠标右键单击均可重绑。翻转指示器时镜像操作区和情境按钮，格内顺序不变。
 - 全局配置由 `src/Game/Bootstrap/GameSettings.cs` 持久化至 `user://settings.json`；种子格式统一由 `DungeonSeed` 处理为 `XXX-XXX-XXX`。
 
 ## 像素 UI 组件与物品角标
+
+- Android 菜单根节点通过 `PixelUiFactory.MenuLayout` 统一缩放。子弹窗使用 `LocalLayout` 取得父节点坐标下的可用尺寸，避免重复缩放。菜单字体在 `ThemeFactory` 中提高采样倍率，中文优先使用支持汉字和中文句号的设备字库。
+- 选角竖屏在底部职业头像上方显示以职业名标识的启动按钮，左右为无底框选项和详情图标。横屏左栏显示职业名和介绍，详情在名称旁，可临时隐藏界面查看立绘。再次点击已选头像打开详情。开局选项中的开发者模式按勾选项展示，确认后应用。
+- 地牢右上角的楼层指示器仅展示层数，菜单下方显示版本号。局内日志依次为冒险日志、指南、炼金手册、图鉴和徽章，使用 `JournalTabKind` 定位页签。
+- 检视与投掷共用提示条，使用 `CreateCloseButton` 原始图标。弹窗遮罩通过 `BindBackdropDismiss` 接收完整点击，避免松开时重新触发底层按钮。
 
 - **`PixelUiFactory.cs`**：提供原版 9-slice Chrome 面板/按钮样式（强制 `ContentMargin >= TextureMargin`）、像素图标切分、`IsLandscape`、`ComputeAdaptiveWindowWidth`、`CreateExitButton`、`CreateFullscreenHeader`、`CreateOptionsModal`（顶层 `OptionsModalControl` + 无左图标纯文本选项按钮）及 `GetEffectiveUiScale`。
 - **`ThemeFactory.cs`**：`GetPixelBadgeFont()` 加载 `res://assets/fonts/pixel_font.ttf`，禁用抗锯齿/子像素定位/Mipmap，保证物品数字与 HUD 飘字 `FloatingText` 锐利。
