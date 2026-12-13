@@ -9,12 +9,14 @@ namespace HelveticRollsPixelDungeon.Rendering;
 /// </summary>
 public static class ItemVisualEffects
 {
-    public readonly record struct ItemGlowSpec(Color GlowColor, float Period, ParticleKind? SparkleKind);
+    public readonly record struct ItemGlowSpec(Color GlowColor, float Period);
 
-    public readonly record struct SpriteEffects(ItemGlowSpec? Glow, SwingComponentDef? Swing);
+    public readonly record struct ItemTwinkleSpec(Color Color, ParticleKind SparkleKind);
+
+    public readonly record struct SpriteEffects(ItemGlowSpec? Glow, SwingComponentDef? Swing, ItemTwinkleSpec? Twinkle = null);
 
     private static Shader? _spriteShader;
-    private static readonly Dictionary<SpriteEffects, ShaderMaterial> MaterialCache = [];
+    private static readonly Dictionary<(ItemGlowSpec? Glow, SwingComponentDef? Swing), ShaderMaterial> MaterialCache = [];
 
     internal static void ClearMaterials() => MaterialCache.Clear();
 
@@ -43,9 +45,10 @@ public static class ItemVisualEffects
         if (itemId == null && enchantment == null) return default;
         var db = Bootstrap.GameApp.Instance.Data.Database;
         SpriteEffectDef? own = null;
-        SpriteEffectDef? shared = null;
+        SpriteEffectDef? enchantEffect = null;
         if (itemId != null) db.SpriteEffects.TryGet(itemId, out own);
-        if (enchantment != null) db.SpriteEffects.TryGet(SpriteEffectIds.EnchantedItems, out shared);
+        if (enchantment != null && !db.EnchantmentEffects.TryGet(enchantment.Id, out enchantEffect))
+            db.EnchantmentEffects.TryGet(SpriteEffectIds.DefaultEnchantment, out enchantEffect);
 
         SwingComponentDef? SwingOf(SpriteEffectDef? effect)
         {
@@ -55,21 +58,32 @@ public static class ItemVisualEffects
             return null;
         }
 
+        bool HasComponent(string id) =>
+            own?.Components.Contains(id) == true || enchantEffect?.Components.Contains(id) == true;
+
         ItemGlowSpec? glow = null;
-        if (enchantment != null && (own?.Components.Contains(SpriteEffectIds.EnchantmentGlow) == true ||
-            shared?.Components.Contains(SpriteEffectIds.EnchantmentGlow) == true))
+        if (enchantment != null && HasComponent(SpriteEffectIds.EnchantmentGlow))
             glow = new ItemGlowSpec(Color.FromString(enchantment.ColorHex, Colors.White),
-                enchantment.IsCurse ? 0.9f : 1.15f, enchantment.IsCurse ? ParticleKind.Shadow : ParticleKind.Spark);
-        return new SpriteEffects(glow, allowSwing ? SwingOf(own) ?? SwingOf(shared) : null);
+                enchantment.IsCurse ? 0.9f : 1.15f);
+
+        ItemTwinkleSpec? twinkle = null;
+        if (HasComponent(SpriteEffectIds.TwinkleSparkle))
+            twinkle = enchantment != null
+                ? new ItemTwinkleSpec(Color.FromString(enchantment.ColorHex, Colors.White),
+                    enchantment.IsCurse ? ParticleKind.Shadow : ParticleKind.Spark)
+                : new ItemTwinkleSpec(new Color(1f, 0.94f, 0.72f), ParticleKind.Spark);
+
+        return new SpriteEffects(glow, allowSwing ? SwingOf(own) ?? SwingOf(enchantEffect) : null, twinkle);
     }
 
     /// <summary>绕裁图中心投影像素薄片，按屏幕像素覆盖率混合正面与侧面。仅在挂载附魔闪光时叠加颜色。</summary>
     /// <param name="effects">按显示位置过滤后的组件。</param>
-    /// <returns>同参数共享材质，无组件时返回空值以清除旧材质。</returns>
+    /// <returns>同参数共享材质，无着色器组件时返回空值以清除旧材质。</returns>
     public static ShaderMaterial? GetMaterial(SpriteEffects effects)
     {
-        if (effects == default) return null;
-        if (MaterialCache.TryGetValue(effects, out var cached)) return cached;
+        if (effects.Glow == null && effects.Swing == null) return null;
+        var key = (effects.Glow, effects.Swing);
+        if (MaterialCache.TryGetValue(key, out var cached)) return cached;
 
         _spriteShader ??= new Shader
         {
@@ -131,10 +145,9 @@ public static class ItemVisualEffects
                            tex = texture(TEXTURE, UV);
                        }
                        if (glow) {
-                           float phase = TIME / glow_period;
-                           float wave = 0.19 + 0.17 * sin(phase * 3.141593);
-                           float glint = pow(max(0.0, cos((UV.x + UV.y - phase) * 3.141593)), 32.0);
-                           tex.rgb = mix(tex.rgb, glow_color.rgb, wave) + glint * glow_color.rgb * 0.44;
+                           // 复刻原版 ItemSprite：以 2 * period 为完整往返周期的三角波，在 0 ~ 0.6 之间平滑混入附魔色。
+                           float wave = abs(fract(TIME / max(0.1, glow_period * 2.0)) * 2.0 - 1.0) * 0.6;
+                           tex.rgb = mix(tex.rgb, glow_color.rgb, wave);
                        }
                        COLOR = tex * tint;
                    }
@@ -155,7 +168,7 @@ public static class ItemVisualEffects
             mat.SetShaderParameter("glow_color", spec.GlowColor);
             mat.SetShaderParameter("glow_period", spec.Period);
         }
-        MaterialCache[effects] = mat;
+        MaterialCache[key] = mat;
         return mat;
     }
 }

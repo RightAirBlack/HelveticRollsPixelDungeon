@@ -4,6 +4,7 @@ using HelveticRolls.Core.Data;
 using HelveticRolls.Core.Commands;
 using HelveticRolls.Core.Items;
 using HelveticRollsPixelDungeon.Bootstrap;
+using HelveticRollsPixelDungeon.Rendering;
 
 namespace HelveticRollsPixelDungeon.UI;
 
@@ -52,7 +53,7 @@ public partial class InventoryDialog : Control
     // 原版 WndUseItem 叠层子窗
     private Control _useOverlay = null!;
     private PanelContainer _usePanel = null!;
-    private TextureRect _useIcon = null!;
+    private ItemSpriteControl _useIcon = null!;
     private Label _useTitle = null!;
     private PixelRichText _useDesc = null!;
     private VBoxContainer _useActionsContainer = null!;
@@ -174,11 +175,9 @@ public partial class InventoryDialog : Control
         header.AddThemeConstantOverride("separation", 8);
         box.AddChild(header);
 
-        _useIcon = new TextureRect
+        _useIcon = new ItemSpriteControl
         {
-            ExpandMode = TextureRect.ExpandModeEnum.IgnoreSize,
-            StretchMode = TextureRect.StretchModeEnum.KeepAspectCentered,
-            TextureFilter = TextureFilterEnum.Nearest
+            ScaleMode = ItemSpriteScaleMode.FitContainer
         };
         header.AddChild(_useIcon);
 
@@ -361,8 +360,9 @@ public partial class InventoryDialog : Control
 
     /// <summary>页签压住窗口下边框，左右各留一像素。未选中的图标上移两像素并裁去伸入窗口的部分。</summary>
     /// <param name="bags">主包在首位的容器列表。</param>
-    /// <param name="scale">窗口边框与页签共用的缩放倍数。</param>
-    private void BuildTabs(Bag[] bags, int scale)
+    /// <param name="chromeScale">窗口边框的缩放倍数。</param>
+    /// <param name="tabScale">页签本身的整倍缩放。</param>
+    private void BuildTabs(Bag[] bags, int chromeScale, int tabScale)
     {
         foreach (Node child in _tabs.GetChildren())
         {
@@ -371,12 +371,12 @@ public partial class InventoryDialog : Control
         }
         _tabInset.Visible = bags.Length > 1;
         if (!_tabInset.Visible) return;
-        PixelUiFactory.LayoutBottomTabs(_shell, _tabInset, _tabs, scale);
-        _tabScroll.CustomMinimumSize = new Vector2(0, 20 * scale);
+        PixelUiFactory.LayoutBottomTabs(_shell, _tabInset, _tabs, chromeScale, tabScale);
+        _tabScroll.CustomMinimumSize = new Vector2(0, 20 * tabScale);
         foreach (var bag in bags)
         {
             bool active = bag == _activeBag;
-            var tab = PixelUiFactory.CreateBottomTab(TabIcon(bag, scale), BagTitle(bag), active, scale, 20, new(10, 10));
+            var tab = PixelUiFactory.CreateBottomTab(TabIcon(bag, tabScale), BagTitle(bag), active, tabScale, 20, new(10, 10));
             _tabs.AddChild(tab);
             tab.Pressed += () =>
             {
@@ -410,11 +410,12 @@ public partial class InventoryDialog : Control
 
         // 动态计算绝对不越界的 slotSize（对照 WndBag.java 自适应循环收缩）
         int chromeScale = Math.Clamp(scale, 2, 3);
+        int tabScale = PixelUiFactory.GetTabScale(scale, chromeScale);
         int padX = 6 * chromeScale;
         int padY = 6 * chromeScale;
-        BuildTabs(bags, chromeScale);
+        BuildTabs(bags, chromeScale, tabScale);
         int headerH = 14 * scale;
-        int tabExtension = bags.Length > 1 ? 14 * chromeScale : 0;
+        int tabExtension = bags.Length > 1 ? 14 * tabScale : 0;
 
         float slotSize = (landscape ? 25f : 20f) * scale;
         float maxW = viewSize.X * 0.92f;
@@ -506,7 +507,7 @@ public partial class InventoryDialog : Control
         if (_activeBag.Owner is { } owner) unequipped.Insert(0, owner);
         for (int i = 0; i < unequipped.Count + _activeBag.FreeSlots; i++)
         {
-            var slotCtrl = new ItemSlotControl(slotSize, scale) { AllowSwing = true };
+            var slotCtrl = new ItemSlotControl(slotSize, scale);
             var item = i < unequipped.Count ? unequipped[i] : null;
             if (item == null)
             {
@@ -536,7 +537,7 @@ public partial class InventoryDialog : Control
 
     private void AddEquipOrPlaceholderSlot(ItemInstance? equipped, string placeholderFrame, string hint, float slotSize, int uiScale, int heroStr)
     {
-        var slot = new ItemSlotControl(slotSize, uiScale) { AllowSwing = true };
+        var slot = new ItemSlotControl(slotSize, uiScale);
         if (equipped != null)
         {
             bool selectable = IsItemSelectableInCurrentMode(equipped);
@@ -651,7 +652,8 @@ public partial class InventoryDialog : Control
         bool isEquipped = _session.Hero.Inventory.EquippedSlotOf(item) != null;
 
         // 1. IconTitle：物品图标 + 物品标题（含未鉴定外观与祝福颜色）
-        ItemDisplayHelper.BindInfoIcon(_useIcon, _app, item);
+        _useIcon.BindItem(item);
+        _useIcon.Visible = _useIcon.HasTexture;
 
         _useTitle.Text = FormatItemName(item);
         _useTitle.AddThemeColorOverride("font_color", ItemDisplayHelper.ResolveTitleColor(item, isEquipped));

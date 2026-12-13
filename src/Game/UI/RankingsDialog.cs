@@ -478,10 +478,11 @@ public partial class RankingsDialog : Control
     }
 
     /// <summary>共用背包的底部页签边框与裁切规则，排行榜按原版使用较高的页签容纳大图标。</summary>
-    /// <param name="scale">窗口边框缩放倍数。</param>
-    private void RefreshDetailTabs(int scale)
+    /// <param name="chromeScale">窗口边框缩放倍数。</param>
+    /// <param name="tabScale">页签自身的整倍缩放。</param>
+    private void RefreshDetailTabs(int chromeScale, int tabScale)
     {
-        PixelUiFactory.LayoutBottomTabs(_detailStack, _detailTabInset, _detailTabRow, scale);
+        PixelUiFactory.LayoutBottomTabs(_detailStack, _detailTabInset, _detailTabRow, chromeScale, tabScale);
         foreach (Node child in _detailTabRow.GetChildren())
         {
             _detailTabRow.RemoveChild(child);
@@ -491,8 +492,7 @@ public partial class RankingsDialog : Control
         {
             int index = i;
             var (icon, title) = DetailTabs[i];
-            var tab = PixelUiFactory.CreateBottomTab(PixelUiFactory.GetIcon(icon, scale),
-                _app.Text(title), i == _detailTab, scale, 25, new(17, 16));
+            var tab = PixelUiFactory.CreateBottomTab(icon, _app.Text(title), i == _detailTab, tabScale, 25);
             tab.Pressed += () =>
             {
                 if (_detailTab == index) return;
@@ -554,7 +554,7 @@ public partial class RankingsDialog : Control
         header.AddThemeConstantOverride("separation", 8);
         root.AddChild(header);
 
-        _itemInfoSlot = new ItemSlotControl(38f, 2) { AllowSwing = true };
+        _itemInfoSlot = new ItemSlotControl(38f, 2);
         header.AddChild(_itemInfoSlot);
 
         _itemInfoFallbackIcon = new TextureRect
@@ -606,16 +606,17 @@ public partial class RankingsDialog : Control
 
         var (viewSize, scale) = PixelUiFactory.MenuLayout(this);
         int chromeScale = Math.Clamp(scale, 2, 3);
+        int tabScale = PixelUiFactory.GetTabScale(scale, chromeScale);
 
         // 对照 WndRanking (115 x 144)：紧凑纵向面板 + 底部突出的纯图标页签
         float panelW = Math.Clamp(viewSize.X * 0.78f, 300f, 380f);
         float panelH = Math.Clamp(viewSize.Y * 0.70f, 360f, 446f);
         _detailScroll.ScrollVertical = 0;
         _detailPanel.CustomMinimumSize = new Vector2(
-            MathF.Min(panelW, viewSize.X - 24), MathF.Min(panelH, viewSize.Y - 25 * chromeScale - 16));
+            MathF.Min(panelW, viewSize.X - 24), MathF.Min(panelH, viewSize.Y - 25 * tabScale - 16));
         _detailPanel.AddThemeStyleboxOverride("panel",
             PixelUiFactory.GetChromeStyle(ChromeType.TabSet, chromeScale, Colors.White, 14, 12));
-        RefreshDetailTabs(chromeScale);
+        RefreshDetailTabs(chromeScale, tabScale);
 
         foreach (Node child in _detailBody.GetChildren())
         {

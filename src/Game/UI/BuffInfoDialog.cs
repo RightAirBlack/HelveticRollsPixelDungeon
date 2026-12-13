@@ -21,8 +21,7 @@ public partial class BuffInfoDialog : WndInfo
     protected override void ApplyLayout(AdaptiveWindowLayout layout)
     {
         if (_buff == null) return;
-        _iconRect.Texture = PixelUiFactory.GetBuffIcon(_buff, large: true, scale: layout.ChromeScale);
-        _iconRect.Visible = _iconRect.Texture != null;
+        SetIcon(PixelUiFactory.GetBuffIcon(_buff, large: true, scale: layout.ChromeScale));
         _iconRect.CustomMinimumSize = Vector2.One * (16f * layout.ChromeScale + 8f);
         _titleLabel.AddThemeFontSizeOverride("font_size", layout.FontSize + 4);
         _durationLabel.AddThemeFontSizeOverride("font_size", Math.Max(12, layout.FontSize - 3));

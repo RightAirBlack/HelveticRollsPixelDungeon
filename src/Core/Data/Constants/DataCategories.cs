@@ -24,6 +24,7 @@ public static class DataCategories
     public const string Scripts = "scripts";
     public const string SwingComponents = "swing_components";
     public const string SpriteEffects = "sprite_effects";
+    public const string EnchantmentEffects = "enchantment_effects";
     public const string Sprites = "sprites";
     public const string Music = "music";
     public const string UiIcons = "ui_icons";

@@ -14,7 +14,7 @@
 游戏启动时会自动创建并扫描 `user://mods/<mod_id>/` 目录下的外部 Mod，无需重新编译游戏本体。
 
 - **桌面端（Windows）**：`%APPDATA%\Godot\app_userdata\瑞士卷的像素地牢\mods\<mod_id>\`
-- **安卓端（免 Root）**：游戏内部使用 `ProjectSettings.GlobalizePath("user://mods")` 映射到应用专属外部存储目录（通常为 `Android/data/<包名>/files/mods/<mod_id>/`）并结合 `System.IO.Directory` 扫描子目录，玩家无需 Root 权限即可直接用系统文件管理器放入 Mod 文件夹。
+- **安卓端（免 Root）**：游戏内部通过应用专属外部存储目录（`getExternalFilesDir(null)/mods`，通常为 `/storage/emulated/0/Android/data/<包名>/files/mods/<mod_id>/`）扫描外部 Mod，Mod 内声明的 `user://mods/...` 贴图、图标与音频路径会在运行时自动映射到该外部目录，玩家无需 Root 权限即可直接用系统文件管理器放入 Mod 文件夹。
 
 一个典型的 Mod 目录结构：
 ```text
@@ -28,9 +28,10 @@ user://mods/my_awesome_mod/
 ├── facilities/*.json       # 可选，不可移动立体设施定义
 ├── buffs/*.json            # 可选，状态效果定义
 ├── loot_tables/*.json      # 可选，掉落表
-├── swing_components/*.json # 可选，摆动曲线与投影角度
-├── sprite_effects/*.json   # 可选，物品特效组件组合
-├── sprites/*.json          # 可选，图集切片与分辨率无关缩放配置
+├── swing_components/*.json    # 可选，摆动曲线与投影角度
+├── sprite_effects/*.json      # 可选，物品特效组件组合
+├── enchantment_effects/*.json # 可选，附魔默认及专属特效组件组合
+├── sprites/*.json             # 可选，图集切片与分辨率无关缩放配置
 ├── music/*.json            # 可选，Ogg Vorbis 背景音乐
 ├── ui_icons/*.json         # 可选，独立 UI 图标或图集中的矩形区域
 ├── richtext/*.json         # 可选，语义富文本样式覆盖
@@ -201,13 +202,15 @@ Mod 可以在 `sprites/*.json` 中为已有格子添加自己的帧名，物品�
 
 允许 `res://` 与 `user://mods/` 下的 .ogg，路径不能包含 `..`。Boss 曲使用 `extra.boss_bgm_id`。替换菜单音乐可用同 ID 覆盖 `base:theme_1` 的 `path`。重新加载数据包后，正在播放的 ID 会重新查表。
 
-### 3.6 物品特效组件
+### 3.6 物品与附魔特效组件
 
-在 `sprite_effects/items.json` 中按完整物品 ID 挂载组件。以下配置让已有物品 `demo:pendant` 在背包、装备格和信息窗中轻缓摆动。
+在 `sprite_effects/items.json` 中仅按真实物品 ID 挂载组件。以下配置让已有物品 `demo:pendant` 在背包、装备格和信息窗中轻缓摆动。
 
 ```json
 { "id": "demo:pendant", "components": ["base:swing_3d_gentle"] }
 ```
+
+附魔特效在 `enchantment_effects/*.json` 中配置：`base:default` 作为所有附魔的默认组件组合（参考[默认附魔特效配置](../data/base/enchantment_effects/default.json)），也可以按具体附魔 ID（如 `base:blazing`）单独覆写；将其 `components` 设为 `[]` 可关闭该附魔的特效。
 
 可以直接引用[基础包摆动组件](../data/base/swing_components/items.json)中的平滑款 `base:swing_3d_smooth`、灵动款 `base:swing_3d_lively` 或轻缓款 `base:swing_3d_gentle`。也可以在 Mod 的 `swing_components/items.json` 定义新组件，再把上例的组件 ID 换成 `demo:pendant_swing`。
 
@@ -217,9 +220,10 @@ Mod 可以在 `sprites/*.json` 中为已有格子添加自己的帧名，物品�
 
 - `period` 是完整往返的秒数，至少 0.1 秒。`angle_degrees` 是单侧转角，须大于 0° 且小于 45°。
 - `phase_warp` 取值在 (-0.5, 0.5) 之间。默认 0 为正弦摆动。正值加快经过正面，负值让正面停留更久，左右始终对称。
-- 单个组合最多挂一个摆动组件。物品自身的摆动优先于 `base:enchanted_items` 的共用摆动。参考[钢制手枪配置](../data/base/sprite_effects/items.json)。
-- `base:enchantment_glow` 仅在有有效附魔时发光。图鉴中已解锁的附魔占位图显示闪光，打开详情后同时摆动。
-- 同 ID 的 `components` 数组整体替换。空数组清除这一条配置的组件，其他来源的组件仍会生效。特效组合可用 `copy_from` 继承，物品本身的继承不会跨目录复制组合。
+- 单个组合最多挂一个摆动组件。物品自身的摆动优先于附魔组合（具体附魔 ID 或 `base:default`）的摆动。参考[钢制手枪配置](../data/base/sprite_effects/items.json)。
+- `base:enchantment_glow` 仅在有有效附魔时产生原版三角波染色发光（不含小闪点）。图鉴中已解锁的附魔占位图显示闪光，打开详情后同时摆动。
+- `base:twinkle_sparkle` 为独立小闪点组件，可在 `sprite_effects` 或 `enchantment_effects` 中按需挂载，为槽位/快捷栏提供星芒闪点、为地面物品提供微粒闪烁（有附魔时自动采用附魔色）。
+- 同 ID 的 `components` 数组整体替换。空数组清除这一条配置的组件，其他来源的组件仍会生效。特效组合可用 `copy_from` 继承，物品或附魔本身的继承不会跨目录复制组合。
 
 ## 4. i18n 与语义富文本（BBCode）
 - 语言文件 `i18n/zh_CN.json`、`i18n/en_US.json` 支持嵌套 JSON 或扁平 `"a.b.c"` 键，多 Mod 同名键按加载顺序覆盖。

@@ -247,7 +247,7 @@ public sealed record SwingComponentDef : Def
     public float PhaseWarp { get; init; }
 }
 
-/// <summary>以物品 ID 挂载组件，附魔共用组合在运行时与物品自身的组件合并。</summary>
+/// <summary>用于 sprite_effects（按物品 ID 挂载）和 enchantment_effects（按附魔 ID 或 base:default 挂载）的组件组合。</summary>
 public sealed record SpriteEffectDef : Def
 {
     public required ImmutableList<string> Components { get; init; }

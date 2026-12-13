@@ -4,6 +4,7 @@ using HelveticRolls.Core.Common;
 using HelveticRolls.Core.Data;
 using HelveticRolls.Core.Items;
 using HelveticRolls.Core.World;
+using HelveticRollsPixelDungeon.Rendering;
 
 namespace HelveticRollsPixelDungeon.UI;
 
@@ -24,31 +25,82 @@ public partial class DungeonSceneController
     private GridContainer SpriteGrid(VBoxContainer content)
     {
         var grid = new GridContainer { SizeFlagsHorizontal = SizeFlags.ShrinkCenter };
-        grid.AddThemeConstantOverride("h_separation", 10);
-        grid.AddThemeConstantOverride("v_separation", 10);
+        grid.AddThemeConstantOverride("h_separation", 6);
+        grid.AddThemeConstantOverride("v_separation", 6);
         content.AddChild(grid);
-        void Reflow() => grid.Columns = Math.Max(1, (int)((content.Size.X + 10) / (SpriteSize + 10)));
+        int cellSide = GridCellSize;
+        void Reflow() => grid.Columns = Math.Max(1, (int)((content.Size.X + 6) / (cellSide + 6)));
         content.Resized += Reflow;
         Reflow();
         return grid;
     }
 
-    private int SpriteSize => 16 * Math.Clamp(_uiScale, 2, 3);
+    private int GridIconScale => Math.Clamp(_uiScale, 2, 2);
+    private int GridCellSize => 16 * GridIconScale + 8;
+
+    private static readonly Color GridSlotBg = new(0x47 / 255f, 0x47 / 255f, 0x47 / 255f, 0x99 / 255f);
+
+    private (Button Button, ColorRect Bg) CreateGridCellButton(string tooltip, Action inspect)
+    {
+        var size = Vector2.One * GridCellSize;
+        var button = new Button
+        {
+            CustomMinimumSize = size,
+            TooltipText = tooltip,
+            MouseDefaultCursorShape = CursorShape.PointingHand,
+            FocusMode = FocusModeEnum.None,
+            Flat = true
+        };
+        var empty = new StyleBoxEmpty();
+        button.AddThemeStyleboxOverride("normal", empty);
+        button.AddThemeStyleboxOverride("hover", empty);
+        button.AddThemeStyleboxOverride("pressed", empty);
+        button.AddThemeStyleboxOverride("focus", empty);
+
+        var bg = new ColorRect
+        {
+            Color = GridSlotBg,
+            MouseFilter = MouseFilterEnum.Ignore
+        };
+        bg.SetAnchorsAndOffsetsPreset(LayoutPreset.FullRect);
+        button.AddChild(bg);
+
+        button.MouseEntered += () => bg.Modulate = new Color(1.35f, 1.35f, 1.35f, 1f);
+        button.MouseExited += () => bg.Modulate = Colors.White;
+        button.Pressed += inspect;
+        return (button, bg);
+    }
 
     private void AddSprite(GridContainer grid, Texture2D? icon, string name, Action inspect, bool hidden = false)
     {
-        var button = new TextureButton
-        {
-            TextureNormal = icon, TextureFilter = TextureFilterEnum.Nearest,
-            IgnoreTextureSize = true, StretchMode = TextureButton.StretchModeEnum.KeepAspectCentered,
-            CustomMinimumSize = Vector2.One * SpriteSize, TooltipText = name,
-            MouseDefaultCursorShape = CursorShape.PointingHand
-        };
+        var (button, _) = CreateGridCellButton(name, inspect);
         var tint = hidden ? new Color(0.62f, 0.76f, 1f, 0.75f) : Colors.White;
-        button.Modulate = tint;
-        button.MouseEntered += () => button.Modulate = tint * 1.35f;
-        button.MouseExited += () => button.Modulate = tint;
-        button.Pressed += inspect;
+        var sprite = new ItemSpriteControl
+        {
+            Size = Vector2.One * GridCellSize,
+            ScaleMode = ItemSpriteScaleMode.IntegerScale,
+            IconScale = GridIconScale,
+            Padding = 2f,
+            AllowSwing = false,
+            AllowTwinkle = false
+        };
+        sprite.BindPlainTexture(icon, tint);
+        button.AddChild(sprite);
+        grid.AddChild(button);
+    }
+
+    private void AddItemSprite(GridContainer grid, ItemDef def, Texture2D? icon, string tooltip, Action inspect)
+    {
+        var (button, _) = CreateGridCellButton(tooltip, inspect);
+        var sprite = new ItemSpriteControl
+        {
+            Size = Vector2.One * GridCellSize,
+            ScaleMode = ItemSpriteScaleMode.IntegerScale,
+            IconScale = GridIconScale,
+            Padding = 2f
+        };
+        sprite.BindPreview(icon, def.Id);
+        button.AddChild(sprite);
         grid.AddChild(button);
     }
 
@@ -72,11 +124,21 @@ public partial class DungeonSceneController
     /// <summary>显式设置只记住选择，首次从快捷栏进入则在确认后接续选格。</summary>
     /// <param name="item">工具实例。</param>
     /// <param name="kind">工具类型。</param>
+    /// <param name="filters">搜索框所在筛选栏。</param>
     /// <param name="content">滚动区。</param>
     /// <param name="error">空列表提示。</param>
     /// <param name="place">确认后是否立即放置。</param>
-    private void BuildPlacementGrid(ItemInstance item, DeveloperTool kind, VBoxContainer content, Label error, bool place)
+    private void BuildPlacementGrid(ItemInstance item, DeveloperTool kind, VBoxContainer filters, VBoxContainer content, Label error, bool place)
     {
+        var search = new LineEdit
+        {
+            PlaceholderText = _app.Text(DeveloperUi.SearchPlaceholder),
+            ClearButtonEnabled = true,
+            SizeFlagsHorizontal = SizeFlags.ExpandFill
+        };
+        StylePixelLineEdit(search);
+        filters.AddChild(search);
+
         var grid = SpriteGrid(content);
         void Select(bool accepted)
         {
@@ -85,31 +147,64 @@ public partial class DungeonSceneController
             if (place) BeginTargeting(item, TargetingActionKind.DeveloperPlacement);
         }
 
-        if (kind == DeveloperTool.MobSpawner)
+        var allMobs = kind == DeveloperTool.MobSpawner
+            ? _session.Database.Mobs.OrderBy(m => m.Id).ToArray()
+            : Array.Empty<MobDef>();
+        var allTiles = kind == DeveloperTool.TerrainEditor
+            ? Enum.GetValues<TerrainType>()
+            : Array.Empty<TerrainType>();
+
+        void Populate()
         {
-            foreach (var mob in _session.Database.Mobs.OrderBy(m => m.Id))
+            foreach (var child in grid.GetChildren())
             {
-                var icon = InfoSprites.Mob(_app, mob);
-                var name = _app.Text(mob.NameKey);
-                var tooltip = mob.Tags.Count == 0 ? name : name + " · " + string.Join(", ", mob.Tags);
-                AddSprite(grid, icon, tooltip + "\n" + mob.Id, () =>
-                    NewSelectionInfo().Open(icon, name, "$" + mob.DescriptionKey,
-                        () => Select(_session.SelectDeveloperMob(item.Id, mob.Id))));
+                grid.RemoveChild(child);
+                child.QueueFree();
             }
-        }
-        else
-        {
-            foreach (var tile in Enum.GetValues<TerrainType>())
+
+            string query = search.Text.Trim();
+            if (kind == DeveloperTool.MobSpawner)
             {
-                var icon = InfoSprites.Terrain(_app, tile, _session.Map.IsExitLocked);
-                var name = _app.Text(DeveloperUi.TerrainName(tile));
-                AddSprite(grid, icon, name, () =>
-                    NewSelectionInfo().Open(icon, name, "$" + DeveloperUi.TerrainDescription(tile),
-                        () => Select(_session.SelectDeveloperTerrain(item.Id, tile))),
-                    hidden: tile is TerrainType.SecretDoor or TerrainType.TrapHidden);
+                foreach (var mob in allMobs)
+                {
+                    var name = _app.Text(mob.NameKey);
+                    if (!string.IsNullOrEmpty(query)
+                        && !name.Contains(query, StringComparison.OrdinalIgnoreCase)
+                        && !mob.Id.Contains(query, StringComparison.OrdinalIgnoreCase)
+                        && !mob.Tags.Any(t => t.Contains(query, StringComparison.OrdinalIgnoreCase)))
+                        continue;
+
+                    var icon = InfoSprites.Mob(_app, mob);
+                    var tooltip = mob.Tags.Count == 0 ? name : name + " · " + string.Join(", ", mob.Tags);
+                    AddSprite(grid, icon, tooltip + "\n" + mob.Id, () =>
+                        NewSelectionInfo().Open(icon, name, "$" + mob.DescriptionKey,
+                            () => Select(_session.SelectDeveloperMob(item.Id, mob.Id))));
+                }
             }
+            else
+            {
+                foreach (var tile in allTiles)
+                {
+                    var name = _app.Text(DeveloperUi.TerrainName(tile));
+                    if (!string.IsNullOrEmpty(query)
+                        && !name.Contains(query, StringComparison.OrdinalIgnoreCase)
+                        && !tile.ToString().Contains(query, StringComparison.OrdinalIgnoreCase))
+                        continue;
+
+                    var icon = InfoSprites.Terrain(_app, tile, _session.Map.IsExitLocked);
+                    AddSprite(grid, icon, name, () =>
+                        NewSelectionInfo().Open(icon, name, "$" + DeveloperUi.TerrainDescription(tile),
+                            () => Select(_session.SelectDeveloperTerrain(item.Id, tile))),
+                        hidden: tile is TerrainType.SecretDoor or TerrainType.TrapHidden);
+                }
+            }
+
+            error.Visible = grid.GetChildCount() == 0;
+            if (error.Visible) error.Text = _app.Text(DeveloperUi.Empty);
         }
-        if (grid.GetChildCount() == 0) ShowDeveloperError(error, DeveloperUi.Empty);
+
+        search.TextChanged += _ => Populate();
+        Populate();
     }
 
     /// <summary>保留选格模式直到主动取消。整层重建会同时更新相邻墙面、水岸和 16×32 设施上下层，并同步迷雾和角色。</summary>
@@ -143,28 +238,73 @@ public partial class DungeonSceneController
         var prompt = tool == DeveloperTool.MobSpawner ? DeveloperUi.TargetMob : DeveloperUi.TargetTerrain;
         _examineLabel.Text = _app.Text(prompt);
         if (_session.DeveloperSelectionKey(tool) is { } key) _examineLabel.Text += " · " + _app.Text(key);
+        _examineSwitchBtn.Visible = true;
         _examineBanner.Visible = true;
     }
 
     private void BuildItemSpawner(ItemInstance item, VBoxContainer filters, VBoxContainer content, Label error)
     {
-        var groups = _session.Database.Items.Where(GameSession.CanGenerate).OrderBy(d => d.Id)
-            .GroupBy(d => d.Category).OrderBy(g => g.Key).ToArray();
-        if (groups.Length == 0)
+        var allItems = _session.Database.Items.Where(GameSession.CanGenerate).OrderBy(d => d.Id).ToArray();
+        if (allItems.Length == 0)
         {
             ShowDeveloperError(error, DeveloperUi.Empty);
             return;
         }
 
-        var category = new OptionButton { FitToLongestItem = false, ClipText = true };
-        filters.AddChild(category);
-        category.TooltipText = _app.Text(DeveloperUi.Category);
-        foreach (var group in groups)
+        var groups = allItems.GroupBy(d => d.Category).OrderBy(g => g.Key).ToArray();
+        string? selectedCategory = null;
+
+        var topBar = new HBoxContainer();
+        topBar.AddThemeConstantOverride("separation", 6);
+        filters.AddChild(topBar);
+
+        var search = new LineEdit
         {
-            string key = DeveloperUi.CategoryPrefix + group.Key;
-            string label = _app.Text(key);
-            category.AddItem(label == key ? group.Key : label);
+            PlaceholderText = _app.Text(DeveloperUi.SearchPlaceholder),
+            ClearButtonEnabled = true,
+            SizeFlagsHorizontal = SizeFlags.ExpandFill
+        };
+        StylePixelLineEdit(search);
+        topBar.AddChild(search);
+
+        var keepOpen = PixelUiFactory.CreatePixelCheckBox(
+            _app.Text(DeveloperUi.KeepOpen),
+            _devKeepSpawnerOpen,
+            2,
+            value => _devKeepSpawnerOpen = value);
+        keepOpen.SizeFlagsHorizontal = SizeFlags.ShrinkEnd;
+        keepOpen.CustomMinimumSize = new Vector2(116f, 32f);
+        topBar.AddChild(keepOpen);
+
+        var categoryFlow = new HFlowContainer();
+        categoryFlow.AddThemeConstantOverride("h_separation", 4);
+        categoryFlow.AddThemeConstantOverride("v_separation", 4);
+        filters.AddChild(categoryFlow);
+
+        var categoryButtons = new List<(string? Category, Button Button)>();
+        Button MakeCategoryButton(string label, string? catKey)
+        {
+            var btn = new Button
+            {
+                Text = label,
+                FocusMode = FocusModeEnum.None
+            };
+            btn.AddThemeFontSizeOverride("font_size", 13);
+            categoryButtons.Add((catKey, btn));
+            categoryFlow.AddChild(btn);
+            return btn;
         }
+
+        void RefreshCategoryStyles()
+        {
+            foreach (var (catKey, btn) in categoryButtons)
+            {
+                bool active = string.Equals(catKey, selectedCategory, StringComparison.Ordinal);
+                PixelUiFactory.ApplyButtonChrome(btn, active ? ChromeType.RedButton : ChromeType.GreyButton, 2, 6, 3);
+                btn.AddThemeColorOverride("font_color", active ? new Color(1f, 0.94f, 0.45f) : Colors.White);
+            }
+        }
+
         var grid = SpriteGrid(content);
         void Populate()
         {
@@ -173,15 +313,46 @@ public partial class DungeonSceneController
                 grid.RemoveChild(child);
                 child.QueueFree();
             }
-            foreach (var def in groups[category.Selected])
+
+            string query = search.Text.Trim();
+            foreach (var def in allItems)
             {
+                if (selectedCategory != null && def.Category != selectedCategory) continue;
+                string name = _app.Text(def.NameKey);
+                if (!string.IsNullOrEmpty(query)
+                    && !name.Contains(query, StringComparison.OrdinalIgnoreCase)
+                    && !def.Id.Contains(query, StringComparison.OrdinalIgnoreCase))
+                    continue;
+
                 var icon = InfoSprites.Item(_app, def);
-                var name = _app.Text(def.NameKey);
-                AddSprite(grid, icon, name + "\n" + def.Id, () => InspectSpawnItem(item, def, icon, name));
+                AddItemSprite(grid, def, icon, name + "\n" + def.Id, () => InspectSpawnItem(item, def, icon, name));
             }
+            error.Visible = grid.GetChildCount() == 0;
+            if (error.Visible) error.Text = _app.Text(DeveloperUi.Empty);
         }
-        category.ItemSelected += _ => Populate();
-        category.Select(0);
+
+        MakeCategoryButton(_app.Text(DeveloperUi.AllCategories), null).Pressed += () =>
+        {
+            selectedCategory = null;
+            RefreshCategoryStyles();
+            Populate();
+        };
+        foreach (var group in groups)
+        {
+            string key = DeveloperUi.CategoryPrefix + group.Key;
+            string loc = _app.Text(key);
+            string label = loc == key ? group.Key : loc;
+            string catId = group.Key;
+            MakeCategoryButton(label, catId).Pressed += () =>
+            {
+                selectedCategory = catId;
+                RefreshCategoryStyles();
+                Populate();
+            };
+        }
+
+        search.TextChanged += _ => Populate();
+        RefreshCategoryStyles();
         Populate();
     }
 
@@ -194,38 +365,146 @@ public partial class DungeonSceneController
     {
         var info = NewSelectionInfo();
         var fields = new VBoxContainer();
+        fields.AddThemeConstantOverride("separation", 6);
+
         LineEdit Number(string key, string value)
         {
             var row = new HBoxContainer();
+            row.AddThemeConstantOverride("separation", 8);
             fields.AddChild(row);
             row.AddChild(new Label { Text = _app.Text(key), SizeFlagsHorizontal = SizeFlags.ExpandFill });
-            var input = new LineEdit { Text = value, SelectAllOnFocus = true, CustomMinimumSize = new Vector2(80, 0) };
+            var input = new LineEdit { Text = value, SelectAllOnFocus = true, CustomMinimumSize = new Vector2(88, 0) };
+            StylePixelLineEdit(input);
             row.AddChild(input);
             return input;
         }
+
         var count = def.Stackable ? Number(DeveloperUi.Count, "1") : null;
         var level = def.CanUpgrade ? Number(DeveloperUi.Upgrade, "0") : null;
-        var known = new CheckBox
+
+        bool knownValue = def.Identified || _session.IdentificationState.IsTypeIdentified(def.Id);
+        var knownCheck = PixelUiFactory.CreatePixelCheckBox(
+            _app.Text(DeveloperUi.Identified),
+            knownValue,
+            2,
+            value => knownValue = value);
+        knownCheck.Disabled = !_session.CanChooseIdentification(def);
+        fields.AddChild(knownCheck);
+
+        var selectedBlessing = BlessedType.Normal;
+        if (def.CanBeCursed)
         {
-            Text = _app.Text(DeveloperUi.Identified),
-            Disabled = !_session.CanChooseIdentification(def),
-            ButtonPressed = def.Identified || _session.IdentificationState.IsTypeIdentified(def.Id)
-        };
-        fields.AddChild(known);
-        var cursed = new CheckBox { Text = _app.Text(DeveloperUi.Cursed), Visible = def.CanBeCursed };
-        fields.AddChild(cursed);
-        info.Open(icon, name, "$" + def.DescriptionKey, () =>
+            fields.AddChild(new Label { Text = _app.Text(DeveloperUi.Blessing) });
+            var blessingFlow = new HFlowContainer();
+            blessingFlow.AddThemeConstantOverride("h_separation", 4);
+            blessingFlow.AddThemeConstantOverride("v_separation", 4);
+            fields.AddChild(blessingFlow);
+
+            var blessingButtons = new List<(BlessedType Type, Button Button)>();
+            void RefreshBlessings()
+            {
+                foreach (var (type, btn) in blessingButtons)
+                {
+                    bool active = type == selectedBlessing;
+                    PixelUiFactory.ApplyButtonChrome(btn, active ? ChromeType.RedButton : ChromeType.GreyButton, 2, 6, 3);
+                    Color col = type switch
+                    {
+                        BlessedType.Cursed => ItemDisplayHelper.ColorCursed,
+                        BlessedType.Blessed => ItemDisplayHelper.ColorBlessed,
+                        BlessedType.Divine => ItemDisplayHelper.ColorDivine,
+                        _ => Colors.White
+                    };
+                    btn.AddThemeColorOverride("font_color", col);
+                }
+            }
+
+            foreach (var type in Enum.GetValues<BlessedType>())
+            {
+                var btn = new Button
+                {
+                    Text = ItemDisplayHelper.FormatBlessing(_app, type),
+                    FocusMode = FocusModeEnum.None
+                };
+                btn.AddThemeFontSizeOverride("font_size", 13);
+                btn.Pressed += () =>
+                {
+                    selectedBlessing = type;
+                    RefreshBlessings();
+                };
+                blessingButtons.Add((type, btn));
+                blessingFlow.AddChild(btn);
+            }
+            RefreshBlessings();
+        }
+
+        var compatibleEnchants = _session.GetCompatibleEnchantments(def);
+        EnchantmentDef? selectedEnchant = !string.IsNullOrWhiteSpace(def.DefaultEnchantmentId)
+            ? compatibleEnchants.FirstOrDefault(e => e.Id == def.DefaultEnchantmentId)
+            : null;
+
+        if (compatibleEnchants.Count > 0)
+        {
+            fields.AddChild(new Label { Text = _app.Text(DeveloperUi.Enchantment) });
+            var enchantFlow = new HFlowContainer();
+            enchantFlow.AddThemeConstantOverride("h_separation", 4);
+            enchantFlow.AddThemeConstantOverride("v_separation", 4);
+            fields.AddChild(enchantFlow);
+
+            var enchantButtons = new List<(EnchantmentDef? Enchant, Button Button)>();
+            void RefreshEnchants()
+            {
+                foreach (var (ench, btn) in enchantButtons)
+                {
+                    bool active = ench?.Id == selectedEnchant?.Id;
+                    PixelUiFactory.ApplyButtonChrome(btn, active ? ChromeType.RedButton : ChromeType.GreyButton, 2, 6, 3);
+                    Color textCol = ench != null
+                        ? Color.FromString(ench.ColorHex, Colors.White)
+                        : Colors.White;
+                    btn.AddThemeColorOverride("font_color", textCol);
+                }
+            }
+
+            Button AddEnchantOption(EnchantmentDef? ench, string text)
+            {
+                var btn = new Button { Text = text, FocusMode = FocusModeEnum.None };
+                btn.AddThemeFontSizeOverride("font_size", 13);
+                btn.Pressed += () =>
+                {
+                    selectedEnchant = ench;
+                    RefreshEnchants();
+                    info.UpdatePreview(icon, def.Id, selectedEnchant);
+                };
+                enchantButtons.Add((ench, btn));
+                enchantFlow.AddChild(btn);
+                return btn;
+            }
+
+            AddEnchantOption(null, _app.Text(DeveloperUi.EnchantmentNone));
+            foreach (var ench in compatibleEnchants)
+                AddEnchantOption(ench, _app.Text(ench.NameKey));
+            RefreshEnchants();
+        }
+
+        info.OpenPreview(icon, def.Id, selectedEnchant, name, "$" + def.DescriptionKey, () =>
         {
             if (!int.TryParse(count?.Text ?? "1", out int quantity) || !int.TryParse(level?.Text ?? "0", out int upgrade)
-                || !_session.GenerateDeveloperItem(item.Id, def.Id, quantity, upgrade, known.ButtonPressed,
-                    cursed.ButtonPressed, out bool dropped))
+                || !_session.GenerateDeveloperItem(item.Id, def.Id, quantity, upgrade, knownValue,
+                    selectedBlessing, selectedEnchant?.Id, out bool dropped))
             {
                 info.ShowError(DeveloperUi.InvalidItem);
                 return;
             }
             AppendLog("$" + (dropped ? DeveloperUi.Dropped : DeveloperUi.Packed),
                 new { item = $"${def.NameKey}", count = quantity });
-            FinishDeveloperAction();
+            if (_devKeepSpawnerOpen)
+            {
+                info.Close();
+                RefreshAfterDeveloperAction(closeDialog: false);
+            }
+            else
+            {
+                FinishDeveloperAction();
+            }
         }, fields);
     }
 }

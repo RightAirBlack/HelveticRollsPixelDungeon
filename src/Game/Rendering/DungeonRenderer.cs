@@ -49,13 +49,12 @@ public partial class DungeonRenderer : Node2D
     private readonly Dictionary<GridPoint, List<CanvasItem>> _cellVisuals = [];
 
     private readonly Dictionary<string, FacilityVisual> _facilityNodes = [];
-    private readonly Dictionary<string, (Node2D Root, Sprite2D Sprite, ItemVisualEffects.ItemGlowSpec? Glow)> _itemNodes = [];
+    private readonly Dictionary<string, ItemSprite2D> _itemNodes = [];
     private readonly Dictionary<string, ActorVisual> _actorNodes = [];
     private readonly Dictionary<GridPoint, ColorRect> _chargeOverlays = [];
     private readonly List<IDisposable> _subscriptions = [];
 
     private float _pulseTime;
-    private float _itemSparkleTimer;
     private float _chargeParticleTimer;
     private bool _isHeroSleeping;
     private Sprite2D _sleepIcon = null!;
@@ -290,24 +289,6 @@ public partial class DungeonRenderer : Node2D
                             _particles.EmitParticle(bossVis.Root.Position + new Vector2(0f, -6f), ParticleKind.Shadow, 1);
                         }
                     }
-                }
-            }
-        }
-
-        // 地面带特效物品周期性冒出微粒闪烁。
-        _itemSparkleTimer -= dt;
-        if (_itemSparkleTimer <= 0f)
-        {
-            _itemSparkleTimer = 0.35f;
-            if (_session != null)
-            {
-                foreach (var entry in _itemNodes.Values)
-                {
-                    if (!entry.Root.Visible || entry.Glow is not { SparkleKind: { } kind }) continue;
-                    var cell = WorldToGrid(entry.Root.Position);
-                    if (!_session.Hero.FieldOfView.Contains(cell)) continue;
-                    if (Random.Shared.NextDouble() < 0.45)
-                        _particles.EmitParticle(entry.Root.Position + new Vector2(0f, -2f), kind, 1);
                 }
             }
         }
@@ -815,43 +796,29 @@ public partial class DungeonRenderer : Node2D
             var inst = _session!.GroundItem(gi.ItemInstanceId);
             if (!_itemNodes.TryGetValue(gi.ItemInstanceId, out var node))
             {
-                var root = new Node2D { Name = $"Item_{gi.ItemInstanceId}" };
-                var sprite = new Sprite2D { Centered = false, TextureFilter = TextureFilterEnum.Nearest };
-                root.AddChild(sprite);
-                _itemLayer.AddChild(root);
-                _itemLayer.MoveChild(root, 0);
-                node = (root, sprite, null);
+                node = new ItemSprite2D
+                {
+                    Name = $"Item_{gi.ItemInstanceId}",
+                    OnEmitTwinkle = (pos, kind) =>
+                    {
+                        if (_session != null && _session.Hero.FieldOfView.Contains(WorldToGrid(pos)))
+                            _particles.EmitParticle(pos, kind, 1);
+                    }
+                };
+                _itemLayer.AddChild(node);
+                _itemLayer.MoveChild(node, 0);
+                _itemNodes[gi.ItemInstanceId] = node;
             }
 
-            bool explored = map.Explored[map.Index(gi.Position)];
-            node.Root.Visible = explored;
-            node.Sprite.Modulate = inst.FuseRemaining > 0
-                ? new Color(1.35f, 0.52f, 0.42f, 1f)
-                : Colors.White;
-
-            var effects = ItemVisualEffects.Resolve(inst);
-            node.Sprite.Material = ItemVisualEffects.GetMaterial(effects);
-            node.Glow = effects.Glow;
-            _itemNodes[gi.ItemInstanceId] = node;
-
-            var rawTexture = ItemDisplayHelper.ResolveItemIcon(_app, inst);
-            var texture = (Texture2D?)PixelUiFactory.GetTrimmedTexture(rawTexture) ?? rawTexture;
-            node.Sprite.Texture = texture;
-            if (texture == null) continue;
-
-            float scale = Math.Min(1f, TileSizePx / (float)Math.Max(texture.GetWidth(), texture.GetHeight()));
-            float width = texture.GetWidth() * scale;
-            float height = texture.GetHeight() * scale;
-            float raise = TileSizePx * (5f / 16f) + Math.Max(0f, TileSizePx / 2f - height);
-            node.Root.Position = GridToWorldCenter(gi.Position);
-            node.Sprite.Scale = Vector2.One * scale;
-            node.Sprite.Position = new Vector2(MathF.Round(-width / 2f), MathF.Round(TileSizePx / 2f - height - raise));
+            node.Visible = map.Explored[map.Index(gi.Position)];
+            node.Position = GridToWorldCenter(gi.Position);
+            node.BindItem(inst, TileSizePx);
         }
 
         foreach (string stale in _itemNodes.Keys.Where(k => !seen.Contains(k)).ToArray())
         {
-            _itemNodes[stale].Root.Hide();
-            _itemNodes[stale].Root.QueueFree();
+            _itemNodes[stale].Hide();
+            _itemNodes[stale].QueueFree();
             _itemNodes.Remove(stale);
         }
     }

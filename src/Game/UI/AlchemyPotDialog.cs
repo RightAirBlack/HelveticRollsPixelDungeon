@@ -471,7 +471,7 @@ public partial class AlchemyPotDialog : Control
         header.AddThemeConstantOverride("separation", 8);
         box.AddChild(header);
 
-        var slot = new ItemSlotControl(MathF.Max(32f, 18f * scale), Math.Max(1, scale - 1)) { AllowSwing = true };
+        var slot = new ItemSlotControl(MathF.Max(32f, 18f * scale), Math.Max(1, scale - 1));
         slot.BindCustomVisual(tex, corner, new Color(0x47 / 255f, 0x47 / 255f, 0x47 / 255f, 0x99 / 255f), Colors.White, Colors.White, clickable: false, itemId: itemId);
         header.AddChild(slot);
 

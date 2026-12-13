@@ -65,7 +65,9 @@ public static partial class PixelUiFactory
 
         if (img == null)
         {
-            string abs = ProjectSettings.GlobalizePath(resPath);
+            string abs = resPath.StartsWith("user://", StringComparison.OrdinalIgnoreCase)
+                ? (GameApp.Instance.Files?.ResolvePhysicalPath(resPath) ?? ProjectSettings.GlobalizePath(resPath))
+                : ProjectSettings.GlobalizePath(resPath);
             if (File.Exists(abs))
             {
                 var loaded = Image.LoadFromFile(abs);
@@ -189,17 +191,43 @@ public static partial class PixelUiFactory
         return style;
     }
 
+    /// <summary>TabWindow 页签倍率：手机与格子同倍率便于触摸，桌面沿用边框倍率。</summary>
+    /// <param name="uiScale">界面像素倍率。</param>
+    /// <param name="chromeScale">窗口边框倍率。</param>
+    /// <returns>页签自身的整数倍率。</returns>
+    public static int GetTabScale(int uiScale, int chromeScale) =>
+        GamePlatform.IsAndroid ? Math.Max(chromeScale, uiScale) : chromeScale;
+
     /// <summary>让底部页签压住窗口下边框，左右各留一个逻辑像素，等宽分配剩余空间。</summary>
     /// <param name="shell">依次容纳窗口与页签的纵向布局。</param>
     /// <param name="inset">页签行的外边距。</param>
     /// <param name="row">图标页签行。</param>
     /// <param name="scale">窗口边框的整倍缩放。</param>
-    public static void LayoutBottomTabs(VBoxContainer shell, MarginContainer inset, HBoxContainer row, int scale)
+    /// <param name="tabScale">页签自身的整倍缩放，默认与边框一致。</param>
+    public static void LayoutBottomTabs(VBoxContainer shell, MarginContainer inset, HBoxContainer row, int scale, int tabScale = 0)
     {
+        int effectiveTabScale = tabScale > 0 ? tabScale : scale;
         shell.AddThemeConstantOverride("separation", -6 * scale);
-        inset.AddThemeConstantOverride("margin_left", scale);
-        inset.AddThemeConstantOverride("margin_right", scale);
-        row.AddThemeConstantOverride("separation", scale);
+        inset.AddThemeConstantOverride("margin_left", effectiveTabScale);
+        inset.AddThemeConstantOverride("margin_right", effectiveTabScale);
+        row.AddThemeConstantOverride("separation", effectiveTabScale);
+    }
+
+    /// <summary>按内置图标的真实逻辑尺寸构建底部页签，避免缩放时发生非整数拉伸。</summary>
+    /// <param name="icon">内置 UI 图标枚举。</param>
+    /// <param name="title">悬停时显示的本地化名称。</param>
+    /// <param name="active">是否为当前页。</param>
+    /// <param name="scale">页签自身的整倍缩放。</param>
+    /// <param name="height">页签逻辑高度。</param>
+    /// <returns>可绑定点击事件的等宽页签。</returns>
+    public static Button CreateBottomTab(UiIcon icon, string title, bool active, int scale, int height)
+    {
+        var tex = GetIcon(icon, scale);
+        int divisor = Math.Max(1, scale);
+        Vector2I iconSize = tex != null
+            ? new Vector2I(Math.Max(1, tex.GetWidth() / divisor), Math.Max(1, tex.GetHeight() / divisor))
+            : new Vector2I(16, 16);
+        return CreateBottomTab(tex, title, active, scale, height, iconSize);
     }
 
     /// <summary>选中图标与窗口连成一体，未选中图标上移并裁去伸入窗口的部分。</summary>

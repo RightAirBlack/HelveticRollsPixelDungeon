@@ -281,8 +281,12 @@ public partial class AudioManager : Node
     {
         if (_cache.TryGetValue(resPath, out var cached)) return cached;
         AudioStream? loaded;
-        if (resPath.StartsWith("user://", StringComparison.Ordinal))
-            loaded = Godot.FileAccess.FileExists(resPath) ? AudioStreamOggVorbis.LoadFromFile(resPath) : null;
+        if (resPath.StartsWith("user://", StringComparison.OrdinalIgnoreCase))
+        {
+            string resolved = GameApp.Instance.Files?.ResolvePhysicalPath(resPath)
+                ?? ProjectSettings.GlobalizePath(resPath);
+            loaded = File.Exists(resolved) ? AudioStreamOggVorbis.LoadFromFile(resolved) : null;
+        }
         else
             loaded = ResourceLoader.Exists(resPath) ? ResourceLoader.Load<AudioStream>(resPath) : null;
         if (loaded != null) _cache[resPath] = loaded;

@@ -37,6 +37,7 @@ public sealed class ModLoader(IDataFileProvider files)
         {
             SwingComponents = Registry<SwingComponentDef>(DataCategories.SwingComponents, packages),
             SpriteEffects = Registry<SpriteEffectDef>(DataCategories.SpriteEffects, packages),
+            EnchantmentEffects = Registry<SpriteEffectDef>(DataCategories.EnchantmentEffects, packages),
             Music = Registry<MusicDef>(DataCategories.Music, packages),
             UiIcons = Registry<UiIconDef>(DataCategories.UiIcons, packages),
             Enchantments = Registry<EnchantmentDef>(DataCategories.Enchantments, packages),
@@ -46,13 +47,13 @@ public sealed class ModLoader(IDataFileProvider files)
             Changelogs = Registry<ChangelogVersionDef>(DataCategories.Changelogs, packages),
             Facilities = Registry<FacilityDef>(DataCategories.Facilities, packages)
         };
-        // 先合并全部数据包，再解析组件，允许物品引用其他包提供的摆动。
-        foreach (var effect in database.SpriteEffects)
+        // 先合并全部数据包，再解析组件，允许物品和附魔引用其他包提供的摆动。
+        foreach (var effect in database.SpriteEffects.Concat(database.EnchantmentEffects))
         {
             bool hasSwing = false;
             foreach (var id in effect.Components)
             {
-                if (id == SpriteEffectIds.EnchantmentGlow) continue;
+                if (SpriteEffectIds.IsBuiltInComponent(id)) continue;
                 if (!database.SwingComponents.TryGet(id, out _))
                     throw new InvalidDataException($"{effect.Id}: Unknown sprite effect component '{id}'.");
                 if (hasSwing)
@@ -282,7 +283,7 @@ public sealed class ModLoader(IDataFileProvider files)
                     throw new InvalidDataException($"{entry.Path} ({pair.Key}): Emoji scale must be positive and finite.");
             }
             // 投影只检查相邻列，转角须小于 45°。相位导数必须始终为正，避免中途反转。
-            if (def is SwingComponentDef swing && (swing.Id == SpriteEffectIds.EnchantmentGlow ||
+            if (def is SwingComponentDef swing && (SpriteEffectIds.IsBuiltInComponent(swing.Id) ||
                 !float.IsFinite(swing.Period) || swing.Period < 0.1f ||
                 !float.IsFinite(swing.AngleDegrees) || swing.AngleDegrees is <= 0f or >= 45f ||
                 !float.IsFinite(swing.PhaseWarp) || Math.Abs(swing.PhaseWarp) >= 0.5f))

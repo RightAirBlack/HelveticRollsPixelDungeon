@@ -18,11 +18,11 @@ public partial class SettingsDialog : Control
 
     private VBoxContainer _shell = null!;
     private PanelContainer _panel = null!;
+    private MarginContainer _tabInset = null!;
     private HBoxContainer _tabBar = null!;
     private ScrollContainer _scroll = null!;
     private VBoxContainer _tabContent = null!;
     private KeyBindingsDialog _keyBindingsDialog = null!;
-    private readonly List<(Button Btn, TextureRect Icon)> _tabButtons = [];
 
     public event Action? Closed;
     public event Action? DataReloaded;
@@ -49,9 +49,12 @@ public partial class SettingsDialog : Control
         _panel = new PanelContainer { MouseFilter = MouseFilterEnum.Stop };
         _shell.AddChild(_panel);
 
+        _tabInset = new MarginContainer { MouseFilter = MouseFilterEnum.Ignore };
+        _shell.AddChild(_tabInset);
+
         _tabBar = new HBoxContainer { Alignment = BoxContainer.AlignmentMode.Center, MouseFilter = MouseFilterEnum.Ignore };
         _tabBar.AddThemeConstantOverride("separation", 2);
-        _shell.AddChild(_tabBar);
+        _tabInset.AddChild(_tabBar);
 
         _scroll = new ScrollContainer
         {
@@ -125,23 +128,26 @@ public partial class SettingsDialog : Control
             viewSize, scale, ChromeType.TabSet, chromeScale, baseLogicalW, measuredContentW, 0.92f);
 
         float targetH = landscape ? 176f * scale : 210f * scale;
+        int tabScale = PixelUiFactory.GetTabScale(scale, chromeScale);
         float maxH = GamePlatform.IsAndroid
-            ? MathF.Min(viewSize.Y - 19 * chromeScale - 16, viewSize.Y * 0.84f)
+            ? MathF.Min(viewSize.Y - 19 * tabScale - 16, viewSize.Y * 0.84f)
             : MathF.Max(260f, viewSize.Y * 0.84f);
         float panelH = MathF.Min(targetH, maxH);
 
-        _shell.AddThemeConstantOverride("separation", -6 * chromeScale);
         _panel.CustomMinimumSize = new Vector2(panelW, panelH);
         _panel.AddThemeStyleboxOverride("panel",
             PixelUiFactory.GetChromeStyle(ChromeType.TabSet, chromeScale));
 
-        BuildTabButtons(scale, panelW);
+        BuildTabButtons(scale, chromeScale, tabScale);
     }
 
-    private void BuildTabButtons(int scale, float panelW)
+    private void BuildTabButtons(int scale, int chromeScale, int tabScale)
     {
-        foreach (Node child in _tabBar.GetChildren()) child.QueueFree();
-        _tabButtons.Clear();
+        foreach (Node child in _tabBar.GetChildren())
+        {
+            _tabBar.RemoveChild(child);
+            child.QueueFree();
+        }
 
         var tabIcons = new[]
         {
@@ -153,71 +159,18 @@ public partial class SettingsDialog : Control
             UiIcon.Langs
         };
 
-        int chromeScale = Math.Clamp(scale, 2, 3);
-        int iconScale = Math.Clamp(scale, 2, 4);
-        _tabBar.AddThemeConstantOverride("separation", chromeScale);
-
-        // 对照 WndTabbed.layoutTabs(): 宽度扣掉两侧透明边缘，均分 6 个页签
-        float fullWidth = panelW - 2f * chromeScale;
-        float tabW = MathF.Max(36f, MathF.Floor((fullWidth - (tabIcons.Length - 1) * chromeScale) / tabIcons.Length));
-        float tabH = 25f * chromeScale;
+        PixelUiFactory.LayoutBottomTabs(_shell, _tabInset, _tabBar, chromeScale, tabScale);
 
         for (int i = 0; i < tabIcons.Length; i++)
         {
             int idx = i;
-            var btn = new Button
-            {
-                CustomMinimumSize = new Vector2(tabW, tabH),
-                FocusMode = FocusModeEnum.None,
-                MouseFilter = MouseFilterEnum.Stop
-            };
-            var icon = new TextureRect
-            {
-                Texture = PixelUiFactory.GetIcon(tabIcons[i], iconScale),
-                StretchMode = TextureRect.StretchModeEnum.KeepCentered,
-                TextureFilter = TextureFilterEnum.Nearest,
-                MouseFilter = MouseFilterEnum.Ignore
-            };
-            icon.SetAnchorsPreset(LayoutPreset.FullRect);
-            btn.AddChild(icon);
-
+            var btn = PixelUiFactory.CreateBottomTab(tabIcons[i], "", i == LastTabIndex, tabScale, 25);
             btn.Pressed += () =>
             {
                 LastTabIndex = idx;
                 RebuildLayout();
             };
-            _tabButtons.Add((btn, icon));
             _tabBar.AddChild(btn);
-        }
-        UpdateTabHighlight(scale);
-    }
-
-    private void UpdateTabHighlight(int scale)
-    {
-        int chromeScale = Math.Clamp(scale, 2, 3);
-        for (int i = 0; i < _tabButtons.Count; i++)
-        {
-            bool selected = i == LastTabIndex;
-            var (btn, icon) = _tabButtons[i];
-
-            ChromeType chrome = selected ? ChromeType.TabSelected : ChromeType.TabUnselected;
-            Color normalTint = Colors.White;
-            Color hoverTint = selected ? Colors.White : new Color(1.12f, 1.12f, 1.15f, 1f);
-            Color pressedTint = selected ? Colors.White : new Color(1.22f, 1.22f, 1.25f, 1f);
-
-            var normal = PixelUiFactory.GetChromeStyle(chrome, chromeScale, normalTint, 2, 2);
-            var hover = PixelUiFactory.GetChromeStyle(chrome, chromeScale, hoverTint, 2, 2);
-            var pressed = PixelUiFactory.GetChromeStyle(chrome, chromeScale, pressedTint, 2, 2);
-
-            btn.AddThemeStyleboxOverride("normal", normal);
-            btn.AddThemeStyleboxOverride("hover", hover);
-            btn.AddThemeStyleboxOverride("focus", normal);
-            btn.AddThemeStyleboxOverride("pressed", pressed);
-            btn.AddThemeStyleboxOverride("disabled", normal);
-            btn.Modulate = Colors.White;
-
-            icon.Modulate = selected ? Colors.White : new Color(1f, 1f, 1f, 0.65f);
-            icon.OffsetTop = selected ? 2f * chromeScale : 0f;
         }
     }
 

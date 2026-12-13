@@ -34,6 +34,7 @@ import org.godotengine.godot.Godot;
 import org.godotengine.godot.GodotActivity;
 
 import android.os.Bundle;
+import android.system.Os;
 import android.util.Log;
 import android.view.View;
 import android.graphics.Color;
@@ -43,6 +44,8 @@ import androidx.core.view.WindowInsetsCompat;
 
 import androidx.activity.EdgeToEdge;
 import androidx.core.splashscreen.SplashScreen;
+
+import java.io.File;
 
 /**
  * Template activity for Godot Android builds.
@@ -72,6 +75,7 @@ public class GodotApp extends GodotActivity {
 
 	@Override
 	public void onCreate(Bundle savedInstanceState) {
+		exportExternalFilesDir();
 		SplashScreen splashScreen = SplashScreen.installSplashScreen(this);
 		EdgeToEdge.enable(this);
 		super.onCreate(savedInstanceState);
@@ -82,6 +86,19 @@ public class GodotApp extends GodotActivity {
 		Godot godot = getGodot();
 		if (godot != null && godot.getDisableGodotSplash()) {
 			splashScreen.setKeepOnScreenCondition(() -> godot.getRunStatus() != Godot.RunStatus.STARTED);
+		}
+	}
+
+	/** 将应用专属外部存储目录写入进程环境变量，供 C# 侧定位免 Root 的外部 Mod 目录。 */
+	private void exportExternalFilesDir() {
+		try {
+			File externalDir = getExternalFilesDir(null);
+			if (externalDir != null) {
+				Os.setenv("HPD_EXTERNAL_FILES_DIR", externalDir.getAbsolutePath(), true);
+				Log.i("HPD", "External files dir: " + externalDir.getAbsolutePath());
+			}
+		} catch (Exception e) {
+			Log.w("HPD", "Failed to export external files dir: " + e.getMessage());
 		}
 	}
 

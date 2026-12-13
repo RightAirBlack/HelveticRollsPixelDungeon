@@ -19,6 +19,7 @@ public sealed record GameDatabase(
 
     public IDefRegistry<SwingComponentDef> SwingComponents { get; init; } = new DefRegistry<SwingComponentDef>([]);
     public IDefRegistry<SpriteEffectDef> SpriteEffects { get; init; } = new DefRegistry<SpriteEffectDef>([]);
+    public IDefRegistry<SpriteEffectDef> EnchantmentEffects { get; init; } = new DefRegistry<SpriteEffectDef>([]);
     public IDefRegistry<MusicDef> Music { get; init; } = new DefRegistry<MusicDef>([]);
     public IDefRegistry<UiIconDef> UiIcons { get; init; } = new DefRegistry<UiIconDef>([]);
     public IDefRegistry<EnchantmentDef> Enchantments { get; init; } = new DefRegistry<EnchantmentDef>([]);
@@ -41,9 +42,13 @@ public sealed record GameDatabase(
         }
 
         foreach (var effect in SpriteEffects)
-            if (effect.Id != SpriteEffectIds.EnchantedItems)
-                Check(DataCategories.SpriteEffects, effect, SpriteEffects.SourceModId(effect.Id),
-                    "id", DataCategories.Items, Items, effect.Id);
+            Check(DataCategories.SpriteEffects, effect, SpriteEffects.SourceModId(effect.Id),
+                "id", DataCategories.Items, Items, effect.Id);
+
+        foreach (var effect in EnchantmentEffects)
+            if (effect.Id != SpriteEffectIds.DefaultEnchantment)
+                Check(DataCategories.EnchantmentEffects, effect, EnchantmentEffects.SourceModId(effect.Id),
+                    "id", DataCategories.Enchantments, Enchantments, effect.Id);
 
         foreach (var region in Regions)
         {

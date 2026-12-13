@@ -10,8 +10,8 @@ internal sealed class ActionTag
 {
     private readonly TextureButton _button;
     private readonly Panel _background;
-    private readonly TextureRect _icon;
-    private TextureRect? _offHand;
+    private readonly ItemSpriteControl _icon;
+    private ItemSpriteControl? _offHand;
     private readonly ItemSlotBadgeOverlay _badges;
     private int _scale;
     private readonly Color _color;
@@ -38,10 +38,11 @@ internal sealed class ActionTag
         };
         _background.AddThemeStyleboxOverride("panel", PixelUiFactory.GetChromeStyle(ChromeType.Tag, scale));
         _button.AddChild(_background);
-        _icon = new TextureRect
+        _icon = new ItemSpriteControl
         {
-            ExpandMode = TextureRect.ExpandModeEnum.IgnoreSize,
-            MouseFilter = Control.MouseFilterEnum.Ignore
+            ScaleMode = ItemSpriteScaleMode.IntegerScale,
+            IconScale = scale,
+            Size = Vector2.One * (16 * scale)
         };
         _button.AddChild(_icon);
         _badges = new ItemSlotBadgeOverlay(scale, 2, 2, 2, 2) { Size = size };
@@ -61,8 +62,9 @@ internal sealed class ActionTag
         _background.PivotOffset = size / 2;
         _background.AddThemeStyleboxOverride("panel", PixelUiFactory.GetChromeStyle(ChromeType.Tag, scale));
         _badges.SetBasePixelScale(scale);
+        _icon.IconScale = scale;
         _icon.Size = (_icon.Size * ratio).Round();
-        if (_offHand != null) _offHand.Size = (_offHand.Size * ratio).Round();
+        if (_offHand != null) _offHand.Size = Vector2.One * (8 * scale);
         CenterIcon();
     }
 
@@ -95,10 +97,9 @@ internal sealed class ActionTag
 
         if (_offHand == null)
         {
-            _offHand = new TextureRect
+            _offHand = new ItemSpriteControl
             {
-                ExpandMode = TextureRect.ExpandModeEnum.IgnoreSize,
-                MouseFilter = Control.MouseFilterEnum.Ignore
+                ScaleMode = ItemSpriteScaleMode.FitContainer
             };
             _button.AddChild(_offHand);
         }
@@ -110,20 +111,27 @@ internal sealed class ActionTag
         });
         ShowTag($"{main.Id}|{off.Id}", tooltip, 1);
         _offHand.Visible = true;
-        BindHand(_icon, main, 1f);
-        BindHand(_offHand, off, 0.5f);
+        _icon.IconScale = _scale;
+        _icon.Size = Vector2.One * (16 * _scale);
+        _icon.BindItem(main);
+        _offHand.Size = Vector2.One * (8 * _scale);
+        _offHand.BindItem(off);
         CenterIcon();
+    }
 
-        void BindHand(TextureRect icon, ItemInstance item, float ratio)
-        {
-            var raw = ItemDisplayHelper.ResolveItemIcon(app, item);
-            var texture = PixelUiFactory.GetTrimmedTexture(raw) ?? raw;
-            icon.Texture = texture;
-            icon.Material = ItemVisualEffects.GetMaterial(ItemVisualEffects.Resolve(item));
-            var size = texture?.GetSize() ?? Vector2.Zero;
-            float scale = ratio * _scale * 16f / Math.Max(16f, Math.Max(size.X, size.Y));
-            icon.Size = (size * scale).Round().Max(Vector2.One);
-        }
+    /// <summary>展示可拾取地面物品的动作标签，保留完整附魔与摆动特效。</summary>
+    /// <param name="item">脚下的物品实例。</param>
+    /// <param name="tooltip">本地化悬停说明。</param>
+    public void ShowItem(ItemInstance item, string tooltip)
+    {
+        ShowTag(item.Id, tooltip, item.Quantity);
+        if (_offHand != null) _offHand.Visible = false;
+        _icon.IconScale = _scale;
+        _icon.Size = Vector2.One * (16 * _scale);
+        _icon.BindItem(item);
+        if (!_icon.HasTexture)
+            _icon.BindPlainTexture(PixelUiFactory.GetIcon(UiIcon.BackpackLrg, 1));
+        CenterIcon();
     }
 
     /// <summary>只在目标或数量变化时闪亮，保留小精灵的原始比例。</summary>
@@ -135,10 +143,9 @@ internal sealed class ActionTag
     {
         ShowTag(key, tooltip, quantity);
         if (_offHand != null) _offHand.Visible = false;
-        _icon.Material = null;
-        _icon.Texture = texture;
-        var size = texture?.GetSize() ?? Vector2.Zero;
-        _icon.Size = (size * (_scale * 20f / Math.Max(20f, Math.Max(size.X, size.Y)))).Round();
+        _icon.IconScale = _scale;
+        _icon.Size = Vector2.One * (20 * _scale);
+        _icon.BindPlainTexture(texture);
         CenterIcon();
     }
 

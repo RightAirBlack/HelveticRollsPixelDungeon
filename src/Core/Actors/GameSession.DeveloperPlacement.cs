@@ -23,27 +23,62 @@ public sealed partial class GameSession
     public bool CanChooseIdentification(ItemDef def) =>
         def.Identifiable != false && !IdentificationState.IsTypeIdentified(def.Id);
 
+    /// <summary>返回指定物品定义可挂载的所有兼容附魔或刻印定义（良性在前，诅咒在后）。</summary>
+    /// <param name="def">目标物品定义。</param>
+    /// <returns>兼容的附魔或刻印定义列表。</returns>
+    public IReadOnlyList<EnchantmentDef> GetCompatibleEnchantments(ItemDef def)
+    {
+        bool armor = def.Category == ItemCategories.Armor;
+        bool weaponLike = def.Category is ItemCategories.Weapon or ItemCategories.Gun or ItemCategories.Missile or ItemCategories.Wand;
+        if (!armor && !weaponLike) return Array.Empty<EnchantmentDef>();
+        return Database.Enchantments
+            .Where(e => armor
+                ? e.Kind is EnchantmentKinds.ArmorGlyph or EnchantmentKinds.ArmorCurse
+                : e.Kind is EnchantmentKinds.Weapon or EnchantmentKinds.WeaponEnchant or EnchantmentKinds.WeaponCurse)
+            .OrderBy(e => e.IsCurse)
+            .ThenBy(e => e.Id, StringComparer.Ordinal)
+            .ToArray();
+    }
+
     /// <summary>按定义复核面板参数。只设置实例鉴定状态，避免改变同类物品的全局认知；整叠无法收纳时走普通掉落流程。</summary>
     /// <param name="id">生成器实例编号。</param>
     /// <param name="defId">目标定义编号。</param>
     /// <param name="count">生成数量。</param>
     /// <param name="level">强化等级。</param>
     /// <param name="identified">实例是否已鉴定。</param>
-    /// <param name="cursed">是否施加诅咒。</param>
+    /// <param name="blessedType">四态祝福状态。</param>
+    /// <param name="enchantmentId">附魔或刻印定义编号，空值表示无附魔。</param>
     /// <param name="dropped">是否回退到脚下掉落。</param>
     /// <returns>是否成功生成。</returns>
-    public bool GenerateDeveloperItem(string id, string defId, int count, int level, bool identified, bool cursed, out bool dropped)
+    public bool GenerateDeveloperItem(
+        string id,
+        string defId,
+        int count,
+        int level,
+        bool identified,
+        BlessedType blessedType,
+        string? enchantmentId,
+        out bool dropped)
     {
         dropped = false;
         if (ResolveDeveloperTool(id) != DeveloperTool.ItemSpawner || !Database.Items.TryGet(defId, out var def)
             || !CanGenerate(def) || count is < 1 or > 9999 || !def.Stackable && count != 1
-            || level is < 0 or > 30 || !def.CanUpgrade && level != 0 || cursed && !def.CanBeCursed) return false;
+            || level is < 0 or > 30 || !def.CanUpgrade && level != 0
+            || !Enum.IsDefined(blessedType) || !def.CanBeCursed && blessedType != BlessedType.Normal) return false;
+
+        string? normalizedEnchant = string.IsNullOrEmpty(enchantmentId) ? null : enchantmentId;
+        if (normalizedEnchant != null && !GetCompatibleEnchantments(def).Any(e => e.Id == normalizedEnchant))
+            return false;
 
         var item = CreateItem(defId, count);
         item.UpgradeLevel = level;
         if (CanChooseIdentification(def)) item.IsIdentified = identified;
-        if (cursed) item.BlessedType = BlessedType.Cursed;
-        if (def.CanBeCursed) item.BlessedTypeKnown = item.IsIdentified;
+        if (def.CanBeCursed)
+        {
+            item.BlessedType = blessedType;
+            item.BlessedTypeKnown = item.IsIdentified;
+        }
+        item.EnchantmentId = normalizedEnchant;
         dropped = !Hero.Inventory.Add(item);
         if (dropped) Drop(item, Hero.Position);
         return true;

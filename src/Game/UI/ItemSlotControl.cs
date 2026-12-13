@@ -27,17 +27,18 @@ public partial class ItemSlotControl : Control
     private readonly float _slotSize;
     private readonly int _iconScale;
     private readonly ColorRect _bg;
-    private readonly TextureRect _iconRect;
+    private readonly ItemSpriteControl _sprite;
     private readonly ItemSlotBadgeOverlay _badges;
-    private readonly ColorRect _twinkleDot;
-    private ItemVisualEffects.ItemGlowSpec? _glowSpec;
-    private float _twinkleTimer;
 
     private bool _enabled;
     private bool _pressedLeft;
     private bool _pressedRight;
 
-    public bool AllowSwing { get; init; }
+    public bool AllowSwing
+    {
+        get => _sprite.AllowSwing;
+        init => _sprite.AllowSwing = value;
+    }
     public ItemInstance? Item { get; private set; }
     public event Action<ItemInstance>? Clicked;
     public event Action<ItemInstance>? RightClicked;
@@ -64,14 +65,14 @@ public partial class ItemSlotControl : Control
         _bg.SetAnchorsAndOffsetsPreset(LayoutPreset.FullRect);
         AddChild(_bg);
 
-        _iconRect = new TextureRect
+        _sprite = new ItemSpriteControl
         {
-            ExpandMode = TextureRect.ExpandModeEnum.IgnoreSize,
-            StretchMode = TextureRect.StretchModeEnum.Scale,
-            TextureFilter = TextureFilterEnum.Nearest,
-            MouseFilter = MouseFilterEnum.Ignore
+            ScaleMode = ItemSpriteScaleMode.IntegerScale,
+            IconScale = _iconScale,
+            Padding = 2f,
+            Size = new Vector2(slotSize, slotSize)
         };
-        AddChild(_iconRect);
+        AddChild(_sprite);
 
         // 左下：数量；右上：力量需求；右下：强化等级（严格复刻原版 pixel_font.png 像素尺度）
         _badges = new ItemSlotBadgeOverlay(_iconScale)
@@ -80,14 +81,6 @@ public partial class ItemSlotControl : Control
             Size = new Vector2(slotSize, slotSize)
         };
         AddChild(_badges);
-
-        _twinkleDot = new ColorRect
-        {
-            Size = new Vector2(Math.Max(2f, _iconScale), Math.Max(2f, _iconScale)),
-            Visible = false,
-            MouseFilter = MouseFilterEnum.Ignore
-        };
-        AddChild(_twinkleDot);
     }
 
     public void BindPlaceholder(string placeholderFrame, string? tooltip = null)
@@ -98,12 +91,9 @@ public partial class ItemSlotControl : Control
         _bg.Color = BgNormal;
         _bg.Modulate = Colors.White;
 
-        var trimmed = PixelUiFactory.GetTrimmedItemSheetFrame(placeholderFrame, scale: 1);
-        ApplyCenteredIcon(trimmed);
-        _iconRect.Material = null;
-        _iconRect.Modulate = new Color(1f, 1f, 1f, 0.30f);
-        _glowSpec = null;
-        _twinkleDot.Visible = false;
+        _sprite.BindPlainTexture(
+            PixelUiFactory.GetTrimmedItemSheetFrame(placeholderFrame, scale: 1),
+            new Color(1f, 1f, 1f, 0.30f));
 
         _badges.Clear();
         _badges.SetTopRightIcon(null);
@@ -119,11 +109,7 @@ public partial class ItemSlotControl : Control
         _bg.Color = BgNormal;
         _bg.Modulate = Colors.White;
 
-        _iconRect.Texture = null;
-        _iconRect.Material = null;
-        _iconRect.Visible = false;
-        _glowSpec = null;
-        _twinkleDot.Visible = false;
+        _sprite.Clear();
         _badges.Clear();
         TooltipText = "";
         MouseDefaultCursorShape = CursorShape.Arrow;
@@ -134,10 +120,7 @@ public partial class ItemSlotControl : Control
         Item = null;
         _enabled = false;
         _bg.Visible = false;
-        _iconRect.Material = null;
-        _iconRect.Visible = false;
-        _glowSpec = null;
-        _twinkleDot.Visible = false;
+        _sprite.Clear();
         _badges.Clear();
         MouseFilter = MouseFilterEnum.Ignore;
         TooltipText = "";
@@ -162,15 +145,7 @@ public partial class ItemSlotControl : Control
         _bg.Color = bgCol;
         _bg.Modulate = Colors.White;
 
-        var app = GameApp.Instance;
-        Texture2D? itemTex = ItemDisplayHelper.ResolveItemIcon(app, item);
-
-        var trimmed = PixelUiFactory.GetTrimmedTexture(itemTex);
-        ApplyCenteredIcon(trimmed ?? itemTex);
-        var effects = ItemVisualEffects.Resolve(item, AllowSwing && trimmed != null);
-        _glowSpec = effects.Glow;
-        _iconRect.Material = ItemVisualEffects.GetMaterial(effects);
-        _iconRect.Modulate = selectable ? Colors.White : new Color(1f, 1f, 1f, 0.30f);
+        _sprite.BindItem(item, selectable ? Colors.White : new Color(1f, 1f, 1f, 0.30f));
 
         // 左上角：枪械弹匣或法杖/神器/露水袋充能
         BadgeEntry? topLeftBadge = null;
@@ -244,17 +219,7 @@ public partial class ItemSlotControl : Control
 
         ItemDef? def = null;
         bool hasDef = !string.IsNullOrEmpty(snap.DefId) && app.Data.Database.Items.TryGet(snap.DefId, out def);
-        Texture2D? itemTex = hasDef
-            ? ItemDisplayHelper.ResolveDefIcon(app, def!)
-            : PixelUiFactory.GetTrimmedItemSheetFrame(SpriteKeys.Default, 1);
-        var trimmed = PixelUiFactory.GetTrimmedTexture(itemTex);
-        ApplyCenteredIcon(trimmed ?? itemTex);
-        var effects = AllowSwing && hasDef
-            ? ItemVisualEffects.Resolve(snap.DefId, snap.EnchantmentId, trimmed != null)
-            : default;
-        _glowSpec = effects.Glow;
-        _iconRect.Material = ItemVisualEffects.GetMaterial(effects);
-        _iconRect.Modulate = Colors.White;
+        _sprite.BindSnapshot(snap);
 
         BadgeEntry? topLeftBadge = null;
         if (hasDef)
@@ -318,12 +283,7 @@ public partial class ItemSlotControl : Control
         _bg.Color = bgColor;
         _bg.Modulate = Colors.White;
 
-        var trimmed = PixelUiFactory.GetTrimmedTexture(iconTex);
-        ApplyCenteredIcon(trimmed ?? iconTex);
-        var effects = ItemVisualEffects.Preview(itemId, enchantment, AllowSwing && trimmed != null);
-        _glowSpec = effects.Glow;
-        _iconRect.Material = ItemVisualEffects.GetMaterial(effects);
-        _iconRect.Modulate = iconTint;
+        _sprite.BindPreview(iconTex, itemId, enchantment, iconTint);
 
         _badges.Clear();
         if (!string.IsNullOrEmpty(qtyBadge))
@@ -331,35 +291,6 @@ public partial class ItemSlotControl : Control
         _badges.SetTopRightIcon(cornerIcon, cornerTint ?? Colors.White);
         TooltipText = tooltip ?? "";
         MouseDefaultCursorShape = clickable ? CursorShape.PointingHand : CursorShape.Arrow;
-    }
-
-    public override void _Process(double delta)
-    {
-        if (_glowSpec is not { } spec || !_iconRect.Visible)
-        {
-            _twinkleDot.Visible = false;
-            return;
-        }
-
-        _twinkleTimer -= (float)delta;
-        if (_twinkleTimer > 0f) return;
-
-        if (_twinkleDot.Visible)
-        {
-            _twinkleDot.Visible = false;
-            _twinkleTimer = 0.55f + (float)Random.Shared.NextDouble() * 0.95f;
-        }
-        else
-        {
-            float pad = MathF.Max(4f, _slotSize * 0.22f);
-            float span = MathF.Max(2f, _slotSize - pad * 2f);
-            _twinkleDot.Position = new Vector2(
-                pad + (float)Random.Shared.NextDouble() * span,
-                pad + (float)Random.Shared.NextDouble() * span);
-            _twinkleDot.Color = spec.GlowColor.Lightened(0.45f);
-            _twinkleDot.Visible = true;
-            _twinkleTimer = 0.14f;
-        }
     }
 
     public override void _GuiInput(InputEvent @event)
@@ -416,33 +347,5 @@ public partial class ItemSlotControl : Control
             _pressedRight = false;
             _bg.Modulate = Colors.White;
         }
-    }
-
-    private void ApplyCenteredIcon(Texture2D? rawTex)
-    {
-        _iconRect.Texture = rawTex;
-        if (rawTex == null)
-        {
-            _iconRect.Visible = false;
-            return;
-        }
-
-        Vector2 rawSize = rawTex.GetSize();
-        float drawW = rawSize.X * _iconScale;
-        float drawH = rawSize.Y * _iconScale;
-        // 极端细长 Mod 贴图保护：若超出槽位内边距则整体等比缩入
-        float maxDraw = MathF.Max(8f, _slotSize - 4f);
-        if (drawW > maxDraw || drawH > maxDraw)
-        {
-            float factor = MathF.Min(maxDraw / MathF.Max(1f, drawW), maxDraw / MathF.Max(1f, drawH));
-            drawW = MathF.Floor(drawW * factor);
-            drawH = MathF.Floor(drawH * factor);
-        }
-
-        _iconRect.Size = new Vector2(drawW, drawH);
-        _iconRect.Position = new Vector2(
-            MathF.Floor((_slotSize - drawW) * 0.5f),
-            MathF.Floor((_slotSize - drawH) * 0.5f));
-        _iconRect.Visible = true;
     }
 }

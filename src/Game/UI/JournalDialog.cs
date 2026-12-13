@@ -41,6 +41,7 @@ public partial class JournalDialog : Control
     private CenterContainer _centerWrap = null!;
     private VBoxContainer _shell = null!;
     private PanelContainer _panel = null!;
+    private MarginContainer _tabInset = null!;
     private HBoxContainer _tabBar = null!;
     private Control _contentHost = null!;
 
@@ -82,9 +83,12 @@ public partial class JournalDialog : Control
         _panel = new PanelContainer { MouseFilter = MouseFilterEnum.Stop };
         _shell.AddChild(_panel);
 
+        _tabInset = new MarginContainer { MouseFilter = MouseFilterEnum.Ignore };
+        _shell.AddChild(_tabInset);
+
         _tabBar = new HBoxContainer { Alignment = BoxContainer.AlignmentMode.Center, MouseFilter = MouseFilterEnum.Ignore };
         _tabBar.AddThemeConstantOverride("separation", 2);
-        _shell.AddChild(_tabBar);
+        _tabInset.AddChild(_tabBar);
 
         _contentHost = new VBoxContainer
         {
@@ -126,7 +130,7 @@ public partial class JournalDialog : Control
         top.AddThemeConstantOverride("separation", 8);
         box.AddChild(top);
 
-        _detailSlot = new ItemSlotControl(40f, 2) { AllowSwing = true };
+        _detailSlot = new ItemSlotControl(40f, 2);
         top.AddChild(_detailSlot);
 
         _detailTitle = new Label
@@ -239,6 +243,8 @@ public partial class JournalDialog : Control
             float panelW = PixelUiFactory.ComputeAdaptiveWindowWidth(viewSize, scale, ChromeType.Toast, chromeScale, MathF.Max(baseW, 180f), 0f, 0.92f);
             float panelH = MathF.Max(220f, viewSize.Y - headerH - 36f * scale);
             _shell.AddThemeConstantOverride("separation", -3 * chromeScale);
+            _tabInset.AddThemeConstantOverride("margin_left", 0);
+            _tabInset.AddThemeConstantOverride("margin_right", 0);
             _panel.CustomMinimumSize = new Vector2(panelW, panelH);
             _panel.AddThemeStyleboxOverride("panel", PixelUiFactory.GetChromeStyle(ChromeType.Toast, chromeScale));
 
@@ -251,8 +257,8 @@ public partial class JournalDialog : Control
             float baseW = GamePlatform.IsAndroid ? (landscape ? 266f : 168f) : (landscape ? 216f : 126f);
             float panelW = PixelUiFactory.ComputeAdaptiveWindowWidth(viewSize, scale, ChromeType.TabSet, chromeScale, baseW, 0f, 0.92f);
             float targetH = (landscape ? 130f : 180f) * scale;
-            float panelH = MathF.Min(MathF.Max(260f, targetH), viewSize.Y * 0.80f);
-            _shell.AddThemeConstantOverride("separation", -6 * chromeScale);
+            int tabScale = PixelUiFactory.GetTabScale(scale, chromeScale);
+            float panelH = MathF.Min(MathF.Max(260f, targetH), viewSize.Y - 19 * tabScale - 16);
             _panel.CustomMinimumSize = new Vector2(panelW, panelH);
             _panel.AddThemeStyleboxOverride("panel", PixelUiFactory.GetChromeStyle(ChromeType.TabSet, chromeScale));
 
@@ -264,9 +270,33 @@ public partial class JournalDialog : Control
 
     private void RebuildTabs(int scale, int chromeScale, float panelW, bool titleFullscreenMode)
     {
-        foreach (Node child in _tabBar.GetChildren()) child.QueueFree();
+        foreach (Node child in _tabBar.GetChildren())
+        {
+            _tabBar.RemoveChild(child);
+            child.QueueFree();
+        }
 
-        int sep = titleFullscreenMode ? -2 * chromeScale : chromeScale;
+        if (!titleFullscreenMode)
+        {
+            int tabScale = PixelUiFactory.GetTabScale(scale, chromeScale);
+            PixelUiFactory.LayoutBottomTabs(_shell, _tabInset, _tabBar, chromeScale, tabScale);
+            for (int i = 0; i < _tabs.Length; i++)
+            {
+                int idx = i;
+                var kind = _tabs[i];
+                bool active = i == _activeTabIdx;
+                var btn = PixelUiFactory.CreateBottomTab(GetTabIcon(kind), GetTabTitle(kind), active, tabScale, 25);
+                btn.Pressed += () =>
+                {
+                    _activeTabIdx = idx;
+                    Refresh();
+                };
+                _tabBar.AddChild(btn);
+            }
+            return;
+        }
+
+        int sep = -2 * chromeScale;
         _tabBar.AddThemeConstantOverride("separation", sep);
         float availW = panelW - 2f * chromeScale;
         float tabW = MathF.Max(34f, MathF.Floor((availW - Math.Max(0, (_tabs.Length - 1) * sep)) / Math.Max(1, _tabs.Length)));
@@ -277,9 +307,7 @@ public partial class JournalDialog : Control
             int idx = i;
             var kind = _tabs[i];
             bool active = i == _activeTabIdx;
-            float tabH = titleFullscreenMode
-                ? (active ? 25f : 20f) * chromeScale
-                : 25f * chromeScale;
+            float tabH = (active ? 25f : 20f) * chromeScale;
 
             var btn = new Button
             {
@@ -288,19 +316,7 @@ public partial class JournalDialog : Control
                 CustomMinimumSize = new Vector2(tabW, tabH),
                 FocusMode = FocusModeEnum.None
             };
-
-            if (titleFullscreenMode)
-            {
-                PixelUiFactory.ApplyButtonChrome(btn, ChromeType.GreyButtonTr, chromeScale, 2, 2);
-            }
-            else
-            {
-                ChromeType chrome = active ? ChromeType.TabSelected : ChromeType.TabUnselected;
-                btn.AddThemeStyleboxOverride("normal", PixelUiFactory.GetChromeStyle(chrome, chromeScale, Colors.White, 2, 2));
-                btn.AddThemeStyleboxOverride("hover", PixelUiFactory.GetChromeStyle(chrome, chromeScale, new Color(1.12f, 1.12f, 1.15f), 2, 2));
-                btn.AddThemeStyleboxOverride("pressed", PixelUiFactory.GetChromeStyle(chrome, chromeScale, new Color(1.22f, 1.22f, 1.25f), 2, 2));
-                btn.AddThemeStyleboxOverride("focus", PixelUiFactory.GetChromeStyle(chrome, chromeScale, Colors.White, 2, 2));
-            }
+            PixelUiFactory.ApplyButtonChrome(btn, ChromeType.GreyButtonTr, chromeScale, 2, 2);
 
             var icon = new TextureRect
             {
@@ -311,8 +327,6 @@ public partial class JournalDialog : Control
                 Modulate = active ? Colors.White : new Color(1f, 1f, 1f, 0.60f)
             };
             icon.SetAnchorsPreset(LayoutPreset.FullRect);
-            if (!titleFullscreenMode && active)
-                icon.OffsetTop = 2f * chromeScale;
             btn.AddChild(icon);
 
             btn.Pressed += () =>
@@ -646,15 +660,18 @@ public partial class JournalDialog : Control
             var allEnch = _app.Data.Database.Enchantments.ToArray();
             AddCatalogTotalHeader(body, _app.Text(subKeys[3]), allEnch.Count(e => unlockAll || progress.SeenEnchantments.Contains(e.Id)), allEnch.Length);
 
+            static bool IsWeaponEnchantment(string kind) =>
+                kind is EnchantmentKinds.Weapon or EnchantmentKinds.WeaponEnchant or EnchantmentKinds.WeaponCurse;
+
             var groups = allEnch
-                .GroupBy(e => (e.Kind, e.IsCurse))
-                .OrderBy(g => g.Key.Kind)
+                .GroupBy(e => (IsWeapon: IsWeaponEnchantment(e.Kind), e.IsCurse))
+                .OrderByDescending(g => g.Key.IsWeapon)
                 .ThenBy(g => g.Key.IsCurse);
 
             foreach (var grp in groups)
             {
                 var list = grp.OrderBy(e => e.Id, StringComparer.Ordinal).ToArray();
-                string gTitle = grp.Key.Kind == EnchantmentKinds.Weapon
+                string gTitle = grp.Key.IsWeapon
                     ? _app.Text(grp.Key.IsCurse ? "ui.journal.ench.weapon_curse" : "ui.journal.ench.weapon")
                     : _app.Text(grp.Key.IsCurse ? "ui.journal.ench.armor_curse" : "ui.journal.ench.armor");
                 AddGroupHeader(body, gTitle, list.Count(e => unlockAll || progress.SeenEnchantments.Contains(e.Id)), list.Length);
@@ -662,7 +679,7 @@ public partial class JournalDialog : Control
                 var grid = CreateCatalogGrid(cols);
                 body.AddChild(grid);
 
-                string holder = grp.Key.Kind == EnchantmentKinds.Weapon ? SpriteKeys.HolderWeapon : SpriteKeys.HolderArmor;
+                string holder = grp.Key.IsWeapon ? SpriteKeys.HolderWeapon : SpriteKeys.HolderArmor;
                 Texture2D? enchIcon = PixelUiFactory.GetTrimmedItemSheetFrame(holder, 1);
 
                 foreach (var ench in list)

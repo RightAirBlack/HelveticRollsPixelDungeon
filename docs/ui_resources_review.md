@@ -62,9 +62,9 @@
 
 ## 特效与人工检查
 
-[物品特效组合](../data/base/sprite_effects/items.json) 与物品定义分开维护。[ItemVisualEffects](../src/Game/Rendering/ItemVisualEffects.cs) 先按物品 ID 查组件，有有效附魔时再合并 `base:enchanted_items` 的组件，重复组件只生效一次。图鉴的附魔占位图仅使用附魔共用组合。
+[物品特效组合](../data/base/sprite_effects/items.json) 与物品定义分开维护，[附魔特效组合](../data/base/enchantment_effects/default.json) 提供 `base:default` 默认组合与按附魔 ID 覆写。[ItemVisualEffects](../src/Game/Rendering/ItemVisualEffects.cs) 先按物品 ID 查组件，有有效附魔时再合并对应附魔（或 `base:default`）的组件，重复组件只生效一次。图鉴的附魔占位图仅使用附魔组合。
 
-- `base:enchantment_glow` 从附魔的 `color_hex` 和 `is_curse` 取得颜色、周期与地面粒子，缺少附魔时不生效。
+- `base:enchantment_glow` 仅从附魔的 `color_hex` 和 `is_curse` 取得颜色与周期，以原版三角波混合染色，缺少附魔时不生效；小闪点与地面微粒闪烁由独立组件 `base:twinkle_sparkle` 控制，默认附魔不启用。
 - [摆动组件](../data/base/swing_components/items.json) 围绕独立裁图的中心竖轴转动。物品指定的摆动优先于附魔默认摆动。角标和点击区固定。
 - 地图事件的射线由 `VanillaFxFactory.SpawnWorldFlare` 创建。物品和附魔预览均无光环。
 

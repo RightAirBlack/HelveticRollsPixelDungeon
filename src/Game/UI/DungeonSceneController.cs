@@ -55,6 +55,7 @@ public partial class DungeonSceneController : Control
     private CenterContainer _examineAnchor = null!;
     private PanelContainer _examineBanner = null!;
     private Label _examineLabel = null!;
+    private Button _examineSwitchBtn = null!;
 
     // 右上 MenuPane
     private Label _floorDepthText = null!;
@@ -66,7 +67,7 @@ public partial class DungeonSceneController : Control
     private const int MaxRecentLogs = 4;
     private readonly List<(string Source, object? Args)> _logHistory = [];
     private readonly QuickSlotUi[] _quickSlots = new QuickSlotUi[Inventory.QuickSlotsPerPage];
-    private readonly TextureRect[] _slotPreview = new TextureRect[Inventory.QuickSlotsPerPage];
+    private readonly ItemSpriteControl[] _slotPreview = new ItemSpriteControl[Inventory.QuickSlotsPerPage];
     private int _pageStart;
     private int OtherPageStart => Inventory.QuickSlotsPerPage - _pageStart;
     private Button _pageButton = null!;
@@ -113,22 +114,19 @@ public partial class DungeonSceneController : Control
     private readonly List<IDisposable> _subscriptions = [];
     private float _warnTimer;
 
-    // 底部等待/放大镜按钮长按检测与快捷栏闪烁计时
+    // 底部等待/放大镜按钮长按检测
     private bool _waitBtnHeld;
     private double _waitBtnHoldTime;
     private bool _waitBtnTriggeredLong;
     private bool _searchBtnHeld;
     private double _searchBtnHoldTime;
     private bool _searchBtnTriggeredLong;
-    private float _quickSlotTwinkleTimer;
 
     private sealed class QuickSlotUi
     {
         public required Button Button { get; init; }
-        public required TextureRect ItemIcon { get; init; }
+        public required ItemSpriteControl ItemSprite { get; init; }
         public required ItemSlotBadgeOverlay Badges { get; init; }
-        public required ColorRect TwinkleDot { get; init; }
-        public ItemVisualEffects.ItemGlowSpec? Glow { get; set; }
     }
 
     public override void _Ready()
@@ -230,31 +228,6 @@ public partial class DungeonSceneController : Control
             {
                 _searchBtnTriggeredLong = true;
                 RunDirectSearch();
-            }
-        }
-
-        // 快捷栏发光物品星芒微闪
-        _quickSlotTwinkleTimer -= (float)delta;
-        if (_quickSlotTwinkleTimer <= 0f)
-        {
-            bool hidePhase = _quickSlotTwinkleTimer < -0.5f;
-            _quickSlotTwinkleTimer = 0.28f;
-            foreach (var q in _quickSlots)
-            {
-                if (q == null || !IsInstanceValid(q.TwinkleDot)) continue;
-                if (q.Glow is not { } spec || !q.ItemIcon.Visible || hidePhase || Random.Shared.NextDouble() > 0.45)
-                {
-                    q.TwinkleDot.Visible = false;
-                }
-                else
-                {
-                    Vector2 sz = q.Button.CustomMinimumSize;
-                    q.TwinkleDot.Position = new Vector2(
-                        6f + (float)Random.Shared.NextDouble() * MathF.Max(4f, sz.X - 14f),
-                        6f + (float)Random.Shared.NextDouble() * MathF.Max(4f, sz.Y - 14f));
-                    q.TwinkleDot.Color = spec.GlowColor.Lightened(0.45f);
-                    q.TwinkleDot.Visible = true;
-                }
             }
         }
     }
@@ -391,6 +364,20 @@ public partial class DungeonSceneController : Control
         row.AddThemeConstantOverride("separation", 8);
         _examineBanner.AddChild(row);
         row.AddChild(_examineLabel);
+
+        _examineSwitchBtn = new Button
+        {
+            Text = _app.Text(DeveloperUi.SwitchTarget),
+            Visible = false,
+            FocusMode = FocusModeEnum.None,
+            MouseFilter = MouseFilterEnum.Stop
+        };
+        int btnScale = Math.Clamp(_uiScale, 2, 3);
+        _examineSwitchBtn.AddThemeFontSizeOverride("font_size", Math.Clamp(btnScale * 4 + 3, 13, 18));
+        PixelUiFactory.ApplyButtonChrome(_examineSwitchBtn, ChromeType.GreyButton, btnScale, 6, 3);
+        _examineSwitchBtn.Pressed += SwitchDeveloperPlacementTarget;
+        row.AddChild(_examineSwitchBtn);
+
         var cancelBtn = PixelUiFactory.CreateCloseButton(_uiScale);
         cancelBtn.CustomMinimumSize = Vector2.One * Math.Max(32, 15 * _uiScale);
         cancelBtn.StretchMode = TextureButton.StretchModeEnum.KeepCentered;
@@ -408,7 +395,8 @@ public partial class DungeonSceneController : Control
                 int fontSize = _examineLabel.GetThemeFontSize("font_size");
                 float textWidth = font.GetStringSize(_examineLabel.Text, fontSize: fontSize).X;
                 float margin = _examineBanner.GetThemeStylebox("panel").GetMinimumSize().X;
-                float available = parent.Size.X - margin - cancelBtn.GetCombinedMinimumSize().X - 12;
+                float extra = _examineSwitchBtn.Visible ? _examineSwitchBtn.GetCombinedMinimumSize().X + 8f : 0f;
+                float available = parent.Size.X - margin - cancelBtn.GetCombinedMinimumSize().X - extra - 12;
                 float width = Math.Clamp(MathF.Ceiling(textWidth), 1, Math.Max(1, available));
                 if (!Mathf.IsEqualApprox(_examineLabel.CustomMinimumSize.X, width))
                     _examineLabel.CustomMinimumSize = new Vector2(width, 0);
@@ -791,6 +779,7 @@ public partial class DungeonSceneController : Control
         }
     }
 
+    /// <summary>Android 底栏、侧边快捷栏和动作标签共用的整数像素倍率；桌面端等同界面倍率。</summary>
     private int ToolbarActionScale => GamePlatform.IsAndroid && _uiScale != 5 ? _uiScale + 1 : _uiScale;
 
     private void BuildBottomHud(Control root)
@@ -955,7 +944,7 @@ public partial class DungeonSceneController : Control
         for (int i = 0; i < _quickSlots.Length; i++)
         {
             int slot = i;
-            var qb = CreateToolbarSlotButton(_uiScale,
+            var qb = CreateToolbarSlotButton(ToolbarActionScale,
                 onLeftClick: () => HandleQuickSlotLeftClick(_pageStart + slot),
                 onRightClick: () => RebindQuickSlot(_pageStart + slot));
             _quickSlots[i] = qb;
@@ -1043,17 +1032,16 @@ public partial class DungeonSceneController : Control
         // 矮屏先为侧栏让出下方的背包位置，再按可用高度等比收缩，图标与命中区域一起变换。
         Vector2 view = _slotStrip.GetParent<Control>().Size;
         if (view.X <= 0 || view.Y <= 0) return;
-        // 为三个动作标签预留稳定位置。低倍率保留至少 96 个逻辑像素的触摸区，
-        // 横屏高倍率时按状态栏与底栏间的净高收缩，避免压住上方头像。
+        // 底栏、快捷栏、指示器共用 ToolbarActionScale，只有空间不够时快捷栏才等比收缩、指示器才按可用高度降级。
+        int hudScale = ToolbarActionScale;
         float available = view.Y + _aboveBar.OffsetBottom - 36 * _uiScale - 6;
-        int tagScale = Math.Clamp((int)(available / (3 * 24)), 1, Math.Max(4, _uiScale));
+        int tagScale = Math.Clamp((int)(available / (3 * 24)), 1, hudScale);
         _lootTag.SetScale(tagScale);
         _attackTag.SetScale(tagScale);
         _switchWeaponTag.SetScale(tagScale);
         float top = (flip ? 35 : 28) * _uiScale;
-        Vector2 size = new Vector2(22, 24 * _quickSlots.Length + 23) * _uiScale;
-        float preferred = Math.Max(1.25f, 4f / _uiScale);
-        float factor = Math.Clamp((view.Y - top - 10) / size.Y, 0.1f, preferred);
+        Vector2 size = new Vector2(22, 24 * _quickSlots.Length + 23) * hudScale;
+        float factor = Math.Clamp((view.Y - top - 10) / size.Y, 0.1f, 1f);
         if (view.X < 84 * ToolbarActionScale + size.X * factor + 24)
             factor = Math.Clamp((view.Y + _toolbarRow.OffsetTop - top - 6) / size.Y, 0.1f, factor);
         float width = MathF.Ceiling(size.X * factor);
@@ -1073,28 +1061,28 @@ public partial class DungeonSceneController : Control
         _examineAnchor.OffsetRight = flip ? -10 : -reserved;
     }
 
-    /// <summary>使用工具栏的翻页专用切片，四个预览都落在切片内的 8×9 窗口中。</summary>
+    /// <summary>使用工具栏的翻页专用切片，四个预览都落在切片内的 8×9 窗口中，与底栏共用同一倍率。</summary>
     /// <returns>整块响应点击的翻页按钮。</returns>
     private Button CreatePageButton()
     {
+        int scale = ToolbarActionScale;
         var frame = new Rect2I(128, 0, 21, 23);
         var button = new Button
         {
-            CustomMinimumSize = (Vector2)frame.Size * _uiScale,
+            CustomMinimumSize = (Vector2)frame.Size * scale,
             SizeFlagsHorizontal = SizeFlags.ShrinkCenter,
             SizeFlagsVertical = SizeFlags.ShrinkCenter
         };
-        ApplyTextureButtonStyles(button, PixelUiFactory.ToolbarPath, frame, _uiScale);
+        ApplyTextureButtonStyles(button, PixelUiFactory.ToolbarPath, frame, scale);
         for (int i = 0; i < _slotPreview.Length; i++)
         {
-            var icon = new TextureRect
+            var icon = new ItemSpriteControl
             {
-                Position = new Vector2(2 + 9 * (i % 2), 2 + 10 * (i / 2)) * _uiScale,
-                Size = new Vector2(8, 9) * _uiScale,
-                StretchMode = TextureRect.StretchModeEnum.KeepAspectCentered,
-                ExpandMode = TextureRect.ExpandModeEnum.IgnoreSize,
-                TextureFilter = TextureFilterEnum.Nearest,
-                MouseFilter = MouseFilterEnum.Ignore
+                Position = new Vector2(2 + 9 * (i % 2), 2 + 10 * (i / 2)) * scale,
+                Size = new Vector2(8, 9) * scale,
+                ScaleMode = ItemSpriteScaleMode.FitContainer,
+                AllowSwing = false,
+                AllowTwinkle = false
             };
             button.AddChild(icon);
             _slotPreview[i] = icon;
@@ -1119,12 +1107,19 @@ public partial class DungeonSceneController : Control
         {
             int index = start + i;
             var item = inventory.QuickSlots[index] is { } id ? inventory.Find(id) : null;
-            Texture2D? texture = item != null ? ItemDisplayHelper.ResolveItemIcon(_app, item) : null;
-            if (item == null && inventory.QuickSlotPlaceholders[index] is { } defId &&
-                _app.Data.Database.Items.TryGet(defId, out var def))
-                texture = ResolvePlaceholderIcon(def);
-            _slotPreview[i].Texture = (Texture2D?)PixelUiFactory.GetTrimmedTexture(texture) ?? texture;
-            _slotPreview[i].Modulate = item == null ? new Color(1, 1, 1, 0.29f) : Colors.White;
+            if (item != null)
+            {
+                _slotPreview[i].BindItem(item);
+            }
+            else if (inventory.QuickSlotPlaceholders[index] is { } defId &&
+                     _app.Data.Database.Items.TryGet(defId, out var def))
+            {
+                _slotPreview[i].BindPlainTexture(ResolvePlaceholderIcon(def), new Color(1, 1, 1, 0.29f), trim: true);
+            }
+            else
+            {
+                _slotPreview[i].Clear();
+            }
         }
     }
 
@@ -1174,14 +1169,14 @@ public partial class DungeonSceneController : Control
             }
         };
 
-        var itemIcon = new TextureRect
+        var itemSprite = new ItemSpriteControl
         {
-            ExpandMode = TextureRect.ExpandModeEnum.IgnoreSize,
-            StretchMode = TextureRect.StretchModeEnum.Scale,
-            TextureFilter = TextureFilterEnum.Nearest,
-            MouseFilter = MouseFilterEnum.Ignore
+            ScaleMode = ItemSpriteScaleMode.IntegerScale,
+            IconScale = Math.Max(1, uiScale),
+            Padding = 3f * uiScale,
+            Size = btnSize
         };
-        btn.AddChild(itemIcon);
+        btn.AddChild(itemSprite);
 
         // 对照 SPD Toolbar.QuickslotTool.slotMargins(2, 2, 2, 2)，严格按 1:1 UI 像素尺度绘制四角位图角标
         var badges = new ItemSlotBadgeOverlay(uiScale, marginLeft: 2, marginTop: 2, marginRight: 2, marginBottom: 2)
@@ -1191,20 +1186,11 @@ public partial class DungeonSceneController : Control
         };
         btn.AddChild(badges);
 
-        var twinkleDot = new ColorRect
-        {
-            Size = new Vector2(Math.Max(2f, uiScale), Math.Max(2f, uiScale)),
-            Visible = false,
-            MouseFilter = MouseFilterEnum.Ignore
-        };
-        btn.AddChild(twinkleDot);
-
         return new QuickSlotUi
         {
             Button = btn,
-            ItemIcon = itemIcon,
-            Badges = badges,
-            TwinkleDot = twinkleDot
+            ItemSprite = itemSprite,
+            Badges = badges
         };
     }
 
@@ -1617,12 +1603,7 @@ public partial class DungeonSceneController : Control
             var item = itemId != null ? hero.Inventory.Find(itemId) : null;
             if (item != null)
             {
-                Texture2D? rawTex = ItemDisplayHelper.ResolveItemIcon(_app, item);
-                LayoutQuickSlotIcon(slotUi, rawTex, _uiScale);
-                slotUi.ItemIcon.Modulate = Colors.White;
-                var effects = ItemVisualEffects.Resolve(item);
-                slotUi.Glow = effects.Glow;
-                slotUi.ItemIcon.Material = ItemVisualEffects.GetMaterial(effects);
+                slotUi.ItemSprite.BindItem(item);
 
                 bool isEq = hero.Inventory.EquippedSlotOf(item) != null;
                 BadgeEntry? topLeftBadge = null;
@@ -1666,13 +1647,8 @@ public partial class DungeonSceneController : Control
             else if (hero.Inventory.QuickSlotPlaceholders[index] is { } placeholderDefId
                      && _app.Data.Database.Items.TryGet(placeholderDefId, out var placeholderDef))
             {
-                Texture2D? rawTex = ResolvePlaceholderIcon(placeholderDef);
-                LayoutQuickSlotIcon(slotUi, rawTex, _uiScale);
                 var greyTint = new Color(0.55f, 0.55f, 0.55f, 0.45f);
-                slotUi.ItemIcon.Modulate = greyTint;
-                slotUi.ItemIcon.Material = null;
-                slotUi.Glow = null;
-                slotUi.TwinkleDot.Visible = false;
+                slotUi.ItemSprite.BindPlainTexture(ResolvePlaceholderIcon(placeholderDef), greyTint, trim: true);
                 slotUi.Badges.Clear();
                 bool showCorner = placeholderDef.Identified
                     || placeholderDef.Identifiable != true
@@ -1686,12 +1662,7 @@ public partial class DungeonSceneController : Control
             }
             else
             {
-                slotUi.ItemIcon.Texture = null;
-                slotUi.ItemIcon.Material = null;
-                slotUi.ItemIcon.Modulate = Colors.White;
-                slotUi.ItemIcon.Visible = false;
-                slotUi.Glow = null;
-                slotUi.TwinkleDot.Visible = false;
+                slotUi.ItemSprite.Clear();
                 slotUi.Badges.Clear();
                 slotUi.Button.TooltipText = FormatActionTooltip(
                     _app.Text("ui.hud.slot_empty", new Dictionary<string, object?> { ["index"] = index + 1 }),
@@ -1783,35 +1754,6 @@ public partial class DungeonSceneController : Control
         else if (_heroInfoDialog.Visible && keys.IsActionPressed(ev, "hero_info")) OpenHeroInfo();
         else return;
         GetViewport().SetInputAsHandled();
-    }
-
-    private static void LayoutQuickSlotIcon(QuickSlotUi slotUi, Texture2D? rawTex, int uiScale)
-    {
-        var trimmed = (Texture2D?)PixelUiFactory.GetTrimmedTexture(rawTex) ?? rawTex;
-        slotUi.ItemIcon.Texture = trimmed;
-        if (trimmed == null)
-        {
-            slotUi.ItemIcon.Visible = false;
-            return;
-        }
-
-        Vector2 btnSize = slotUi.Button.CustomMinimumSize;
-        Vector2 texSize = trimmed.GetSize();
-        int iconScale = Math.Max(1, uiScale);
-        float maxDim = MathF.Max(12f, MathF.Min(btnSize.X, btnSize.Y) - 6f * uiScale);
-        float drawW = texSize.X * iconScale;
-        float drawH = texSize.Y * iconScale;
-        if (drawW > maxDim || drawH > maxDim)
-        {
-            float f = MathF.Min(maxDim / MathF.Max(1f, drawW), maxDim / MathF.Max(1f, drawH));
-            drawW = MathF.Floor(drawW * f);
-            drawH = MathF.Floor(drawH * f);
-        }
-        slotUi.ItemIcon.Size = new Vector2(drawW, drawH);
-        slotUi.ItemIcon.Position = new Vector2(
-            MathF.Floor((btnSize.X - drawW) * 0.5f),
-            MathF.Floor((btnSize.Y - drawH) * 0.5f));
-        slotUi.ItemIcon.Visible = true;
     }
 
     private Texture2D? ResolvePlaceholderIcon(ItemDef def)
@@ -1952,9 +1894,7 @@ public partial class DungeonSceneController : Control
             {
                 ["item"] = ItemDisplayHelper.ResolveDisplayName(_app, item, includeCount: false)
             });
-            var icon = ItemDisplayHelper.ResolveItemIcon(_app, item);
-            _lootTag.Show(item.Id, PixelUiFactory.GetTrimmedTexture(icon) ?? icon
-                ?? PixelUiFactory.GetIcon(UiIcon.BackpackLrg, 1), FormatActionTooltip(title, "pickup"), item.Quantity);
+            _lootTag.ShowItem(item, FormatActionTooltip(title, "pickup"));
             return;
         }
 
@@ -2083,6 +2023,7 @@ public partial class DungeonSceneController : Control
 
         CloseAllModalsExcept(null);
         _input.IsExamineMode = true;
+        _examineSwitchBtn.Visible = false;
         _examineLabel.Text = _app.Text("ui.examine.prompt");
         _examineBanner.Visible = true;
     }
@@ -2123,8 +2064,18 @@ public partial class DungeonSceneController : Control
             TargetingActionKind.ActivateArtifact => "ui.target.activate",
             _ => "ui.target.throw"
         };
+        _examineSwitchBtn.Visible = false;
         _examineLabel.Text = _app.Text(promptKey);
         _examineBanner.Visible = true;
+    }
+
+    private void SwitchDeveloperPlacementTarget()
+    {
+        if (_pendingTargetItem is not { } item || _session.ResolveDeveloperTool(item.Id) is not { } tool
+            || tool is not (DeveloperTool.MobSpawner or DeveloperTool.TerrainEditor))
+            return;
+        CancelCellSelection();
+        OpenDeveloperDialog(item, tool, place: true);
     }
 
     private void HandleTargetCell(GridPoint cell)
@@ -2173,6 +2124,8 @@ public partial class DungeonSceneController : Control
             _input.IsExamineMode = false;
             _input.IsTargetMode = false;
         }
+        if (IsInstanceValid(_examineSwitchBtn))
+            _examineSwitchBtn.Visible = false;
         if (IsInstanceValid(_examineBanner))
             _examineBanner.Visible = false;
     }

@@ -538,6 +538,7 @@ public partial class ChangesDialog : Control
         var tabButtons = new List<Button>();
         int selectedPage = 0;
         int chromeScale = 2;
+        int tabScale = 2;
 
         void UpdateTabs()
         {
@@ -545,19 +546,22 @@ public partial class ChangesDialog : Control
             {
                 bool active = k == selectedPage;
                 ChromeType tabChrome = active ? ChromeType.TabSelected : ChromeType.TabUnselected;
-                var style = PixelUiFactory.GetChromeStyle(tabChrome, chromeScale, Colors.White, 2, 2);
+                var style = PixelUiFactory.GetChromeStyle(tabChrome, tabScale, Colors.White, 2, 2);
                 tabButtons[k].AddThemeStyleboxOverride("normal", style);
                 tabButtons[k].AddThemeStyleboxOverride("hover", style);
                 tabButtons[k].AddThemeColorOverride("font_color", active ? Colors.White : new Color(0.75f, 0.75f, 0.75f));
             }
         }
 
+        MarginContainer? tabInset = null;
         HBoxContainer? tabBar = null;
         if (tabbed)
         {
             string[] numerals = ["I", "II", "III", "IV", "V", "VI", "VII", "VIII", "IX", "X"];
+            tabInset = new MarginContainer { MouseFilter = MouseFilterEnum.Ignore };
+            shell.AddChild(tabInset);
             tabBar = new HBoxContainer { Alignment = BoxContainer.AlignmentMode.Center };
-            shell.AddChild(tabBar);
+            tabInset.AddChild(tabBar);
             for (int i = 0; i < pages.Count; i++)
             {
                 int pageIdx = i;
@@ -593,6 +597,7 @@ public partial class ChangesDialog : Control
         {
             chromeScale = layout.ChromeScale;
             int scale = layout.Scale;
+            tabScale = PixelUiFactory.GetTabScale(scale, chromeScale);
             int gap = Math.Max(6, 2 * scale);
             header.AddThemeConstantOverride("separation", gap);
             vbox.AddThemeConstantOverride("separation", gap);
@@ -601,17 +606,16 @@ public partial class ChangesDialog : Control
             titleLbl.AddThemeFontSizeOverride("font_size", Math.Clamp(scale * 5 + 4, 15, 22));
 
             float available = layout.MaxContentHeight - header.GetCombinedMinimumSize().Y - gap;
-            if (tabBar != null)
+            if (tabBar != null && tabInset != null)
             {
-                shell.AddThemeConstantOverride("separation", -6 * chromeScale);
-                tabBar.AddThemeConstantOverride("separation", chromeScale);
+                PixelUiFactory.LayoutBottomTabs(shell, tabInset, tabBar, chromeScale, tabScale);
                 foreach (var button in tabButtons)
                 {
-                    button.CustomMinimumSize = new Vector2(28f, 20f * chromeScale);
-                    button.AddThemeFontSizeOverride("font_size", Math.Clamp(scale * 3 + 4, 11, 15));
+                    button.CustomMinimumSize = new Vector2(8f * tabScale, 20f * tabScale);
+                    button.AddThemeFontSizeOverride("font_size", Math.Clamp(tabScale * 3 + 4, 11, 18));
                 }
                 UpdateTabs();
-                available -= tabBar.GetCombinedMinimumSize().Y - 6 * chromeScale;
+                available -= tabInset.GetCombinedMinimumSize().Y - 6 * chromeScale;
             }
             float height = MathF.Min(150f * scale, PixelUiFactory.LocalLayout(this).View.Y * 0.52f);
             // 按正文实际换行高度收紧短日志，长日志仍由外层滚动。

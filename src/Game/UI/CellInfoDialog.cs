@@ -70,7 +70,7 @@ public partial class CellInfoDialog : WndInfo
 
     public void OpenItem(ItemInstance item, GameSession session)
     {
-        ItemDisplayHelper.BindInfoIcon(_iconRect, _app, item);
+        SetItemIcon(item);
 
         string title = _app.Text(item.Def.NameKey);
         if (item.UpgradeLevel > 0) title += $" +{item.UpgradeLevel}";

@@ -28,7 +28,9 @@
 - **视觉时序队列（`src/Game/Rendering/Effects/VisualSequenceQueue.cs`）**：捕获投射物飞行耗时（上限 `0.45s`）并延后同回合产生的受击飘字、流血、死亡动画与音效；`DungeonRenderer.SyncActors()` 在有飞行延迟时先保留死者精灵并标记 `IsDying` 排队播死亡动画，随后再调用 `EndTurnCapture()`。
 - **事件驱动音效**：`src/Game/Audio/AudioManager.cs` 订阅 Core 事件播放打击、爆炸、法杖、投掷与 Buff 音效（其中英雄 `BuffChangedEvent` 依据 `BuffDef.IsNegative` 决定是否播放 `"debuff"`）。
 - **`src/Game/Rendering/PixelParticleSystem.cs`**：挂载在 `FxLayer`（上限 420 粒子），复刻原版 `Speck.java` 35 种 `SpeckType`（来自 `res://assets/effects/specks.png` 7×7 网格）和 23 种 `ParticleKind` 样式，外加 `EmitRipple`、`EmitSearchRing`、`EmitSleepZzz`。
-- **`src/Game/Rendering/ItemVisualEffects.cs`**：
-  - 仅有效附魔或刻印触发闪光与地面粒子。颜色取附魔的 `color_hex`，强化等级不参与判断。
-  - 从 `data/base/sprite_effects/items.json` 组合附魔闪光和摆动。背包、装备格与信息窗共用 `data/base/swing_components/items.json` 的曲线。钢制手枪的灵动摆动优先于附魔的平滑摆动。图鉴已解锁附魔的占位图闪光，详情同时摆动。
+- **统一物品精灵渲染（`ItemSpriteControl`、`ItemSprite2D`、`ItemVisualEffects`）**：
+  - 除 `VanillaFxFactory.SpawnMissileFlight` 的投掷飞行物品外，所有 UI 物品槽、快捷栏、翻页缩略图、检视窗、主副手切换与拾取标签统一通过 `src/Game/Rendering/ItemSpriteControl.cs` 渲染；所有 2D 地面物品统一通过 `src/Game/Rendering/ItemSprite2D.cs` 渲染，共同消费 `src/Game/Rendering/ItemVisualEffects.cs`。
+  - UI 侧默认同时开启 Glow、Twinkle 与 Swing（仅快捷栏翻页极小缩略图显式关闭 Swing 与 Twinkle）；地面物品关闭 Swing，保留 Glow 与视野内粒子 Twinkle。
+  - `base:enchantment_glow` 仅在有有效附魔或刻印时触发原版三角波染色发光（不含小闪点），颜色取附魔的 `color_hex`，强化等级不参与判断；小闪点与地面微粒闪烁由独立组件 `base:twinkle_sparkle` 按需挂载。
+  - 物品特效来自 `data/base/sprite_effects/items.json`，附魔默认及专属特效来自 `data/base/enchantment_effects/default.json`。背包、装备格与信息窗共用 `data/base/swing_components/items.json` 的曲线。钢制手枪的灵动摆动优先于附魔的平滑摆动。
   - 图集、音乐入口和人工检查清单见 [UI、精灵与音乐审阅指南](../ui_resources_review.md)。

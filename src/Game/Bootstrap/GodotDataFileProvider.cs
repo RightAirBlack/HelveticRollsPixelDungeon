@@ -7,11 +7,13 @@ namespace HelveticRollsPixelDungeon.Bootstrap;
 /// <summary>
 /// 跨平台（桌面 + 安卓）双路数据读取器：
 /// 1. res:// 内置基础包走 Godot DirAccess/FileAccess（兼容打包进 APK/PCK 的虚拟文件系统）；
-/// 2. user:// 外部 Mod 目录统一通过 ProjectSettings.GlobalizePath 映射到物理存储目录
-///    （在安卓上即应用专属外部存储，无需 Root 权限即可通过文件管理器导入 Mod），再使用 System.IO.Directory 扫描。
+/// 2. 外部 Mod 目录在桌面端由 user://mods 映射到用户数据目录，在安卓端优先映射到应用专属外部存储
+///    （/storage/emulated/0/Android/data/&lt;包名&gt;/files/mods，无需 Root 即可通过文件管理器导入 Mod），再使用 System.IO.Directory 扫描。
 /// </summary>
 public sealed class GodotDataFileProvider : IDataFileProvider
 {
+    private const string ExternalFilesDirEnvVar = "HPD_EXTERNAL_FILES_DIR";
+
     public string BaseDataVirtualPath { get; }
     public string ModsVirtualPath { get; }
     public string GlobalizedModsPath { get; }
@@ -21,7 +23,7 @@ public sealed class GodotDataFileProvider : IDataFileProvider
     {
         BaseDataVirtualPath = NormalizeVirtual(baseDataVirtualPath);
         ModsVirtualPath = NormalizeVirtual(modsVirtualPath);
-        GlobalizedModsPath = ProjectSettings.GlobalizePath(ModsVirtualPath);
+        GlobalizedModsPath = ResolveModsRootPath(ModsVirtualPath);
 
         // 启动时自动确保外部 Mod 根目录存在，方便玩家直接复制 Mod 文件夹进来。
         try
@@ -84,14 +86,71 @@ public sealed class GodotDataFileProvider : IDataFileProvider
     private static bool IsVirtualResPath(string path) =>
         path.StartsWith("res://", StringComparison.OrdinalIgnoreCase);
 
+    /// <summary>将虚拟路径或物理路径统一解析为物理文件系统路径；外部 Mod 虚拟前缀会重定向到当前平台的外部 Mod 根目录。</summary>
+    /// <param name="path">待解析的路径（如 user://mods/...、user://... 或物理路径）。</param>
+    /// <returns>对应的物理路径。</returns>
+    public string ResolvePhysicalPath(string path)
+    {
+        if (string.IsNullOrWhiteSpace(path)) return "";
+
+        string normalized = path.Replace('\\', '/');
+        if (string.Equals(normalized.TrimEnd('/'), ModsVirtualPath, StringComparison.OrdinalIgnoreCase))
+            return GlobalizedModsPath;
+
+        string modsPrefix = ModsVirtualPath + "/";
+        if (normalized.StartsWith(modsPrefix, StringComparison.OrdinalIgnoreCase))
+        {
+            string relative = normalized[modsPrefix.Length..];
+            return Path.Combine(GlobalizedModsPath, relative.Replace('/', Path.DirectorySeparatorChar));
+        }
+
+        if (normalized.StartsWith("user://", StringComparison.OrdinalIgnoreCase)
+            || normalized.StartsWith("res://", StringComparison.OrdinalIgnoreCase))
+            return ProjectSettings.GlobalizePath(path);
+
+        return path;
+    }
+
+    /// <summary>解析当前平台外部 Mod 根目录：桌面沿用 user://mods，安卓优先使用原生层导出的应用专属外部存储目录。</summary>
+    /// <param name="modsVirtualPath">虚拟 Mod 根路径。</param>
+    /// <returns>外部 Mod 物理根目录。</returns>
+    private static string ResolveModsRootPath(string modsVirtualPath)
+    {
+        if (!GamePlatform.IsAndroid)
+            return ProjectSettings.GlobalizePath(modsVirtualPath);
+
+        string? externalFilesDir = System.Environment.GetEnvironmentVariable(ExternalFilesDirEnvVar);
+        if (!string.IsNullOrWhiteSpace(externalFilesDir))
+            return Path.Combine(externalFilesDir, DataCategories.Mods);
+
+        try
+        {
+            string userDir = ProjectSettings.GlobalizePath("user://").TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
+            if (string.Equals(Path.GetFileName(userDir), "files", StringComparison.OrdinalIgnoreCase))
+            {
+                string? packageName = Path.GetFileName(Path.GetDirectoryName(userDir));
+                if (!string.IsNullOrWhiteSpace(packageName) && packageName.Contains('.'))
+                {
+                    string candidate = Path.Combine("/storage/emulated/0/Android/data", packageName, "files", DataCategories.Mods);
+                    Directory.CreateDirectory(candidate);
+                    return candidate;
+                }
+            }
+        }
+        catch (Exception ex)
+        {
+            GD.PushWarning($"[Data] Failed to resolve Android external mods fallback path: {ex.Message}");
+        }
+
+        return ProjectSettings.GlobalizePath(modsVirtualPath);
+    }
+
     private bool TryResolveSafePhysicalPath(string path, out string resolved)
     {
         resolved = "";
         if (string.IsNullOrWhiteSpace(path)) return false;
 
-        string candidate = path.StartsWith("user://", StringComparison.OrdinalIgnoreCase)
-            ? ProjectSettings.GlobalizePath(path)
-            : path;
+        string candidate = ResolvePhysicalPath(path);
 
         try
         {

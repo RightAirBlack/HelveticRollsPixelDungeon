@@ -1,5 +1,7 @@
 using Godot;
+using HelveticRolls.Core.Items;
 using HelveticRollsPixelDungeon.Bootstrap;
+using HelveticRollsPixelDungeon.Rendering;
 
 namespace HelveticRollsPixelDungeon.UI;
 
@@ -8,7 +10,7 @@ public abstract partial class WndInfo : Control
 {
     protected readonly GameApp _app = GameApp.Instance;
     private AdaptiveWindowHandle _adaptiveHandle = null!;
-    protected TextureRect _iconRect = null!;
+    protected ItemSpriteControl _iconRect = null!;
     protected Label _titleLabel = null!;
     private PixelRichText _descLabel = null!;
 
@@ -48,11 +50,9 @@ public abstract partial class WndInfo : Control
         header.AddThemeConstantOverride("separation", 8);
         box.AddChild(header);
 
-        _iconRect = new TextureRect
+        _iconRect = new ItemSpriteControl
         {
-            ExpandMode = TextureRect.ExpandModeEnum.IgnoreSize,
-            StretchMode = TextureRect.StretchModeEnum.KeepAspectCentered,
-            TextureFilter = TextureFilterEnum.Nearest
+            ScaleMode = ItemSpriteScaleMode.FitContainer
         };
         header.AddChild(_iconRect);
 
@@ -110,8 +110,13 @@ public abstract partial class WndInfo : Control
 
     protected void SetIcon(Texture2D? tex)
     {
-        _iconRect.Material = null;
-        _iconRect.Texture = tex;
+        _iconRect.BindPlainTexture(tex);
         _iconRect.Visible = tex != null;
+    }
+
+    protected void SetItemIcon(ItemInstance item)
+    {
+        _iconRect.BindItem(item);
+        _iconRect.Visible = _iconRect.HasTexture;
     }
 }

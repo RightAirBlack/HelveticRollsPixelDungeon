@@ -1,0 +1,9 @@
+[
+  {
+    "id": "base:default",
+    "components": [
+      "base:enchantment_glow",
+      "base:swing_3d_smooth"
+    ]
+  }
+]

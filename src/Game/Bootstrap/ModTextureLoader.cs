@@ -31,7 +31,7 @@ public sealed class ModTextureLoader
         else
         {
             string resolved = path.StartsWith("user://", StringComparison.OrdinalIgnoreCase)
-                ? ProjectSettings.GlobalizePath(path)
+                ? (GameApp.Instance.Files?.ResolvePhysicalPath(path) ?? ProjectSettings.GlobalizePath(path))
                 : path;
             if (File.Exists(resolved))
                 loaded = LoadExternalImageTexture(resolved);

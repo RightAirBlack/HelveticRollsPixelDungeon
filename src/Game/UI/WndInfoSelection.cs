@@ -1,4 +1,5 @@
 using Godot;
+using HelveticRolls.Core.Data;
 
 namespace HelveticRollsPixelDungeon.UI;
 
@@ -11,7 +12,7 @@ public partial class WndInfoSelection : WndInfo
     private Action? _confirm;
     private float _heightLimit;
 
-    protected override Color BackdropColor => Colors.Transparent;
+    protected override Color BackdropColor => new(0f, 0f, 0f, 0.35f);
     protected override float? CompactWidth => null;
 
     protected override VBoxContainer BuildBody(VBoxContainer box)
@@ -29,6 +30,7 @@ public partial class WndInfoSelection : WndInfo
         _error = new Label { Visible = false, Modulate = Colors.Salmon, AutowrapMode = TextServer.AutowrapMode.WordSmart };
         box.AddChild(_error);
         var actions = new HBoxContainer();
+        actions.AddThemeConstantOverride("separation", 6);
         box.AddChild(actions);
         int scale = PixelUiFactory.GetEffectiveUiScale(GetViewportRect().Size);
         actions.AddChild(PixelUiFactory.CreateStyledButton(_app.Text("ui.cancel"), null, ChromeType.GreyButton,
@@ -60,6 +62,40 @@ public partial class WndInfoSelection : WndInfo
         if (fields != null) _body.AddChild(fields);
         _confirm = confirm;
         ShowDescription(description);
+    }
+
+    /// <summary>打开支持实时物品与附魔特效预览的确认窗。</summary>
+    /// <param name="icon">网格底图。</param>
+    /// <param name="itemId">物品定义 ID。</param>
+    /// <param name="enchantment">当前选中的附魔或刻印。</param>
+    /// <param name="title">本地化标题。</param>
+    /// <param name="description">富文本描述。</param>
+    /// <param name="confirm">由调用方决定是否关闭窗口。</param>
+    /// <param name="fields">可选附加参数面板。</param>
+    public void OpenPreview(
+        Texture2D? icon,
+        string? itemId,
+        EnchantmentDef? enchantment,
+        string title,
+        string description,
+        Action confirm,
+        Control? fields = null)
+    {
+        UpdatePreview(icon, itemId, enchantment);
+        _titleLabel.Text = title;
+        if (fields != null) _body.AddChild(fields);
+        _confirm = confirm;
+        ShowDescription(description);
+    }
+
+    /// <summary>刷新确认窗头部图标的实时附魔光波与摆动预览。</summary>
+    /// <param name="icon">网格底图。</param>
+    /// <param name="itemId">物品定义 ID。</param>
+    /// <param name="enchantment">当前选中的附魔或刻印。</param>
+    public void UpdatePreview(Texture2D? icon, string? itemId, EnchantmentDef? enchantment)
+    {
+        _iconRect.BindPreview(icon, itemId, enchantment);
+        _iconRect.Visible = _iconRect.HasTexture;
     }
 
     public void ShowError(string key)

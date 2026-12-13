@@ -128,6 +128,92 @@ public sealed partial class GameSession
     public IEnumerable<int> DeveloperDepths => Database.Regions
         .SelectMany(r => Enumerable.Range(r.MinDepth, r.MaxDepth - r.MinDepth + 1)).Distinct().Order();
 
+    public IReadOnlyList<RegionDef> DeveloperRegions =>
+        Database.Regions.OrderBy(r => r.MinDepth).ToArray();
+
+    public double DeveloperMaxHunger => Hero.Stats.GetFinal(BaseStatIds.MaxHunger);
+
+    /// <summary>揭开当前楼层的全部战争迷雾。</summary>
+    /// <param name="id">工具实例编号。</param>
+    /// <returns>校验通过并完成揭图时返回真。</returns>
+    public bool RevealDeveloperMap(string id)
+    {
+        if (ResolveDeveloperTool(id) != DeveloperTool.Stats) return false;
+        Array.Fill(Map.Explored, true);
+        Hero.RefreshVision();
+        return true;
+    }
+
+    /// <summary>鉴定英雄背包及已穿戴装备中的全部非开发者物品与祝福状态。</summary>
+    /// <param name="id">工具实例编号。</param>
+    /// <returns>本次新鉴定的物品数量，校验失败返回 -1。</returns>
+    public int IdentifyAllDeveloperItems(string id)
+    {
+        if (ResolveDeveloperTool(id) != DeveloperTool.Stats) return -1;
+        int count = 0;
+        var allItems = Hero.Inventory.Items.Concat(Hero.Inventory.AllEquipped.Values).Distinct();
+        foreach (var item in allItems)
+        {
+            if (item.Def.IsDeveloper) continue;
+            bool changed = !item.IsIdentified || (item.Def.CanBeCursed && !item.BlessedTypeKnown);
+            if (!changed) continue;
+            Identify(item);
+            if (item.Def.CanBeCursed) item.BlessedTypeKnown = true;
+            count++;
+        }
+        return count;
+    }
+
+    /// <summary>清除当前楼层所有怪物并从调度器与地图移除。</summary>
+    /// <param name="id">工具实例编号。</param>
+    /// <returns>被清除的怪物数量，校验失败返回 -1。</returns>
+    public int ClearDeveloperMobs(string id)
+    {
+        if (ResolveDeveloperTool(id) != DeveloperTool.Stats) return -1;
+        int count = 0;
+        foreach (var mob in _floor.Mobs.ToArray())
+        {
+            Scheduler.Remove(mob);
+            Map.RemoveActor(mob);
+            _floor.Mobs.Remove(mob);
+            count++;
+        }
+        Hero.RefreshVision();
+        return count;
+    }
+
+    /// <summary>为英雄施加指定状态效果（留空或 0 使用默认时长，负值表示永久）。</summary>
+    /// <param name="id">工具实例编号。</param>
+    /// <param name="buffId">状态定义 ID。</param>
+    /// <param name="duration">持续回合数。</param>
+    /// <returns>校验通过并成功挂载时返回真。</returns>
+    public bool ApplyDeveloperBuff(string id, string buffId, int? duration)
+    {
+        if (ResolveDeveloperTool(id) != DeveloperTool.Stats || !Database.Buffs.TryGet(buffId, out _))
+            return false;
+        int? resolved = duration switch
+        {
+            null or 0 => null,
+            < 0 => -1,
+            _ => duration
+        };
+        Hero.ApplyBuff(buffId, resolved);
+        return true;
+    }
+
+    /// <summary>从英雄身上移除指定实例 ID 的状态效果。</summary>
+    /// <param name="id">工具实例编号。</param>
+    /// <param name="buffInstanceId">Buff 实例编号。</param>
+    /// <returns>找到并移除时返回真。</returns>
+    public bool RemoveDeveloperBuff(string id, string buffInstanceId)
+    {
+        if (ResolveDeveloperTool(id) != DeveloperTool.Stats) return false;
+        var buff = Hero.Buffs.FirstOrDefault(b => b.Id == buffInstanceId);
+        if (buff == null) return false;
+        Hero.RemoveBuff(buff);
+        return true;
+    }
+
     /// <summary>只生成选中的注册楼层，跳过区域间的空缺；再次访问优先使用冻结的楼层快照。</summary>
     /// <param name="id">跳转器实例编号。</param>
     /// <param name="depth">绝对层数。</param>
