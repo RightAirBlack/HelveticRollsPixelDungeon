@@ -1,0 +1,10 @@
+{
+  "id": "example_equipment",
+  "name": "例子装备包",
+  "version": "1.0.0",
+  "author": "HelveticRoll",
+  "description": "为新建战士添加例子剑、例子枪和例子法杖。演示如何继承装备定义、覆盖属性和修改初始背包。",
+  "load_order": 20,
+  "dependencies": [],
+  "enabled": true
+}

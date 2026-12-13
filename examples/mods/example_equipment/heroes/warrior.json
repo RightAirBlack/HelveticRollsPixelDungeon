@@ -1,0 +1,18 @@
+{
+  "id": "base:warrior",
+  "merge_mode": "patch",
+  "starting_inventory": [
+    "base:velvet_pouch",
+    "base:scroll_holder",
+    "base:potion_bandolier",
+    "base:magical_holster",
+    "base:throwing_stone",
+    "base:throwing_stone",
+    "base:throwing_stone",
+    "base:ration",
+    "base:waterskin",
+    "example_equipment:sword",
+    "example_equipment:gun",
+    "example_equipment:wand"
+  ]
+}

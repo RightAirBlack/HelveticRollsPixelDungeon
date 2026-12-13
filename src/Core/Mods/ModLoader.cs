@@ -20,10 +20,14 @@ public sealed class ModLoader(IDataFileProvider files)
     /// <param name="baseDirectory">基础数据包的根目录。</param>
     /// <param name="modsDirectory">包含各个模组子目录的目录。</param>
     /// <param name="locale">本地化服务的初始语言。</param>
+    /// <param name="preferences">按优先级排列的玩家配置，空引用沿用清单顺序。</param>
+    /// <param name="baseOnly">故障恢复时跳过外部目录。</param>
+    /// <param name="report">提供回调时跳过损坏的清单并报告原因。</param>
     /// <returns>本次加载的数据快照与模组信息。</returns>
-    public LoadedGameData Load(string baseDirectory, string modsDirectory, string locale = "zh_CN")
+    public LoadedGameData Load(string baseDirectory, string modsDirectory, string locale = "zh_CN",
+        IReadOnlyList<ModPreference>? preferences = null, bool baseOnly = false, Action<string>? report = null)
     {
-        var packages = LoadOrder(baseDirectory, modsDirectory);
+        var packages = LoadOrder(baseDirectory, baseOnly ? [] : Scan(modsDirectory, preferences, report));
         var database = new GameDatabase(
             Registry<StatDef>(DataCategories.Stats, packages), Registry<RegionDef>(DataCategories.Regions, packages),
             Registry<HeroDef>(DataCategories.Heroes, packages), Registry<MobDef>(DataCategories.Mobs, packages),
@@ -106,19 +110,54 @@ public sealed class ModLoader(IDataFileProvider files)
         }
     }
 
-    private List<Package> LoadOrder(string baseDirectory, string modsDirectory)
+    /// <summary>只读取清单，保留停用项，并允许管理页在个别清单损坏时继续工作。</summary>
+    /// <param name="directory">外部模组根目录。</param>
+    /// <param name="preferences">玩家保存的顺序及开关。</param>
+    /// <param name="report">接收无法读取的清单信息。</param>
+    /// <returns>按玩家优先级排列的模组。</returns>
+    public List<ModManifest> Discover(string directory, IReadOnlyList<ModPreference> preferences, Action<string> report) =>
+        Scan(directory, preferences, report).Select(p => p.Manifest).ToList();
+
+    /// <summary>已保存的包排在新增包之前。正常加载严格检查清单，管理页可收集错误继续扫描。</summary>
+    /// <param name="directory">外部模组根目录。</param>
+    /// <param name="preferences">玩家配置。</param>
+    /// <param name="report">可选的清单错误接收器。</param>
+    /// <returns>包括停用项的包列表。</returns>
+    private List<Package> Scan(string directory, IReadOnlyList<ModPreference>? preferences, Action<string>? report)
+    {
+        var ranks = (preferences ?? []).Select((p, i) => (p.Id, p.Enabled, Rank: i)).ToDictionary(p => p.Id);
+        List<Package> result = [];
+        foreach (string path in files.Directories(directory).Order(StringComparer.Ordinal))
+        {
+            if (!files.FileExists(Join(path, "mod.json"))) continue;
+            try
+            {
+                var package = ReadPackage(path, "mod.json");
+                var manifest = package.Manifest;
+                if (ranks.TryGetValue(manifest.Id, out var pref))
+                    package = package with { Manifest = manifest with { Enabled = pref.Enabled } };
+                result.Add(package);
+            }
+            catch (Exception ex) when (report != null && ex is InvalidDataException or IOException or UnauthorizedAccessException or JsonException)
+            {
+                report($"{path}: {ex.Message}");
+            }
+        }
+        return result.OrderBy(p => ranks.TryGetValue(p.Manifest.Id, out var pref) ? pref.Rank : int.MaxValue)
+            .ThenBy(p => p.Manifest.LoadOrder).ThenBy(p => p.Manifest.Id, StringComparer.Ordinal).ToList();
+    }
+
+    private List<Package> LoadOrder(string baseDirectory, List<Package> candidates)
     {
         var root = ReadPackage(baseDirectory, "manifest.json");
         if (root.Manifest.Id != DataCategories.BaseNamespace || root.Manifest.Dependencies.Count != 0)
             throw new InvalidDataException("The base package must have ID base and load independently.");
         Dictionary<string, Package> enabled = new(StringComparer.Ordinal) { [DataCategories.BaseNamespace] = root };
-        foreach (string directory in files.Directories(modsDirectory).Order(StringComparer.Ordinal))
+        foreach (var package in candidates)
         {
-            if (!files.FileExists(Join(directory, "mod.json"))) continue;
-            var package = ReadPackage(directory, "mod.json");
             if (!package.Manifest.Enabled) continue;
             if (!enabled.TryAdd(package.Manifest.Id, package))
-                throw new InvalidDataException($"Duplicate mod ID {package.Manifest.Id}: {directory}");
+                throw new InvalidDataException($"Duplicate mod ID {package.Manifest.Id}: {package.Directory}");
         }
 
         foreach (var package in enabled.Values)
@@ -126,12 +165,10 @@ public sealed class ModLoader(IDataFileProvider files)
                 if (dependency is null || !enabled.ContainsKey(dependency))
                     throw new InvalidDataException($"Mod {package.Manifest.Id} requires enabled dependency {dependency}.");
 
-        // 基础包固定为第一项。每次只在所有依赖都已完成的候选中按 load_order、id 取第一项；
-        // 不能把整个结果按这两项再排序，否则会把低 load_order 的子包移到依赖之前。
+        // 每轮只取优先级最高且依赖已就绪的包。
         List<Package> ordered = [root];
         HashSet<string> done = new(StringComparer.Ordinal) { DataCategories.BaseNamespace };
-        var pending = enabled.Values.Where(p => p != root).OrderBy(p => p.Manifest.LoadOrder)
-            .ThenBy(p => p.Manifest.Id, StringComparer.Ordinal).ToList();
+        var pending = candidates.Where(p => p.Manifest.Enabled).ToList();
         while (pending.Count > 0)
         {
             int index = pending.FindIndex(p => p.Manifest.Dependencies.All(done.Contains));

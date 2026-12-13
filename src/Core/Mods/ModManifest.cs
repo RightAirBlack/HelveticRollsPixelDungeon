@@ -4,6 +4,9 @@ using HelveticRolls.Core.Localization;
 
 namespace HelveticRolls.Core.Mods;
 
+/// <summary>数组位置表示玩家设置的优先级，未配置的包使用清单默认值。</summary>
+public sealed record ModPreference(string Id, bool Enabled);
+
 public sealed record ModManifest
 {
     public required string Id { get; init; }

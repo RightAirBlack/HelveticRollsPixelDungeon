@@ -1,4 +1,5 @@
 using System.Collections.Immutable;
+using System.Text.Json;
 using Godot;
 using HelveticRolls.Core.Actors;
 using HelveticRolls.Core.Behaviors;
@@ -47,17 +48,71 @@ public sealed class GameApp : IDisposable
         ReloadAllData(Settings.Locale);
     }
 
+    private static string ModSettingsPath => ProjectSettings.GlobalizePath("user://mod-settings.json");
+    private List<ModPreference> _preferences = [];
+    public string? ModLoadError { get; private set; }
+
+    public List<ModManifest> DiscoverMods(Action<string> report) =>
+        new ModLoader(Files).Discover(Files.GlobalizedModsPath, _preferences, report);
+
+    /// <summary>先构建完整快照，再原子替换配置。加载或写入失败时保留当前数据。</summary>
+    /// <param name="mods">管理页中按优先级排列的模组。</param>
+    public void ApplyMods(IEnumerable<ModManifest> mods)
+    {
+        var preferences = mods.Select(m => new ModPreference(m.Id, m.Enabled)).ToList();
+        var next = new ModLoader(Files).Load(Files.BaseDataVirtualPath, Files.GlobalizedModsPath,
+            CurrentLocale, preferences, report: ReportManifestError);
+        var diagnostics = next.Database.ValidateReferences();
+        string path = ModSettingsPath;
+        File.WriteAllText(path + ".tmp", JsonSerializer.Serialize(preferences));
+        File.Move(path + ".tmp", path, true);
+        _preferences = preferences;
+        ModLoadError = null;
+        InstallData(next, diagnostics);
+    }
+
+    private static void ReportManifestError(string message) => GD.PushWarning($"[Mods] {message}");
+
+    private void InstallData(LoadedGameData data, IReadOnlyList<DataDiagnostic> diagnostics)
+    {
+        Textures.ClearCache();
+        UI.RichTextSpriteResolver.ClearCache();
+        Data = data;
+        Diagnostics = diagnostics;
+        foreach (var diag in Diagnostics)
+            GD.PushWarning($"[DataDiagnostic] {diag.Code} {diag.Category}:{diag.EntityId}.{diag.Field} -> {diag.TargetId}");
+    }
+
+    /// <summary>外部包加载失败时仅启动基础包，保留原配置供玩家在管理页修复。</summary>
+    /// <param name="locale">加载的语言。</param>
     public void ReloadAllData(string locale)
     {
         CurrentLocale = locale;
-        Textures.ClearCache();
-        UI.RichTextSpriteResolver.ClearCache();
         Files = new GodotDataFileProvider();
         var loader = new ModLoader(Files);
-        Data = loader.Load(Files.BaseDataVirtualPath, Files.GlobalizedModsPath, locale);
-        Diagnostics = Data.Database.ValidateReferences();
-        foreach (var diag in Diagnostics)
-            GD.PushWarning($"[DataDiagnostic] {diag.Code} {diag.Category}:{diag.EntityId}.{diag.Field} -> {diag.TargetId}");
+        ModLoadError = null;
+        _preferences = [];
+        try
+        {
+            if (File.Exists(ModSettingsPath))
+            {
+                var saved = JsonSerializer.Deserialize<List<ModPreference>>(File.ReadAllText(ModSettingsPath));
+                if (saved == null || saved.Any(p => string.IsNullOrWhiteSpace(p?.Id)) ||
+                    saved.DistinctBy(p => p.Id).Count() != saved.Count)
+                    throw new InvalidDataException("Invalid mod settings.");
+                _preferences = saved;
+            }
+            var data = loader.Load(Files.BaseDataVirtualPath, Files.GlobalizedModsPath, locale,
+                _preferences, report: ReportManifestError);
+            InstallData(data, data.Database.ValidateReferences());
+        }
+        catch (Exception ex)
+        {
+            ModLoadError = ex.Message;
+            GD.PushWarning($"[Mods] Loading base package only: {ex.Message}");
+            var data = loader.Load(Files.BaseDataVirtualPath, Files.GlobalizedModsPath, locale, baseOnly: true);
+            InstallData(data, data.Database.ValidateReferences());
+        }
 
         string savesDir = ProjectSettings.GlobalizePath("user://saves");
         Directory.CreateDirectory(savesDir);

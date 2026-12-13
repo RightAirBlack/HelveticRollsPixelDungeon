@@ -1,8 +1,0 @@
-{
-  "id": "base:marsupial_rat",
-  "merge_mode": "patch",
-  "base_stats": {
-    "base:max_hp": 8,
-    "base:hp": 8
-  }
-}

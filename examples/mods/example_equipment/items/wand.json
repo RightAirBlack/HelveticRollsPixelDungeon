@@ -1,0 +1,7 @@
+{
+  "id": "example_equipment:wand",
+  "copy_from": "base:wand_magic_missile",
+  "name_key": "example_equipment.wand.name",
+  "description_key": "example_equipment.wand.description",
+  "base_charges": 4
+}

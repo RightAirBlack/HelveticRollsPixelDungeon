@@ -1,0 +1,12 @@
+{
+  "id": "example_equipment:sword",
+  "copy_from": "base:sword",
+  "name_key": "example_equipment.sword.name",
+  "description_key": "example_equipment.sword.description",
+  "tier": 1,
+  "strength_requirement": 10,
+  "base_values": {
+    "attack_min": 2,
+    "attack_max": 8
+  }
+}

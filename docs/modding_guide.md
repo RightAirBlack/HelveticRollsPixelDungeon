@@ -2,7 +2,10 @@
 
 本指南面向《瑞士卷的像素地牢（Helvetic Roll's Pixel Dungeon）》的 Mod 作者，完整说明纯数据驱动 JSON、高清贴图缩放、`Facility` 不可移动立体设施、多语言与 BBCode 富文本，以及基于 **Jint** 的安全 JavaScript 脚本扩展方式。
 
-工作区内含可直接运行的示例 Mod：[examples/mods/swiss_roll_sample_mod/](file:///e:/Godot/works/hpd/examples/mods/swiss_roll_sample_mod/)。
+工作区内有两个可独立安装的示例。把对应文件夹复制到主菜单「模组管理」页面底部显示的目录，确保每个文件夹的第一层有 `mod.json`。重新进入管理页，启用后选择「保存并应用」。
+
+- [例子装备包](../examples/mods/example_equipment/) 的 `items/` 用 `copy_from` 继承基础装备。启用后新建战士，背包里会有例子剑、例子枪和例子法杖。旧存档不会补发。示例的 `heroes/warrior.json` 会整体替换初始背包数组，多个包修改该数组时，以最后加载的包为准。
+- [瑞士卷示例扩展包](../examples/mods/swiss_roll_sample_mod/) 演示物品、怪物、设施、高清贴图和脚本。可同时安装两个包，调整顺序后通过信息按钮查看当前实际加载序号。
 
 ---
 
@@ -54,7 +57,8 @@ user://mods/my_awesome_mod/
 - **合并模式（`merge_mode`）**：
   - 省略或 `"replace"`：若 ID 已存在，整体替换原实体；
   - `"patch"`：对已有实体做 **JSON 字段级深度合并**，仅覆盖声明的字段，未写字段保留原值（适合微调原版怪物血量或武器数值）。
-- **加载顺序**：先载入内置 `res://data/base/`，再按 `dependencies` 拓扑顺序 + `load_order` 顺序合并所有 `enabled: true` 的 Mod。
+- **加载顺序**：基础包固定最先加载。每轮从依赖已满足的启用项中选择列表位置最靠前的一项。未配置的包排在已配置项后，默认使用清单的 `enabled`，按 `load_order` 升序排列，同值按 ID 排列。
+- **保存与恢复**：玩家设置保存在 `user://mod-settings.json`，按模组 ID 匹配，不改动清单。返回会放弃未保存的更改。损坏的清单会被跳过并在管理页报告。缺失依赖、循环依赖或数据解析失败时，应用操作会保留原配置。如果启动时加载失败，游戏会暂时只加载基础包，可进入管理页调整后重新保存。
 
 ---
 

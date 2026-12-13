@@ -27,11 +27,6 @@ public partial class MainMenuController : Control
     private TextureButton? _exitButton;
     private Label _versionLabel = null!;
 
-    private Control _modsOverlay = null!;
-    private PanelContainer _modsPanel = null!;
-    private Label _modsTitleLabel = null!;
-    private Label _modsPathLabel = null!;
-    private PixelRichText _modsBodyLabel = null!;
     private SettingsDialog _settingsDialog = null!;
     private RankingsDialog _rankingsDialog = null!;
     private JournalDialog _journalDialog = null!;
@@ -53,7 +48,6 @@ public partial class MainMenuController : Control
         BuildBannerStage();
         BuildButtonGrid();
         BuildCornerControls();
-        BuildModsOverlay();
         BuildSettingsDialog();
         BuildSubDialogs();
 
@@ -92,11 +86,6 @@ public partial class MainMenuController : Control
         else if (_settingsDialog.Visible)
         {
             _settingsDialog.Close();
-            GetViewport().SetInputAsHandled();
-        }
-        else if (_modsOverlay.Visible)
-        {
-            _modsOverlay.Visible = false;
             GetViewport().SetInputAsHandled();
         }
     }
@@ -162,7 +151,7 @@ public partial class MainMenuController : Control
         _settingsButton.Pressed += () => _settingsDialog.Open();
 
         _modsButton = CreateMenuButton(UiIcon.Data);
-        _modsButton.Pressed += OpenModsDialog;
+        _modsButton.Pressed += () => GetTree().ChangeSceneToFile("res://scenes/ModManager.tscn");
 
         _aboutButton = CreateMenuButton(UiIcon.Info);
         _aboutButton.Pressed += () => _aboutDialog.Open();
@@ -362,69 +351,6 @@ public partial class MainMenuController : Control
         _buttonsBox.Position = new Vector2((view.X - width) * 0.5f, top + (available - total) * 0.5f).Round();
     }
 
-    private void BuildModsOverlay()
-    {
-        _modsOverlay = new ColorRect { Color = new Color(0f, 0f, 0f, 0.65f), Visible = false };
-        AddChild(_modsOverlay);
-        _modsOverlay.SetAnchorsAndOffsetsPreset(LayoutPreset.FullRect);
-        _modsOverlay.GuiInput += @event =>
-        {
-            if (@event is InputEventMouseButton { Pressed: true, ButtonIndex: MouseButton.Left })
-                _modsOverlay.Visible = false;
-        };
-        PixelUiFactory.ConfigureFullscreenModal(_modsOverlay, menu: true);
-
-        var center = new CenterContainer { MouseFilter = MouseFilterEnum.Ignore };
-        _modsOverlay.AddChild(center);
-        center.SetAnchorsAndOffsetsPreset(LayoutPreset.FullRect);
-
-        _modsPanel = new PanelContainer { MouseFilter = MouseFilterEnum.Stop };
-        center.AddChild(_modsPanel);
-
-        var box = new VBoxContainer();
-        box.AddThemeConstantOverride("separation", 10);
-        _modsPanel.AddChild(box);
-
-        var header = new HBoxContainer();
-        header.AddThemeConstantOverride("separation", 8);
-        box.AddChild(header);
-
-        var icon = new TextureRect
-        {
-            Texture = PixelUiFactory.GetIcon(UiIcon.Data, 2),
-            StretchMode = TextureRect.StretchModeEnum.KeepCentered,
-            TextureFilter = TextureFilterEnum.Nearest
-        };
-        header.AddChild(icon);
-
-        _modsTitleLabel = new Label { SizeFlagsHorizontal = SizeFlags.ExpandFill, AutowrapMode = TextServer.AutowrapMode.WordSmart };
-        _modsTitleLabel.AddThemeFontSizeOverride("font_size", 22);
-        _modsTitleLabel.AddThemeColorOverride("font_color", new Color(1f, 0.88f, 0.45f));
-        header.AddChild(_modsTitleLabel);
-
-        _modsPathLabel = new Label { AutowrapMode = TextServer.AutowrapMode.WordSmart };
-        _modsPathLabel.AddThemeFontSizeOverride("font_size", 14);
-        box.AddChild(_modsPathLabel);
-
-        _modsBodyLabel = new PixelRichText { FitContent = false, ScrollActive = true, SizeFlagsVertical = SizeFlags.ExpandFill };
-        box.AddChild(_modsBodyLabel);
-        AdaptiveWindowHelper.Bind(_modsOverlay, _modsPanel, _modsBodyLabel, new()
-        {
-            BaseLogicalWidth = 200f,
-            MaxViewportHeightRatio = 0.82f,
-            LimitRichTextHeight = false,
-            OnApplyLayout = ApplyModsLayout
-        });
-    }
-
-    /// <summary>保留列表窗口高度，长路径换行后由列表滚动显示其余条目。</summary>
-    private void ApplyModsLayout(AdaptiveWindowLayout layout)
-    {
-        var margins = PixelUiFactory.GetChromeMargins(ChromeType.Window, layout.ChromeScale);
-        float height = MathF.Min(160f * layout.Scale, layout.MaxContentHeight + margins.Top + margins.Bottom);
-        _modsPanel.CustomMinimumSize = new Vector2(layout.PanelWidth, height);
-    }
-
     private void BuildSettingsDialog()
     {
         _settingsDialog = new SettingsDialog();
@@ -459,33 +385,6 @@ public partial class MainMenuController : Control
         GetTree().ChangeSceneToFile("res://scenes/StartScene.tscn");
     }
 
-    private void OpenModsDialog()
-    {
-        _modsTitleLabel.Text = _app.Text("ui.menu.mods_title");
-        _modsPathLabel.Text = _app.Text("ui.menu.mods_path", new Dictionary<string, object?>
-        {
-            ["path"] = _app.Files.GlobalizedModsPath
-        });
-
-        var lines = new List<(string Source, object? Args)>();
-        foreach (var mod in _app.Data.LoadedMods)
-        {
-            string scriptCount = mod.Scripts.Count > 0 ? $" (JS: {mod.Scripts.Count})" : "";
-            lines.Add(("• [b]{id}[/b] v{version} — {name}{scriptCount}", new
-            {
-                id = GameApp.EscapeRichTextLiteral(mod.Id),
-                version = GameApp.EscapeRichTextLiteral(mod.Version),
-                name = GameApp.EscapeRichTextLiteral(mod.Name),
-                scriptCount
-            }));
-        }
-        if (_app.Data.LoadedMods.Count <= 1)
-            lines.Add(("\n[color #AAAAAA]$ui.menu.no_external_mods[/color]", null));
-
-        _modsBodyLabel.SetRichTextLines(lines);
-        _modsOverlay.Visible = true;
-    }
-
     private void RefreshTexts()
     {
         bool hasAnySave = _app.Saves.ListSlots().Any(s => s.Exists && !s.IsCorrupted);
@@ -495,10 +394,7 @@ public partial class MainMenuController : Control
         _journalButton.Text = _app.Text("ui.menu.journal");
         _changesButton.Text = _app.Text("ui.menu.changes");
         _settingsButton.Text = _app.Text("ui.menu.settings");
-        _modsButton.Text = _app.Text("ui.menu.mods", new Dictionary<string, object?>
-        {
-            ["count"] = _app.Data.LoadedMods.Count
-        });
+        _modsButton.Text = _app.Text("ui.menu.mods");
         _aboutButton.Text = _app.Text("ui.menu.about");
         if (_quitButton != null)
             _quitButton.Text = _app.Text("ui.menu.quit");
