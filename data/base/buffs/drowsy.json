@@ -7,7 +7,7 @@
   "tags": [
     "drowsy"
   ],
-  "icon_key": "drowsy",
+  "icon_key": "base:drowsy",
   "behaviors": [
     {
       "behavior_id": "drowsy",

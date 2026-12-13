@@ -9,7 +9,7 @@
     "paper": 1
   },
   "sprite_sheet_id": "base:items_sheet",
-  "icon_key": "small_ration",
+  "icon_key": "base:small_ration",
   "stackable": true,
   "identified": true,
   "behaviors": [

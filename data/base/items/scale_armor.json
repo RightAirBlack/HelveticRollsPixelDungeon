@@ -8,7 +8,7 @@
     "steel": 4
   },
   "sprite_sheet_id": "base:items_sheet",
-  "icon_key": "scale_armor",
+  "icon_key": "base:scale_armor",
   "tier": 4,
   "equip_slot": "Armor",
   "strength_requirement": 16,

@@ -14,12 +14,7 @@
     }
   ],
   "sprite_sheet_id": "base:items_sheet",
-  "icon_key": "dewdrop",
-  "extra": {
-    "glow_color": "#FFFFFF",
-    "glow_period": 0.9,
-    "glow_particle": "Flow"
-  },
+  "icon_key": "base:dewdrop",
   "subcategory": "misc_consumable",
   "aspects": {
     "inorganic": 2

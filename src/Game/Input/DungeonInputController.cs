@@ -1091,14 +1091,14 @@ public partial class DungeonInputController : Node
     private bool IsUsableStairsAt(LevelMap map, GridPoint cell) =>
         Session != null
         && ((cell == map.ExitPos && !map.IsExitLocked)
-            || (cell == map.EntrancePos && map.Depth > Session.Region.MinDepth));
+            || (cell == map.EntrancePos && Session.CanAscend));
 
     private bool TryUseStairsAt(LevelMap map, GridPoint cell)
     {
         if (Session == null) return false;
         if (cell == map.ExitPos && !map.IsExitLocked)
             return ExecuteAndNotify(new DescendCommand());
-        if (cell == map.EntrancePos && map.Depth > Session.Region.MinDepth)
+        if (cell == map.EntrancePos && Session.CanAscend)
             return ExecuteAndNotify(new AscendCommand());
         return false;
     }
@@ -1117,7 +1117,7 @@ public partial class DungeonInputController : Node
         }
         if (pos == map.ExitPos && !map.IsExitLocked)
             ExecuteAndNotify(new DescendCommand());
-        else if (pos == map.EntrancePos && map.Depth > Session.Region.MinDepth)
+        else if (pos == map.EntrancePos && Session.CanAscend)
             ExecuteAndNotify(new AscendCommand());
         else if (allowWaitFallback)
             ExecuteAndNotify(new WaitCommand());

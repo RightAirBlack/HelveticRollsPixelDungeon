@@ -15,7 +15,7 @@
     }
   ],
   "sprite_sheet_id": "base:items_sheet",
-  "icon_key": "grass_seed",
+  "icon_key": "base:grass_seed",
   "subcategory": "misc_consumable",
   "default_action": "throw",
   "aspects": {

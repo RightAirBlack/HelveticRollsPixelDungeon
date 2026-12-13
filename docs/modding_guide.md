@@ -28,7 +28,11 @@ user://mods/my_awesome_mod/
 ├── facilities/*.json       # 可选，不可移动立体设施定义
 ├── buffs/*.json            # 可选，状态效果定义
 ├── loot_tables/*.json      # 可选，掉落表
+├── swing_components/*.json # 可选，摆动曲线与投影角度
+├── sprite_effects/*.json   # 可选，物品特效组件组合
 ├── sprites/*.json          # 可选，图集切片与分辨率无关缩放配置
+├── music/*.json            # 可选，Ogg Vorbis 背景音乐
+├── ui_icons/*.json         # 可选，独立 UI 图标或图集中的矩形区域
 ├── richtext/*.json         # 可选，语义富文本样式覆盖
 ├── i18n/                   # 可选，zh_CN.json / en_US.json 等
 ├── assets/                 # 可选，Mod 自带高清 PNG 贴图
@@ -73,7 +77,9 @@ user://mods/my_awesome_mod/
 ## 3. 数据模块与高清贴图缩放
 
 ### 3.1 高清贴图与分辨率无关缩放（`sprites/*.json`）
-在 `SpriteSheetDefinition` 中配置双模式缩放字段，允许 `16×16`、`32×32`、`64×64`、`64×128` 任意分辨率贴图等比锚定到标准地牢格内：
+固定 UI 的四张布局图集由 [BuiltInSprites.cs](../src/Core/Data/Constants/BuiltInSprites.cs) 创建。玩法图集由 [data/base/sprites](../data/base/sprites/) 与 Mod 的同名目录注册。两者共用 `GameDatabase.Sprites`，支持 `copy_from` 继承和 `merge_mode: patch` 局部修改。图集 ID、列数、工厂方法见 [UI、精灵与音乐审阅指南](ui_resources_review.md)。
+
+在 `SpriteSheetDef` 中配置双模式缩放字段，允许 `16×16`、`32×32`、`64×64`、`64×128` 任意分辨率贴图等比锚定到标准地牢格内：
 - `pixels_per_tile`（默认 `16.0`）：源图多少像素对应 1 个逻辑格（`64×64` 贴图设为 `64` 即精确占 `1×1` 格，不会在地图上显得大一圈）；
 - `scale`（默认 `[1.0, 1.0]`）：视觉额外缩放倍率；
 - `target_size_tiles`（可选 `[w, h]`）：强行指定最终占用的逻辑格数；
@@ -82,10 +88,138 @@ user://mods/my_awesome_mod/
 
 > 若需要把类似原版大区图集转为本项目的 `256×144`（9×16）紧凑 `terrain_tiles.png` 与 `16×32` `facilities/*.png`，可使用工具脚本 `uv run --python 3.14 tools/asset_converter/convert_assets.py --region <name> ...`。
 
+#### 所有图集的二维命名帧
+
+`base:items_sheet` 每行 32 格。帧名和物品的 `icon_key` 都使用完整的 `命名空间:本地名`。坐标 `[x, y]` 从左上角 `[0, 0]` 开始，向右增加 x，向下增加 y，单位为格。例如 `"base:dagger": [4, 6]` 位于第 5 列、第 7 行。
+
+Mod 可以在 `sprites/*.json` 中为已有格子添加自己的帧名，物品通过 `"sprite_sheet_id": "base:items_sheet"` 和 `"icon_key": "demo:knife"` 引用。
+
+```json
+{
+  "id": "base:items_sheet",
+  "merge_mode": "patch",
+  "frames": { "demo:knife": [4, 6] }
+}
+```
+
+所有包含 `frames` 命名帧表的图集都必须声明或继承 `frame_columns`。列数取贴图宽度除以单帧宽度的整数部分，右侧留白不足一格时舍去。单格图集也要写 `"frame_columns": 1`，帧坐标为 `[0, 0]`。加载器在合并补丁与继承后将坐标转换为 `y * frame_columns + x`。旧的短帧名和单个整数坐标不再接受。
+
+- 角色预览优先取 `base:idle`。动画名称仍为 `idle`，`animations.idle.frames` 保留整数播放序列。缺少待机命名帧时使用待机动画首帧。
+- 设施的 `default_frame` 和 `states.*.frame` 使用完整帧 ID，例如 `base:open`。状态名仍为 `open`。
+- 物品的 `corner_icon_key` 指定角标帧，例如 `base:potion_healing`。`corner_sprite_sheet_id` 默认为 `base:item_icons_sheet`。
+- Buff 的 `icon_key` 指定图标帧，例如 `base:healing`。默认使用 `base:buff_icons` 和 `base:small_buff_icons`，设置 `sprite_sheet_id` 可让大小图标都使用自定义图集。
+- 地形按完整帧 ID 取图，例如 `base:floor`、`base:water_mask_3`。富文本可用 `[sprite sheet:base:sewers_terrain/base:floor]` 指定图集和帧。
+
+#### 大区地形主题
+
+| 层数 | 区域 | terrain_theme_id |
+|---|---|---|
+| 1–5 | `base:sewers` | `base:sewers_terrain` |
+| 6–10 | `base:prison` | `base:prison_terrain` |
+| 11–15 | `base:cave` | `base:caves_terrain` |
+| 16–20 | `base:city` | `base:city_terrain` |
+| 21–26 | `base:halls` | `base:halls_terrain` |
+
+在 `sprites/ice.json` 中继承监狱布局，替换地形、流动水和关门图集。设施映射以设施状态的原始 `sprite_id` 为键，替换图集须保留对应帧名。
+
+```json
+[
+  {
+    "id": "demo:ice_door",
+    "copy_from": "base:door_closed",
+    "texture_path": "user://mods/demo/door.png"
+  },
+  {
+    "id": "demo:ice_terrain",
+    "copy_from": "base:prison_terrain",
+    "texture_path": "user://mods/demo/tiles.png",
+    "water_texture": "user://mods/demo/water.png",
+    "facility_sprites": { "base:door_closed": "demo:ice_door" }
+  }
+]
+```
+
+在 `regions/prison.json` 中启用这个主题，其他门状态和设施继续使用监狱贴图。
+
+```json
+{ "id": "base:prison", "merge_mode": "patch", "terrain_theme_id": "demo:ice_terrain" }
+```
+
+区域的 `next_region_id` 指向下一区域，其 `min_depth` 应等于本区 `max_depth + 1`。末区省略该字段，从末层出口下楼即胜利。每个普通层都要有对应的 `extra.mob_counts`、`extra.item_counts` 和可用的怪物生成条目。
+
 ### 3.2 `Facility` 不可移动立体设施（`facilities/*.json`）
-将雕像、门、高草、路障、展示台等抽象为 `FacilityDefinition`（支持多 `states` 切换通行性与遮挡视野，如开关门、踩平高草），与怪物、英雄共同进入 Godot `YSort` 层自动排序。
+将雕像、门、高草、路障、展示台等抽象为 `FacilityDef`（支持多 `states` 切换通行性与遮挡视野，如开关门、踩平高草），与怪物、英雄共同进入 Godot `YSort` 层自动排序。
 
 ---
+
+### 3.3 UI 图标（`ui_icons/*.json`）
+
+图标使用区分大小写的完整 ID。内置图标保留 `base` 命名空间，按 [UiIcon 分类表](../src/Game/UI/PixelUiFactory.Icons.cs) 中的枚举名转为小写蛇形命名，例如 `BackpackLrg` 对应 `base:backpack_lrg`。不再使用 `base:ui_icons` 固定网格或短名。
+
+在 `user://mods/demo/ui_icons/icons.json` 中注册自定义图标。省略 `region` 使用整张图片。指定时从左上角以像素计量，依次填写横坐标、纵坐标、宽度和高度。超出图片边界的区域不会显示。
+
+```json
+[
+  { "id": "demo:star", "texture_path": "user://mods/demo/assets/star.png" },
+  { "id": "demo:moon", "texture_path": "user://mods/demo/assets/icons.png", "region": [16, 0, 12, 14] }
+]
+```
+
+| 使用位置 | 内置图标 | 自定义图标 |
+|---|---|---|
+| 更新日志（`icon_type` 为 `icon`）的 `icon_key` | `base:gold` | `demo:star` |
+| 表情的 `sprite` | `ui:base:gold` | `ui:demo:star` |
+| 富文本 | `[sprite ui:base:gold]` | `[sprite ui:demo:star]` |
+
+### 3.4 不规则图标、徽章与附魔
+
+单个图集含有不同大小的图标时，可按像素声明 `regions`。例如以下补丁为水波增加一个可独立引用的名字。与 `frames` 共用名称空间，不能重名。
+
+```json
+{
+  "id": "base:effects",
+  "merge_mode": "patch",
+  "regions": { "demo:wave": [0, 0, 16, 16] }
+}
+```
+
+在富文本中使用 `[sprite sheet:base:effects/demo:wave]`。徽章使用 `icon_key` 引用 `base:badges` 的命名帧，或通过 `sprite_sheet_id` 选择其他图集。附魔物品的颜色读取附魔定义的 `color_hex`，仅调整强化等级不会触发发光。
+
+### 3.5 背景音乐
+
+把 Ogg Vorbis 文件放在 Mod 目录中，在 `music/tracks.json` 注册曲目。
+
+```json
+{ "id": "demo:night", "path": "user://mods/demo/audio/night.ogg" }
+```
+
+在 `regions/forest.json` 中引用。下例替换下水道普通层的音乐，Boss 曲仍沿用原配置。
+
+```json
+{ "id": "base:sewers", "merge_mode": "patch", "bgm_id": "demo:night" }
+```
+
+允许 `res://` 与 `user://mods/` 下的 .ogg，路径不能包含 `..`。Boss 曲使用 `extra.boss_bgm_id`。替换菜单音乐可用同 ID 覆盖 `base:theme_1` 的 `path`。重新加载数据包后，正在播放的 ID 会重新查表。
+
+### 3.6 物品特效组件
+
+在 `sprite_effects/items.json` 中按完整物品 ID 挂载组件。以下配置让已有物品 `demo:pendant` 在背包、装备格和信息窗中轻缓摆动。
+
+```json
+{ "id": "demo:pendant", "components": ["base:swing_3d_gentle"] }
+```
+
+可以直接引用[基础包摆动组件](../data/base/swing_components/items.json)中的平滑款 `base:swing_3d_smooth`、灵动款 `base:swing_3d_lively` 或轻缓款 `base:swing_3d_gentle`。也可以在 Mod 的 `swing_components/items.json` 定义新组件，再把上例的组件 ID 换成 `demo:pendant_swing`。
+
+```json
+{ "id": "demo:pendant_swing", "period": 3.6, "angle_degrees": 35, "phase_warp": 0.16 }
+```
+
+- `period` 是完整往返的秒数，至少 0.1 秒。`angle_degrees` 是单侧转角，须大于 0° 且小于 45°。
+- `phase_warp` 取值在 (-0.5, 0.5) 之间。默认 0 为正弦摆动。正值加快经过正面，负值让正面停留更久，左右始终对称。
+- 单个组合最多挂一个摆动组件。物品自身的摆动优先于 `base:enchanted_items` 的共用摆动。参考[钢制手枪配置](../data/base/sprite_effects/items.json)。
+- `base:enchantment_glow` 仅在有有效附魔时发光。图鉴中已解锁的附魔占位图显示闪光，打开详情后同时摆动。
+- 同 ID 的 `components` 数组整体替换。空数组清除这一条配置的组件，其他来源的组件仍会生效。特效组合可用 `copy_from` 继承，物品本身的继承不会跨目录复制组合。
 
 ## 4. i18n 与语义富文本（BBCode）
 - 语言文件 `i18n/zh_CN.json`、`i18n/en_US.json` 支持嵌套 JSON 或扁平 `"a.b.c"` 键，多 Mod 同名键按加载顺序覆盖。

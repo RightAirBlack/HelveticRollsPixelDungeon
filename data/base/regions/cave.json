@@ -3,7 +3,7 @@
   "name_key": "regions.cave.name",
   "description_key": "regions.cave.description",
   "min_depth": 11,
-  "max_depth": 14,
+  "max_depth": 15,
   "generation": {
     "base_width": 52,
     "base_height": 52,
@@ -12,27 +12,27 @@
     "loops": 2,
     "density_scale": 0.35
   },
-  "terrain_theme_id": "base:sewers_terrain",
-  "bgm_id": "sewers_1",
+  "terrain_theme_id": "base:caves_terrain",
+  "bgm_id": "base:caves_1",
   "loot_table_id": "base:deep_loot",
   "spawn_table": [
     {
       "mob_id": "base:gnoll_scout",
       "weight": 4,
       "min_depth": 11,
-      "max_depth": 14
+      "max_depth": 15
     },
     {
       "mob_id": "base:sewer_crab",
       "weight": 3,
       "min_depth": 11,
-      "max_depth": 14
+      "max_depth": 15
     },
     {
       "mob_id": "base:swarm_of_flies",
       "weight": 2,
       "min_depth": 11,
-      "max_depth": 14
+      "max_depth": 15
     }
   ],
   "extra": {
@@ -46,17 +46,19 @@
       5,
       5,
       6,
+      6,
       6
     ],
     "item_counts": [
       3,
       4,
       4,
+      4,
       4
     ],
     "grass_drop_chance": 0.18,
     "grass_table_id": "base:deep_grass",
-    "trap_damage": 2,
-    "water_texture": "res://assets/environment/sewers/water.png"
-  }
+    "trap_damage": 2
+  },
+  "next_region_id": "base:city"
 }

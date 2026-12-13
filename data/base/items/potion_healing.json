@@ -14,17 +14,12 @@
     }
   ],
   "sprite_sheet_id": "base:items_sheet",
-  "icon_key": "potion_healing",
-  "extra": {
-    "glow_color": "#FF4466",
-    "glow_period": 1.2,
-    "glow_particle": "Spark"
-  },
+  "icon_key": "base:potion_healing",
   "subcategory": "potion",
   "default_action": "drink",
   "aspects": {
     "glass": 1
   },
   "identifiable": true,
-  "corner_icon_index": 81
+  "corner_icon_key": "base:potion_healing"
 }

@@ -8,7 +8,7 @@
     "frozen",
     "paralysis"
   ],
-  "icon_key": "frozen",
+  "icon_key": "base:frozen",
   "behaviors": [
     {
       "behavior_id": "frozen",

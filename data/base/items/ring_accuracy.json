@@ -8,11 +8,11 @@
     "gold": 1
   },
   "sprite_sheet_id": "base:items_sheet",
-  "icon_key": "ring_accuracy",
+  "icon_key": "base:ring_accuracy",
   "equip_slot": "Ring",
   "identifiable": true,
   "stat_bonuses": {
     "base:accuracy": 2
   },
-  "corner_icon_index": 0
+  "corner_icon_key": "base:ring_accuracy"
 }

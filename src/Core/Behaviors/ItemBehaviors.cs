@@ -185,7 +185,7 @@ internal static class ItemBehaviors
             foreach (var item in u.Session.Hero.Inventory.Items.Where(i =>
                          i.Def.Category is ItemCategories.Wand or ItemCategories.Artifact || i.Def.Subcategory == ItemCategories.Wand))
                 if (item.Charges < item.MaxCharges) item.Charges++;
-            u.Session.Events.Publish(new SpellSpriteEvent(u.Session.Hero.Id, "charge"));
+            u.Session.Events.Publish(new SpellSpriteEvent(u.Session.Hero.Id, SpriteKeys.SpellCharge));
             u.Session.Events.Publish(new ItemVisualActionEvent(u.Session.Hero.Id, u.Item.Def.Id, "charge", u.Session.Hero.Position, "chargeup"));
         });
         Add(BehaviorIds.VisibleBuff, ApplyVisibleBuff);
@@ -194,7 +194,7 @@ internal static class ItemBehaviors
         {
             u.Session.Hero.CleanseNegativeBuffs();
             if (u.Item.Def.Id == BaseItemIds.PotionPurity)
-                u.Session.Events.Publish(new SpellSpriteEvent(u.Session.Hero.Id, "purity"));
+                u.Session.Events.Publish(new SpellSpriteEvent(u.Session.Hero.Id, SpriteKeys.SpellPurity));
             u.Session.Events.Publish(new FlareVisualEvent(u.Session.Hero.Position, 10, 24f, 0.35f, "#FFFFFF"));
         });
         Add(BehaviorIds.GainLevel, (u, _) =>
@@ -268,7 +268,7 @@ internal static class ItemBehaviors
         Add(BehaviorIds.HornEat, (u, p) =>
         {
             u.Session.Hero.ChangeHunger(p.Number(BehaviorParameters.Amount));
-            u.Session.Events.Publish(new SpellSpriteEvent(u.Session.Hero.Id, "food"));
+            u.Session.Events.Publish(new SpellSpriteEvent(u.Session.Hero.Id, SpriteKeys.SpellFood));
             u.Session.Events.Publish(new ItemVisualActionEvent(u.Session.Hero.Id, u.Item.Def.Id, "eat", u.Session.Hero.Position, "eat"));
         });
         Add(BehaviorIds.ChainsPull, ApplyChainsPull, CanChainsPull);
@@ -304,10 +304,10 @@ internal static class ItemBehaviors
         u.Session.Hero.ApplyBuff(buffId);
         string? spellKey = buffId switch
         {
-            BaseBuffIds.Haste or BaseBuffIds.Stamina => "haste",
-            BaseBuffIds.MindVision => "vision",
-            BaseBuffIds.Recharging => "charge",
-            BaseBuffIds.ArcaneArmor or BaseBuffIds.Shield => "purity",
+            BaseBuffIds.Haste or BaseBuffIds.Stamina => SpriteKeys.SpellHaste,
+            BaseBuffIds.MindVision => SpriteKeys.SpellVision,
+            BaseBuffIds.Recharging => SpriteKeys.SpellCharge,
+            BaseBuffIds.ArcaneArmor or BaseBuffIds.Shield => SpriteKeys.SpellPurity,
             _ => null
         };
         if (spellKey != null)
@@ -661,7 +661,7 @@ internal static class ItemBehaviors
                     && fac.Def.Tags.Contains(DefTags.Door) && fac.Def.States.ContainsKey(FacilityStates.Closed))
                     map.SetFacilityState(pos, FacilityStates.Closed);
             }
-        u.Session.Events.Publish(new SpellSpriteEvent(u.Session.Hero.Id, "map"));
+        u.Session.Events.Publish(new SpellSpriteEvent(u.Session.Hero.Id, SpriteKeys.SpellMap));
         u.Session.Events.Publish(new ItemVisualActionEvent(u.Session.Hero.Id, u.Item.Def.Id, "magic_mapping", u.Session.Hero.Position, "secret"));
     }
 

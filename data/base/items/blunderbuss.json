@@ -9,7 +9,7 @@
     "steel": 2
   },
   "sprite_sheet_id": "base:items_sheet",
-  "icon_key": "blunderbuss",
+  "icon_key": "base:blunderbuss",
   "tier": 3,
   "strength_requirement": 12,
   "equip_slot": "SecondaryWeapon",

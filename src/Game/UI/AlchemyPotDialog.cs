@@ -199,7 +199,7 @@ public partial class AlchemyPotDialog : Control
             }
             else
             {
-                slot.BindPlaceholder(ItemSlotControl.FrameSomething, _app.Text("ui.alchemy.title"));
+                slot.BindPlaceholder(SpriteKeys.Default, _app.Text("ui.alchemy.title"));
                 slot.SlotPressed += () => PickIngredientForSlot(idx);
             }
             inputStack.AddChild(slot);
@@ -240,7 +240,7 @@ public partial class AlchemyPotDialog : Control
             outFrame.AddThemeStyleboxOverride("panel", PixelUiFactory.GetChromeStyle(ChromeType.ToastTrHeavy, chromeScale, Colors.White, 6, 6));
             outCol.AddChild(outFrame);
             var outSlot = new ItemSlotControl(slotSide, Math.Max(2, scale - 1));
-            outSlot.BindPlaceholder(ItemSlotControl.FrameSomething, _app.Text("ui.alchemy.no_match"));
+            outSlot.BindPlaceholder(SpriteKeys.Default, _app.Text("ui.alchemy.no_match"));
             outFrame.AddChild(outSlot);
         }
         else
@@ -268,11 +268,11 @@ public partial class AlchemyPotDialog : Control
                         clickable: true,
                         qtyBadge: previewCount > 1 ? previewCount.ToString() : null,
                         tooltip: title);
-                    outSlot.SlotPressed += () => OpenItemInfoModal(title, tex, corner, $"${outDef.DescriptionKey}");
+                    outSlot.SlotPressed += () => OpenItemInfoModal(title, tex, corner, $"${outDef.DescriptionKey}", outDef.Id);
                 }
                 else
                 {
-                    outSlot.BindPlaceholder(ItemSlotControl.FrameSomething);
+                    outSlot.BindPlaceholder(SpriteKeys.Default);
                 }
                 outFrame.AddChild(outSlot);
             }
@@ -439,7 +439,7 @@ public partial class AlchemyPotDialog : Control
         PixelUiFactory.ConfigureFullscreenModal(overlay);
     }
 
-    private void OpenItemInfoModal(string title, Texture2D? tex, Texture2D? corner, string descriptionSource)
+    private void OpenItemInfoModal(string title, Texture2D? tex, Texture2D? corner, string descriptionSource, string? itemId)
     {
         CloseOverlay(ref _itemInfoOverlay);
         Vector2 viewSize = GetViewportRect().Size;
@@ -471,8 +471,8 @@ public partial class AlchemyPotDialog : Control
         header.AddThemeConstantOverride("separation", 8);
         box.AddChild(header);
 
-        var slot = new ItemSlotControl(MathF.Max(32f, 18f * scale), Math.Max(1, scale - 1));
-        slot.BindCustomVisual(tex, corner, new Color(0x47 / 255f, 0x47 / 255f, 0x47 / 255f, 0x99 / 255f), Colors.White, Colors.White, clickable: false);
+        var slot = new ItemSlotControl(MathF.Max(32f, 18f * scale), Math.Max(1, scale - 1)) { AllowSwing = true };
+        slot.BindCustomVisual(tex, corner, new Color(0x47 / 255f, 0x47 / 255f, 0x47 / 255f, 0x99 / 255f), Colors.White, Colors.White, clickable: false, itemId: itemId);
         header.AddChild(slot);
 
         var titleLbl = new Label
@@ -518,16 +518,9 @@ public partial class AlchemyPotDialog : Control
 
     private static TextureButton CreateSmallIconBtn(UiIcon icon, float side, int scale, string tooltip, Action onPressed)
     {
-        var btn = new TextureButton
-        {
-            TextureNormal = PixelUiFactory.GetIcon(icon, Math.Max(1, scale - 1)),
-            CustomMinimumSize = new Vector2(side, side),
-            StretchMode = TextureButton.StretchModeEnum.KeepCentered,
-            TextureFilter = TextureFilterEnum.Nearest,
-            TooltipText = tooltip,
-            FocusMode = FocusModeEnum.None
-        };
-        btn.Pressed += onPressed;
+        var btn = PixelUiFactory.CreateIconButton(icon, Math.Max(1, scale - 1), Vector2.One * side, onPressed);
+        btn.TooltipText = tooltip;
+        btn.FocusMode = FocusModeEnum.None;
         return btn;
     }
 

@@ -7,7 +7,7 @@
   "tags": [
     "levitating"
   ],
-  "icon_key": "levitation",
+  "icon_key": "base:levitation",
   "modifiers": [
     {
       "source_id": "base:levitation",

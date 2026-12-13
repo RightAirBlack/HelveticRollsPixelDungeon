@@ -9,7 +9,7 @@
     "steel": 2
   },
   "sprite_sheet_id": "base:items_sheet",
-  "icon_key": "flintlock_pistol",
+  "icon_key": "base:flintlock_pistol",
   "tier": 2,
   "strength_requirement": 10,
   "equip_slot": "SecondaryWeapon",

@@ -8,11 +8,11 @@
     "gold": 1
   },
   "sprite_sheet_id": "base:items_sheet",
-  "icon_key": "ring_haste",
+  "icon_key": "base:ring_haste",
   "equip_slot": "Ring",
   "identifiable": true,
   "stat_bonuses": {
     "base:move_speed": 0.25
   },
-  "corner_icon_index": 7
+  "corner_icon_key": "base:ring_haste"
 }

@@ -9,7 +9,7 @@
     "glass": 1
   },
   "sprite_sheet_id": "base:items_sheet",
-  "icon_key": "potion_purity",
+  "icon_key": "base:potion_purity",
   "stackable": true,
   "identifiable": true,
   "behaviors": [
@@ -33,5 +33,5 @@
       }
     }
   ],
-  "corner_icon_index": 90
+  "corner_icon_key": "base:potion_purity"
 }

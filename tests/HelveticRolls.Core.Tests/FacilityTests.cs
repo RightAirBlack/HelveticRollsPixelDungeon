@@ -16,11 +16,11 @@ public class FacilityTests
         var db = TestPacks.Load(
             ("base/facilities/a.json", """
                 [{"id":"base:a","blocks_movement":true,"sprite_id":"base:s","tags":["old"],
-                  "states":{"lit":{"frame":"lit","blocks_vision":true}},
+                  "states":{"lit":{"frame":"base:lit","blocks_vision":true}},
                   "behaviors":[{"behavior_id":"mod:glow"}]},
                  {"id":"base:b","blocks_vision":true,"tags":["old"]}]
                 """),
-            ("base/sprites/a.json", """{"id":"base:s","frames":{"intact":0,"lit":1}}"""),
+            ("base/sprites/a.json", """{"id":"base:s","frame_columns":2,"frames":{"base:intact":[0,0],"base:lit":[1,0]}}"""),
             ("mods/theme/mod.json", """{"id":"theme"}"""),
             ("mods/theme/facilities/a.json", """
                 [{"id":"base:a","merge_mode":"patch","states":{"lit":{"blocks_vision":false}},"tags":["new"]},
@@ -31,7 +31,7 @@ public class FacilityTests
         Assert.Equal("new", Assert.Single(a.Tags));
         Assert.Equal("mod:glow", Assert.Single(a.Behaviors).BehaviorId);
         Assert.False(a.States["lit"].BlocksVision);
-        Assert.Equal("lit", a.States["lit"].Frame);
+        Assert.Equal(DataCategories.BasePrefix + "lit", a.States["lit"].Frame);
         Assert.False(db.Facilities["base:b"].BlocksVision);
         Assert.Empty(db.Facilities["base:b"].Tags);
         Assert.Equal(new DataDiagnostic("missing_reference", "facilities", "base:b", "theme",
@@ -116,7 +116,7 @@ public class FacilityTests
         door.CustomState["key"] = 7;
 
         Assert.True(map.SetFacilityState(pos, "open"));
-        Assert.Equal(("base:sewers_door_open", "open"), (door.ActiveSpriteId, door.ActiveFrame));
+        Assert.Equal(("base:door_open", DataCategories.BasePrefix + FacilityStates.Open), (door.ActiveSpriteId, door.ActiveFrame));
         Assert.False(door.IsBlockingMovement || door.IsBlockingVision);
         Assert.True(map.IsPassable(pos));
         Assert.True(map.Visible[map.Index(behind)]);
@@ -153,7 +153,7 @@ public class FacilityTests
         Assert.Equal(grassPos, game.Hero.Position);
         Assert.Equal("closed", door.State);
         Assert.Equal("trampled", grass.State);
-        Assert.Equal("base:sewers_furrowed_grass", grass.ActiveSpriteId);
+        Assert.Equal("base:furrowed_grass", grass.ActiveSpriteId);
         Assert.False(game.Map.BlocksVision(grassPos));
         game.Map[grassPos] = TerrainType.Water;
         Assert.False(game.Map.HasFacilityAt(grassPos));

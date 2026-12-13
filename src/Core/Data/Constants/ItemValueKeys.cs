@@ -13,9 +13,6 @@ public static class ItemValueKeys
     public const string DefenseMax = "defense_max";
     public const string DefenseMin = "defense_min";
     public const string Duration = "duration";
-    public const string GlowColor = "glow_color";
-    public const string GlowParticle = "glow_particle";
-    public const string GlowPeriod = "glow_period";
     public const string Id = "id";
     public const string InstantAfterMove = "instant_after_move";
     public const string LoadDelay = "load_delay";

@@ -10,7 +10,7 @@
     "inorganic": 2
   },
   "sprite_sheet_id": "base:items_sheet",
-  "icon_key": "stylus",
+  "icon_key": "base:stylus",
   "stackable": true,
   "identified": true,
   "behaviors": [

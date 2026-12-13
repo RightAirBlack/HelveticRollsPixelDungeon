@@ -9,7 +9,7 @@
     "inorganic": 2
   },
   "sprite_sheet_id": "base:items_sheet",
-  "icon_key": "phase_shift",
+  "icon_key": "base:phase_shift",
   "stackable": true,
   "identified": true,
   "behaviors": [

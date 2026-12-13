@@ -7,7 +7,7 @@
   "tags": [
     "blind"
   ],
-  "icon_key": "blindness",
+  "icon_key": "base:blindness",
   "modifiers": [
     {
       "source_id": "base:blindness",

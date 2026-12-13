@@ -9,7 +9,7 @@
     "large": 1
   },
   "sprite_sheet_id": "base:items_sheet",
-  "icon_key": "meat_pie",
+  "icon_key": "base:meat_pie",
   "stackable": true,
   "identified": true,
   "behaviors": [

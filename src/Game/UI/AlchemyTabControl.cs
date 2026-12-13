@@ -16,17 +16,17 @@ public partial class AlchemyTabControl : VBoxContainer
 {
     private readonly GameApp _app = GameApp.Instance;
 
-    private static readonly (string CategoryKey, int HolderFrame)[] Pages =
+    private static readonly (string CategoryKey, string HolderFrame)[] Pages =
     [
-        (AlchemyCategories.PotionsSeed, 11),   // 0: SEED_HOLDER（种子炼药，暂未开放植物系统）
-        (AlchemyCategories.Stone, 13),          // 1: STONE_HOLDER
-        (AlchemyCategories.Food, 8),            // 2: FOOD_HOLDER
-        (AlchemyCategories.ExoticPotion, 10),  // 3: POTION_HOLDER
-        (AlchemyCategories.ExoticScroll, 12),  // 4: SCROLL_HOLDER
-        (AlchemyCategories.Bomb, 9),            // 5: BOMB_HOLDER
-        (AlchemyCategories.Weapons, 3),         // 6: MISSILE_HOLDER
-        (AlchemyCategories.BrewElixir, 14),    // 7: ELIXIR_HOLDER
-        (AlchemyCategories.Spell, 15)           // 8: SPELL_HOLDER
+        (AlchemyCategories.PotionsSeed, SpriteKeys.HolderSeed),   // 0: SEED_HOLDER（种子炼药，暂未开放植物系统）
+        (AlchemyCategories.Stone, SpriteKeys.HolderStone),          // 1: STONE_HOLDER
+        (AlchemyCategories.Food, SpriteKeys.HolderFood),            // 2: FOOD_HOLDER
+        (AlchemyCategories.ExoticPotion, SpriteKeys.HolderPotion),  // 3: POTION_HOLDER
+        (AlchemyCategories.ExoticScroll, SpriteKeys.HolderScroll),  // 4: SCROLL_HOLDER
+        (AlchemyCategories.Bomb, SpriteKeys.HolderBomb),            // 5: BOMB_HOLDER
+        (AlchemyCategories.Weapons, SpriteKeys.HolderMissile),         // 6: MISSILE_HOLDER
+        (AlchemyCategories.BrewElixir, SpriteKeys.HolderElixir),    // 7: ELIXIR_HOLDER
+        (AlchemyCategories.Spell, SpriteKeys.HolderSpell)           // 8: SPELL_HOLDER
     ];
 
     private int _currentPage = 1;
@@ -39,7 +39,7 @@ public partial class AlchemyTabControl : VBoxContainer
     private ScrollContainer _scroll = null!;
     private VBoxContainer _contentBox = null!;
 
-    public event Action<string, Texture2D?, Texture2D?, string>? ItemInfoRequested;
+    public event Action<string, Texture2D?, Texture2D?, string, string?>? ItemInfoRequested;
     public event Action<List<ItemInstance>>? PopulateRequested;
 
     public override void _Ready()
@@ -233,7 +233,7 @@ public partial class AlchemyTabControl : VBoxContainer
     {
         bool unlocked = IsPageUnlocked(pageIdx);
         bool selected = pageIdx == _currentPage;
-        int frame = unlocked ? Pages[pageIdx].HolderFrame : ItemSlotControl.FrameSomething;
+        string frame = unlocked ? Pages[pageIdx].HolderFrame : SpriteKeys.Default;
         int iconScale = Math.Clamp(_uiScale, 2, 3);
         var tex = PixelUiFactory.GetTrimmedItemSheetFrame(frame, iconScale);
 
@@ -302,7 +302,7 @@ public partial class AlchemyTabControl : VBoxContainer
                 new Color(1f, 1f, 1f, tint.A),
                 clickable: true,
                 tooltip: title);
-            slot.SlotPressed += () => ItemInfoRequested?.Invoke(title, tex, corner, desc);
+            slot.SlotPressed += () => ItemInfoRequested?.Invoke(title, tex, corner, desc, ingKey);
             hbox.AddChild(slot);
         }
 
@@ -369,7 +369,7 @@ public partial class AlchemyTabControl : VBoxContainer
             clickable: true,
             qtyBadge: recipe.OutputCount > 1 ? recipe.OutputCount.ToString() : null,
             tooltip: outTitle);
-        outSlot.SlotPressed += () => ItemInfoRequested?.Invoke(outTitle, outTex, outCorner, outDesc);
+        outSlot.SlotPressed += () => ItemInfoRequested?.Invoke(outTitle, outTex, outCorner, outDesc, outDef?.Id);
         hbox.AddChild(outSlot);
 
         if (pad > 0f)
@@ -383,28 +383,28 @@ public partial class AlchemyTabControl : VBoxContainer
     {
         if (key == AlchemyIngredients.CategoryPrefix + ItemCategories.Missile)
         {
-            return (PixelUiFactory.GetTrimmedItemSheetFrame(3, 1), null,
+            return (PixelUiFactory.GetTrimmedItemSheetFrame(SpriteKeys.HolderMissile, 1), null,
                 _app.Text("ui.alchemy.cat.missile"), "$ui.alchemy.page.6.body");
         }
         if (key == AlchemyIngredients.CategoryPrefix + ItemCategories.Wand)
         {
-            return (PixelUiFactory.GetTrimmedItemSheetFrame(4, 1), null,
+            return (PixelUiFactory.GetTrimmedItemSheetFrame(SpriteKeys.HolderWand, 1), null,
                 _app.Text("ui.alchemy.cat.wand"), "$ui.alchemy.page.6.body");
         }
         if (key == AlchemyIngredients.CategoryPrefix + ItemCategories.Potion)
         {
-            return (PixelUiFactory.GetTrimmedItemSheetFrame(PixelUiFactory.PotionHolderFrame, 1), null,
+            return (PixelUiFactory.GetTrimmedItemSheetFrame(SpriteKeys.HolderPotion, 1), null,
                 _app.Text("ui.alchemy.cat.potion"), "");
         }
         if (key == AlchemyIngredients.CategoryPrefix + ItemCategories.Scroll)
         {
-            return (PixelUiFactory.GetTrimmedItemSheetFrame(PixelUiFactory.ScrollHolderFrame, 1), null,
+            return (PixelUiFactory.GetTrimmedItemSheetFrame(SpriteKeys.HolderScroll, 1), null,
                 _app.Text("ui.alchemy.cat.scroll"), "");
         }
         if (key == AlchemyIngredients.TagPrefix + DefTags.Meat)
         {
             _app.Data.Database.Items.TryGet(BaseItemIds.MysteryMeat, out var meatDef);
-            return (meatDef != null ? ItemDisplayHelper.ResolveDefIcon(_app, meatDef) : PixelUiFactory.GetTrimmedItemSheetFrame(8, 1),
+            return (meatDef != null ? ItemDisplayHelper.ResolveDefIcon(_app, meatDef) : PixelUiFactory.GetTrimmedItemSheetFrame(SpriteKeys.HolderFood, 1),
                 null, _app.Text("ui.alchemy.tag.meat"), meatDef != null ? $"${meatDef.DescriptionKey}" : "");
         }
         if (_app.Data.Database.Items.TryGet(key, out var def))
@@ -414,7 +414,7 @@ public partial class AlchemyTabControl : VBoxContainer
                 _app.Text(def.NameKey),
                 $"${def.DescriptionKey}");
         }
-        return (PixelUiFactory.GetTrimmedItemSheetFrame(ItemSlotControl.FrameSomething, 1), null, key, "");
+        return (PixelUiFactory.GetTrimmedItemSheetFrame(SpriteKeys.Default, 1), null, key, "");
     }
 
     /// <summary>按配方顺序预选可用材料，同一堆物品按剩余数量分配。</summary>

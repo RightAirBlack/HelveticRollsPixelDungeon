@@ -7,7 +7,7 @@
   "tags": [
     "terrified"
   ],
-  "icon_key": "terror",
+  "icon_key": "base:terror",
   "behaviors": [
     {
       "behavior_id": "frighten",

@@ -49,15 +49,15 @@ public class GameDatabaseTests
             {"id":"mod:extra","entries":[{"item_id":"mod:leaf","min_count":2,"max_count":4,"min_depth":1,"max_depth":3}]}
             """),
             ("mods/x/items/leaf.json", """
-            {"id":"mod:leaf","category":"food","stackable":true,"sprite_sheet_id":"mod:icons","icon_key":"leaf",
+            {"id":"mod:leaf","category":"food","stackable":true,"sprite_sheet_id":"mod:icons","icon_key":"mod:leaf",
              "behaviors":[{"trigger":"use","behavior_id":"mod:heal","params":{"amount":3}}]}
             """),
             ("mods/x/sprites/icons.json", """
             {"id":"mod:icons","frame_width":16,"frame_height":16,"texture_path":"res://items.png",
-             "frames":{"leaf":2},"animations":{"idle":{"frames":[0,1],"fps":4}}}
+             "frame_columns":2,"frames":{"mod:leaf":[0,1]},"animations":{"idle":{"frames":[0,1],"fps":4}}}
             """)).Database;
         Assert.Empty(db.ValidateReferences());
-        Assert.Equal(2, db.Sprites["mod:icons"].Frames["leaf"]);
+        Assert.Equal(2, db.Sprites["mod:icons"].Frames["mod:leaf"]);
         Assert.Equal(4, db.Sprites["mod:icons"].Animations["idle"].Fps);
         Assert.Equal(3, db.LootTables["mod:extra"].Entries[0].MaxDepth);
         var binding = Assert.Single(db.Items["mod:leaf"].Behaviors);

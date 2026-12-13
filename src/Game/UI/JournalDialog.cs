@@ -126,7 +126,7 @@ public partial class JournalDialog : Control
         top.AddThemeConstantOverride("separation", 8);
         box.AddChild(top);
 
-        _detailSlot = new ItemSlotControl(40f, 2);
+        _detailSlot = new ItemSlotControl(40f, 2) { AllowSwing = true };
         top.AddChild(_detailSlot);
 
         _detailTitle = new Label
@@ -414,7 +414,7 @@ public partial class JournalDialog : Control
 
             var icon = new TextureRect
             {
-                Texture = PixelUiFactory.GetIcon(UiIcon.Badges, 2),
+                Texture = PixelUiFactory.GetBadgeIcon(badge, 2),
                 MouseFilter = MouseFilterEnum.Ignore,
                 StretchMode = TextureRect.StretchModeEnum.KeepCentered,
                 TextureFilter = TextureFilterEnum.Nearest,
@@ -514,9 +514,9 @@ public partial class JournalDialog : Control
             {
                 bool seen = unlockAll || progress.SeenItems.ContainsKey(def.Id);
                 int uses = progress.SeenItems.GetValueOrDefault(def.Id);
-                int holderFrame = ItemDisplayHelper.ResolveCatalogHolderFrame(def);
+                string? holderFrame = ItemDisplayHelper.ResolveCatalogHolderFrame(def);
                 Texture2D? cornerTex = ItemDisplayHelper.ResolveCornerIconTexture(def.Id);
-                Texture2D? baseTex = holderFrame >= 0
+                Texture2D? baseTex = holderFrame != null
                     ? PixelUiFactory.GetTrimmedItemSheetFrame(holderFrame, 1)
                     : ItemDisplayHelper.ResolveDefIcon(_app, def);
 
@@ -548,7 +548,7 @@ public partial class JournalDialog : Control
                         aspects = new AspectList(captured.Aspects.ToDictionary(
                             kv => HelveticRolls.Core.Items.AspectExtensions.Parse(kv.Key), kv => kv.Value)),
                         count = uses
-                    });
+                    }, itemId: captured.Id);
                 };
                 grid.AddChild(slot);
             }
@@ -622,7 +622,7 @@ public partial class JournalDialog : Control
                 int kills = progress.KilledMobs.GetValueOrDefault(mob.Id);
                 Texture2D? tex = null;
                 if (!string.IsNullOrEmpty(mob.SpriteSheetId) && _app.Data.Database.Sprites.TryGet(mob.SpriteSheetId, out var sheet))
-                    tex = _app.Textures.GetNamedFrame(sheet, SpriteKeys.Idle);
+                    tex = _app.Textures.GetIdleFrame(sheet);
                 var captured = mob;
                 var slot = new ItemSlotControl(slotSize, slotScale) { MouseFilter = MouseFilterEnum.Pass };
                 slot.BindCustomVisual(tex, null, cellBg, seen ? Colors.White : unseenIconTint, clickable: true);
@@ -662,18 +662,16 @@ public partial class JournalDialog : Control
                 var grid = CreateCatalogGrid(cols);
                 body.AddChild(grid);
 
-                int holder = grp.Key.Kind == EnchantmentKinds.Weapon ? ItemSlotControl.FrameWeaponHolder : ItemSlotControl.FrameArmorHolder;
+                string holder = grp.Key.Kind == EnchantmentKinds.Weapon ? SpriteKeys.HolderWeapon : SpriteKeys.HolderArmor;
                 Texture2D? enchIcon = PixelUiFactory.GetTrimmedItemSheetFrame(holder, 1);
-                Color activeTint = grp.Key.IsCurse
-                    ? new Color(0.92f, 0.36f, 0.52f)
-                    : (grp.Key.Kind == EnchantmentKinds.Weapon ? new Color(0.55f, 0.88f, 1f) : new Color(1f, 0.86f, 0.42f));
 
                 foreach (var ench in list)
                 {
                     bool seen = unlockAll || progress.SeenEnchantments.Contains(ench.Id);
                     var captured = ench;
                     var slot = new ItemSlotControl(slotSize, slotScale) { MouseFilter = MouseFilterEnum.Pass };
-                    slot.BindCustomVisual(enchIcon, null, cellBg, seen ? activeTint : unseenIconTint, clickable: true);
+                    slot.BindCustomVisual(enchIcon, null, cellBg, seen ? Colors.White : unseenIconTint, clickable: true,
+                        enchantment: seen ? ench : null);
                     slot.SlotPressed += () =>
                     {
                         if (!seen)
@@ -681,7 +679,7 @@ public partial class JournalDialog : Control
                             ShowEntryDetail(_app.Text("ui.journal.locked_title"), enchIcon, null, "$ui.journal.unseen_ench_hint", darken: true);
                             return;
                         }
-                        ShowEntryDetail(_app.Text(captured.NameKey), enchIcon, null, $"${captured.DescriptionKey}", darken: false);
+                        ShowEntryDetail(_app.Text(captured.NameKey), enchIcon, null, $"${captured.DescriptionKey}", darken: false, enchantment: captured);
                     };
                     grid.AddChild(slot);
                 }
@@ -775,13 +773,13 @@ public partial class JournalDialog : Control
     {
         var tab = new AlchemyTabControl();
         _contentHost.AddChild(tab);
-        tab.ItemInfoRequested += (title, tex, corner, desc) =>
-            ShowEntryDetail(title, tex, corner, desc, darken: false);
+        tab.ItemInfoRequested += (title, tex, corner, desc, itemId) =>
+            ShowEntryDetail(title, tex, corner, desc, darken: false, itemId: itemId);
         float availW = MathF.Max(220f, _panel.CustomMinimumSize.X - 36f);
         tab.Bind(_session, inAlchemyScene: false, availW, PixelUiFactory.LocalLayout(this).Scale);
     }
 
-    private void ShowEntryDetail(string title, Texture2D? tex, Texture2D? cornerTex, string source, bool darken, object? args = null)
+    private void ShowEntryDetail(string title, Texture2D? tex, Texture2D? cornerTex, string source, bool darken, object? args = null, EnchantmentDef? enchantment = null, string? itemId = null)
     {
         _detailTitle.Text = title;
         _detailSlot.Visible = tex != null;
@@ -793,7 +791,7 @@ public partial class JournalDialog : Control
                 Colors.Transparent,
                 darken ? new Color(0.22f, 0.22f, 0.28f, 0.90f) : Colors.White,
                 darken ? new Color(0.24f, 0.24f, 0.28f, 0.65f) : Colors.White,
-                clickable: false);
+                clickable: false, enchantment: enchantment, itemId: itemId);
         }
         _detailBody.SetRichText(source, args);
         _detailOverlay.Visible = true;

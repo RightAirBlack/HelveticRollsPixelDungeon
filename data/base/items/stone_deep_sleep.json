@@ -9,7 +9,7 @@
     "inorganic": 2
   },
   "sprite_sheet_id": "base:items_sheet",
-  "icon_key": "stone_deep_sleep",
+  "icon_key": "base:stone_deep_sleep",
   "stackable": true,
   "identified": true,
   "behaviors": [

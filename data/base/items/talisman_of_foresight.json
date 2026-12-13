@@ -9,7 +9,7 @@
     "silver": 2
   },
   "sprite_sheet_id": "base:items_sheet",
-  "icon_key": "talisman_of_foresight",
+  "icon_key": "base:talisman_of_foresight",
   "equip_slot": "Artifact",
   "base_charges": 3,
   "identified": true,

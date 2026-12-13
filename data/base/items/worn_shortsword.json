@@ -11,7 +11,7 @@
     "understrength_factor": 1.25
   },
   "sprite_sheet_id": "base:items_sheet",
-  "icon_key": "worn_shortsword",
+  "icon_key": "base:worn_shortsword",
   "subcategory": "melee",
   "aspects": {
     "steel": 2

@@ -9,7 +9,7 @@
     "glass": 1
   },
   "sprite_sheet_id": "base:items_sheet",
-  "icon_key": "blizzard_brew",
+  "icon_key": "base:blizzard_brew",
   "stackable": true,
   "identified": true,
   "behaviors": [

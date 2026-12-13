@@ -1,0 +1,112 @@
+[
+  {
+    "id": "base:prison_terrain",
+    "texture_path": "res://assets/environment/prison/terrain_tiles.png",
+    "water_texture": "res://assets/environment/prison/water.png",
+    "facility_sprites": {
+      "base:door_sideways_closed": "base:prison_door_sideways_closed",
+      "base:door_sideways_locked": "base:prison_door_sideways_locked",
+      "base:door_sideways_crystal": "base:prison_door_sideways_crystal",
+      "base:door_closed": "base:prison_door_closed",
+      "base:door_open": "base:prison_door_open",
+      "base:door_locked": "base:prison_door_locked",
+      "base:door_crystal": "base:prison_door_crystal",
+      "base:high_grass": "base:prison_high_grass",
+      "base:high_grass_alt": "base:prison_high_grass_alt",
+      "base:furrowed_grass": "base:prison_furrowed_grass",
+      "base:furrowed_grass_alt": "base:prison_furrowed_grass_alt",
+      "base:statue": "base:prison_statue",
+      "base:statue_sp": "base:prison_statue_sp",
+      "base:barricade": "base:prison_barricade",
+      "base:alchemy_pot": "base:prison_alchemy_pot",
+      "base:region_deco": "base:prison_region_deco",
+      "base:region_deco_alt": "base:prison_region_deco_alt"
+    },
+    "copy_from": "base:sewers_terrain"
+  },
+  {
+    "id": "base:prison_door_sideways_closed",
+    "copy_from": "base:door_sideways_closed",
+    "texture_path": "res://assets/environment/prison/facilities/door_sideways_closed.png"
+  },
+  {
+    "id": "base:prison_door_sideways_locked",
+    "copy_from": "base:door_sideways_locked",
+    "texture_path": "res://assets/environment/prison/facilities/door_sideways_locked.png"
+  },
+  {
+    "id": "base:prison_door_sideways_crystal",
+    "copy_from": "base:door_sideways_crystal",
+    "texture_path": "res://assets/environment/prison/facilities/door_sideways_crystal.png"
+  },
+  {
+    "id": "base:prison_door_closed",
+    "copy_from": "base:door_closed",
+    "texture_path": "res://assets/environment/prison/facilities/door_closed.png"
+  },
+  {
+    "id": "base:prison_door_open",
+    "copy_from": "base:door_open",
+    "texture_path": "res://assets/environment/prison/facilities/door_open.png"
+  },
+  {
+    "id": "base:prison_door_locked",
+    "copy_from": "base:door_locked",
+    "texture_path": "res://assets/environment/prison/facilities/door_locked.png"
+  },
+  {
+    "id": "base:prison_door_crystal",
+    "copy_from": "base:door_crystal",
+    "texture_path": "res://assets/environment/prison/facilities/door_crystal.png"
+  },
+  {
+    "id": "base:prison_high_grass",
+    "copy_from": "base:high_grass",
+    "texture_path": "res://assets/environment/prison/facilities/high_grass.png"
+  },
+  {
+    "id": "base:prison_high_grass_alt",
+    "copy_from": "base:high_grass_alt",
+    "texture_path": "res://assets/environment/prison/facilities/high_grass_alt.png"
+  },
+  {
+    "id": "base:prison_furrowed_grass",
+    "copy_from": "base:furrowed_grass",
+    "texture_path": "res://assets/environment/prison/facilities/furrowed_grass.png"
+  },
+  {
+    "id": "base:prison_furrowed_grass_alt",
+    "copy_from": "base:furrowed_grass_alt",
+    "texture_path": "res://assets/environment/prison/facilities/furrowed_grass_alt.png"
+  },
+  {
+    "id": "base:prison_statue",
+    "copy_from": "base:statue",
+    "texture_path": "res://assets/environment/prison/facilities/statue.png"
+  },
+  {
+    "id": "base:prison_statue_sp",
+    "copy_from": "base:statue_sp",
+    "texture_path": "res://assets/environment/prison/facilities/statue_sp.png"
+  },
+  {
+    "id": "base:prison_barricade",
+    "copy_from": "base:barricade",
+    "texture_path": "res://assets/environment/prison/facilities/barricade.png"
+  },
+  {
+    "id": "base:prison_alchemy_pot",
+    "copy_from": "base:alchemy_pot",
+    "texture_path": "res://assets/environment/prison/facilities/alchemy_pot.png"
+  },
+  {
+    "id": "base:prison_region_deco",
+    "copy_from": "base:region_deco",
+    "texture_path": "res://assets/environment/prison/facilities/region_deco.png"
+  },
+  {
+    "id": "base:prison_region_deco_alt",
+    "copy_from": "base:region_deco_alt",
+    "texture_path": "res://assets/environment/prison/facilities/region_deco_alt.png"
+  }
+]

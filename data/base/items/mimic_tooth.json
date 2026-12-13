@@ -8,7 +8,7 @@
     "inorganic": 1
   },
   "sprite_sheet_id": "base:items_sheet",
-  "icon_key": "mimic_tooth",
+  "icon_key": "base:mimic_tooth",
   "equip_slot": "Misc",
   "identified": true,
   "stat_bonuses": {

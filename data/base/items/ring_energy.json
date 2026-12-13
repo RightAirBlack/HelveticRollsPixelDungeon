@@ -8,11 +8,11 @@
     "gold": 1
   },
   "sprite_sheet_id": "base:items_sheet",
-  "icon_key": "ring_energy",
+  "icon_key": "base:ring_energy",
   "equip_slot": "Ring",
   "identifiable": true,
   "tags": [
     "energy_ring"
   ],
-  "corner_icon_index": 3
+  "corner_icon_key": "base:ring_energy"
 }

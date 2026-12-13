@@ -9,7 +9,7 @@
     "glass": 1
   },
   "sprite_sheet_id": "base:items_sheet",
-  "icon_key": "potion_paralytic_gas",
+  "icon_key": "base:potion_paralytic_gas",
   "stackable": true,
   "identifiable": true,
   "behaviors": [
@@ -37,5 +37,5 @@
       }
     }
   ],
-  "corner_icon_index": 89
+  "corner_icon_key": "base:potion_paralytic_gas"
 }

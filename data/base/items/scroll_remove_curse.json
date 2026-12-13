@@ -9,7 +9,7 @@
     "paper": 2
   },
   "sprite_sheet_id": "base:items_sheet",
-  "icon_key": "scroll_remove_curse",
+  "icon_key": "base:scroll_remove_curse",
   "stackable": true,
   "identifiable": true,
   "behaviors": [
@@ -19,6 +19,6 @@
       "params": {}
     }
   ],
-  "corner_icon_index": 34,
+  "corner_icon_key": "base:scroll_remove_curse",
   "target_filter": "cursed_or_uncertain"
 }

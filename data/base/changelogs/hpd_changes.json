@@ -12,7 +12,7 @@
       {
         "id": "base:change_engine",
         "icon_type": "icon",
-        "icon_key": "prefs",
+        "icon_key": "base:prefs",
         "title_key": "changes.v0_1_0.engine.title",
         "body_key": "changes.v0_1_0.engine.body"
       }

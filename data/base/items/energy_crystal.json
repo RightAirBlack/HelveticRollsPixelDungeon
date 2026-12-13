@@ -8,7 +8,7 @@
     "inorganic": 2
   },
   "sprite_sheet_id": "base:items_sheet",
-  "icon_key": "energy_crystal",
+  "icon_key": "base:energy_crystal",
   "stackable": true,
   "identified": true,
   "behaviors": [

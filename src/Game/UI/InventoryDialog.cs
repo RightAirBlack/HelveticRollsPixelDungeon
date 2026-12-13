@@ -198,6 +198,7 @@ public partial class InventoryDialog : Control
         AdaptiveWindowHelper.Bind(_useOverlay, _usePanel, _useDesc, new()
         {
             BaseLogicalWidth = 160f,
+            ManageFontSize = !GamePlatform.IsAndroid,
             MinContentWidthProvider = _ => _useActionsContainer.GetCombinedMinimumSize().X,
             OnApplyLayout = ApplyUseLayout
         });
@@ -206,14 +207,30 @@ public partial class InventoryDialog : Control
     /// <summary>标题和操作行随窗口缩放，助手按剩余空间限制正文高度。</summary>
     private void ApplyUseLayout(AdaptiveWindowLayout layout)
     {
-        _useIcon.CustomMinimumSize = Vector2.One * (16f * Math.Max(2, layout.Scale));
-        _useTitle.AddThemeFontSizeOverride("font_size", Math.Clamp(layout.Scale * 5 + 4, 16, 22));
+        bool mobile = GamePlatform.IsAndroid;
+        int iconScale = Math.Max(mobile ? 4 : 2, layout.Scale);
+        _useIcon.CustomMinimumSize = Vector2.One * (16f * iconScale);
+        _useTitle.AddThemeFontSizeOverride("font_size", mobile ? Math.Clamp(layout.Scale * 6, 24, 30)
+            : Math.Clamp(layout.Scale * 5 + 4, 16, 22));
+
+        // 手机按可用高度分配按钮行，横屏时至少给说明留出四行可滚动空间。
+        float buttonHeight = Math.Max(30f, 12f * layout.ChromeScale);
+        int fontSize = layout.FontSize;
+        if (mobile)
+        {
+            fontSize = Math.Clamp(layout.Scale * 5, 22, 26);
+            _useDesc.BaseFontSize = fontSize;
+            int rows = Math.Max(1, _useActionsContainer.GetChildCount());
+            float available = layout.MaxContentHeight - _useIcon.CustomMinimumSize.Y - 6 * fontSize - 12;
+            buttonHeight = Math.Clamp(MathF.Floor(available / rows) - 8, 60f, 96f);
+            _useActionsContainer.AddThemeConstantOverride("separation", 8);
+        }
         foreach (HBoxContainer row in _useActionsContainer.GetChildren())
         {
             foreach (Button button in row.GetChildren())
             {
-                button.CustomMinimumSize = new Vector2(0f, Math.Max(30f, 12f * layout.ChromeScale));
-                button.AddThemeFontSizeOverride("font_size", layout.FontSize);
+                button.CustomMinimumSize = new Vector2(0f, buttonHeight);
+                button.AddThemeFontSizeOverride("font_size", fontSize);
                 Color textColor = button.GetThemeColor("font_color");
                 PixelUiFactory.ApplyButtonChrome(button, ChromeType.RedButton, layout.ChromeScale, 8, 4);
                 button.AddThemeColorOverride("font_color", textColor);
@@ -445,7 +462,7 @@ public partial class InventoryDialog : Control
             .Sum(i => i.Quantity);
         _goldLabel.Text = goldAmount.ToString();
         _goldLabel.AddThemeFontSizeOverride("font_size", Math.Clamp(scale * 4 + 4, 13, 20));
-        _goldIcon.Texture = PixelUiFactory.GetItemSheetFrame(ItemSlotControl.FrameGold, Math.Max(1, scale - 1));
+        _goldIcon.Texture = PixelUiFactory.GetItemSprite(BaseItemIds.Gold, Math.Max(1, scale - 1));
 
         // 重建统一像素格阵
         foreach (Node child in _grid.GetChildren())
@@ -465,12 +482,12 @@ public partial class InventoryDialog : Control
         var ring = inv.Equipped(EquipmentSlot.Ring);
 
         // 1. 接入全套 6 个原版装备槽：主武器、副手武器、护甲、神器、杂项、戒指
-        AddEquipOrPlaceholderSlot(weapon, ItemSlotControl.FrameWeaponHolder, _app.Text("ui.bag.equip_weapon"), slotSize, scale, heroStr);
-        AddEquipOrPlaceholderSlot(secWeapon, ItemSlotControl.FrameGunHolder, _app.Text("ui.bag.equip_sec_weapon"), slotSize, scale, heroStr);
-        AddEquipOrPlaceholderSlot(armor, ItemSlotControl.FrameArmorHolder, _app.Text("ui.bag.equip_armor"), slotSize, scale, heroStr);
-        AddEquipOrPlaceholderSlot(artifact, ItemSlotControl.FrameArtifactHolder, _app.Text("ui.bag.equip_artifact"), slotSize, scale, heroStr);
-        AddEquipOrPlaceholderSlot(misc, ItemSlotControl.FrameSomething, _app.Text("ui.bag.equip_misc"), slotSize, scale, heroStr);
-        AddEquipOrPlaceholderSlot(ring, ItemSlotControl.FrameRingHolder, _app.Text("ui.bag.equip_ring"), slotSize, scale, heroStr);
+        AddEquipOrPlaceholderSlot(weapon, SpriteKeys.HolderWeapon, _app.Text("ui.bag.equip_weapon"), slotSize, scale, heroStr);
+        AddEquipOrPlaceholderSlot(secWeapon, SpriteKeys.HolderGun, _app.Text("ui.bag.equip_sec_weapon"), slotSize, scale, heroStr);
+        AddEquipOrPlaceholderSlot(armor, SpriteKeys.HolderArmor, _app.Text("ui.bag.equip_armor"), slotSize, scale, heroStr);
+        AddEquipOrPlaceholderSlot(artifact, SpriteKeys.HolderArtifact, _app.Text("ui.bag.equip_artifact"), slotSize, scale, heroStr);
+        AddEquipOrPlaceholderSlot(misc, SpriteKeys.Default, _app.Text("ui.bag.equip_misc"), slotSize, scale, heroStr);
+        AddEquipOrPlaceholderSlot(ring, SpriteKeys.HolderRing, _app.Text("ui.bag.equip_ring"), slotSize, scale, heroStr);
 
         // 原版 WndBag：若列数 > 6，装备行末尾自动换行，补齐 3 个透明空位对齐到第 2 行开头
         if (nCols > 6)
@@ -489,7 +506,7 @@ public partial class InventoryDialog : Control
         if (_activeBag.Owner is { } owner) unequipped.Insert(0, owner);
         for (int i = 0; i < unequipped.Count + _activeBag.FreeSlots; i++)
         {
-            var slotCtrl = new ItemSlotControl(slotSize, scale);
+            var slotCtrl = new ItemSlotControl(slotSize, scale) { AllowSwing = true };
             var item = i < unequipped.Count ? unequipped[i] : null;
             if (item == null)
             {
@@ -517,9 +534,9 @@ public partial class InventoryDialog : Control
         return true;
     }
 
-    private void AddEquipOrPlaceholderSlot(ItemInstance? equipped, int placeholderFrame, string hint, float slotSize, int uiScale, int heroStr)
+    private void AddEquipOrPlaceholderSlot(ItemInstance? equipped, string placeholderFrame, string hint, float slotSize, int uiScale, int heroStr)
     {
-        var slot = new ItemSlotControl(slotSize, uiScale);
+        var slot = new ItemSlotControl(slotSize, uiScale) { AllowSwing = true };
         if (equipped != null)
         {
             bool selectable = IsItemSelectableInCurrentMode(equipped);
@@ -634,9 +651,7 @@ public partial class InventoryDialog : Control
         bool isEquipped = _session.Hero.Inventory.EquippedSlotOf(item) != null;
 
         // 1. IconTitle：物品图标 + 物品标题（含未鉴定外观与祝福颜色）
-        var rawTex = ItemDisplayHelper.ResolveItemIcon(_app, item);
-        _useIcon.Texture = (Texture2D?)PixelUiFactory.GetTrimmedTexture(rawTex) ?? rawTex;
-        _useIcon.Visible = _useIcon.Texture != null;
+        ItemDisplayHelper.BindInfoIcon(_useIcon, _app, item);
 
         _useTitle.Text = FormatItemName(item);
         _useTitle.AddThemeColorOverride("font_color", ItemDisplayHelper.ResolveTitleColor(item, isEquipped));
@@ -867,7 +882,7 @@ public partial class InventoryDialog : Control
         for (int i = 0; i < actionButtons.Count; i += maxPerRow)
         {
             var row = new HBoxContainer();
-            row.AddThemeConstantOverride("separation", 4);
+            row.AddThemeConstantOverride("separation", GamePlatform.IsAndroid ? 8 : 4);
             _useActionsContainer.AddChild(row);
 
             int end = Math.Min(actionButtons.Count, i + maxPerRow);

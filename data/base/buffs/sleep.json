@@ -7,7 +7,7 @@
   "tags": [
     "asleep"
   ],
-  "icon_key": "sleep",
+  "icon_key": "base:sleep",
   "behaviors": [
     {
       "behavior_id": "magic_sleep",

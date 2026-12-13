@@ -659,20 +659,13 @@ public partial class ChangesDialog : Control
         if (string.Equals(entry.IconType, ChangelogIconTypes.Mob, StringComparison.OrdinalIgnoreCase)
             && !string.IsNullOrEmpty(entry.IconKey))
         {
-            string spriteId = entry.IconKey.Contains(':') ? entry.IconKey : DataCategories.BasePrefix + entry.IconKey;
+            string spriteId = entry.IconKey;
             if (_app.Data.Database.Sprites.TryGet(spriteId, out var mobSheet))
-            {
-                int frame = mobSheet.Animations.TryGetValue(SpriteKeys.Idle, out var anim) && anim.Frames.Count > 0
-                    ? anim.Frames[0] : 0;
-                return _app.Textures.GetFrame(mobSheet, frame);
-            }
+                return _app.Textures.GetIdleFrame(mobSheet);
         }
 
-        if (!string.IsNullOrEmpty(entry.IconKey)
-            && Enum.TryParse<UiIcon>(entry.IconKey.Replace("_", ""), ignoreCase: true, out var uiIcon))
-        {
-            return PixelUiFactory.GetIcon(uiIcon, iconScale);
-        }
+        if (entry.IconType == ChangelogIconTypes.Icon && PixelUiFactory.GetIcon(entry.IconKey, iconScale) is { } icon)
+            return icon;
 
         return PixelUiFactory.GetIcon(UiIcon.Changes, iconScale);
     }

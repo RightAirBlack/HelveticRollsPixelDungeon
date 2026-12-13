@@ -11,7 +11,7 @@
     "understrength_factor": 1.25
   },
   "sprite_sheet_id": "base:items_sheet",
-  "icon_key": "hand_axe",
+  "icon_key": "base:hand_axe",
   "subcategory": "melee",
   "aspects": {
     "steel": 2

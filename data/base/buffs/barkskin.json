@@ -7,7 +7,7 @@
   "tags": [
     "barkskin"
   ],
-  "icon_key": "barkskin",
+  "icon_key": "base:barkskin",
   "modifiers": [
     {
       "source_id": "base:barkskin",

@@ -9,7 +9,7 @@
     "inorganic": 2
   },
   "sprite_sheet_id": "base:items_sheet",
-  "icon_key": "alchemize",
+  "icon_key": "base:alchemize",
   "stackable": true,
   "identified": true,
   "behaviors": [

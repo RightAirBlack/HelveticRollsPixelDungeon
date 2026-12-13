@@ -9,7 +9,7 @@
     "wood": 2
   },
   "sprite_sheet_id": "base:items_sheet",
-  "icon_key": "wand_magic_missile",
+  "icon_key": "base:wand_magic_missile",
   "base_charges": 3,
   "identified": true,
   "behaviors": [

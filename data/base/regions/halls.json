@@ -1,0 +1,66 @@
+{
+  "id": "base:halls",
+  "name_key": "regions.halls.name",
+  "description_key": "regions.halls.description",
+  "min_depth": 21,
+  "max_depth": 26,
+  "generation": {
+    "base_width": 52,
+    "base_height": 52,
+    "growth": 2,
+    "room_count": 14,
+    "loops": 2,
+    "density_scale": 0.35
+  },
+  "terrain_theme_id": "base:halls_terrain",
+  "bgm_id": "base:halls_1",
+  "loot_table_id": "base:deep_loot",
+  "spawn_table": [
+    {
+      "mob_id": "base:gnoll_scout",
+      "weight": 4,
+      "min_depth": 21,
+      "max_depth": 26
+    },
+    {
+      "mob_id": "base:sewer_crab",
+      "weight": 3,
+      "min_depth": 21,
+      "max_depth": 26
+    },
+    {
+      "mob_id": "base:swarm_of_flies",
+      "weight": 2,
+      "min_depth": 21,
+      "max_depth": 26
+    }
+  ],
+  "extra": {
+    "generator_id": "modular",
+    "layout_strategy": "cave",
+    "water_density": 0.14,
+    "grass_density": 0.08,
+    "chasm_density": 0.09,
+    "entrance_view_radius": 8,
+    "mob_counts": [
+      5,
+      5,
+      6,
+      6,
+      6,
+      6
+    ],
+    "item_counts": [
+      3,
+      4,
+      4,
+      4,
+      4,
+      4
+    ],
+    "grass_drop_chance": 0.18,
+    "grass_table_id": "base:deep_grass",
+    "trap_damage": 2
+  },
+  "next_region_id": "base:city"
+}

@@ -48,6 +48,7 @@ public sealed record RegionDef : NamedDef
     public ImmutableSortedDictionary<string, int> RoomTemplateWeights { get; init; }
         = ImmutableSortedDictionary.Create<string, int>(StringComparer.Ordinal);
     public string? TerrainThemeId { get; init; }
+    public string? NextRegionId { get; init; }
     public ImmutableList<SpawnEntry> SpawnTable { get; init; } = [];
     public string? LootTableId { get; init; }
     public string? BgmId { get; init; }
@@ -108,7 +109,8 @@ public sealed record ItemDef : NamedDef
     public string? DefaultAction { get; init; }
     public bool CanQuickSlot => !string.IsNullOrWhiteSpace(DefaultAction);
     public string? TargetFilter { get; init; }
-    public int? CornerIconIndex { get; init; }
+    public string? CornerSpriteSheetId { get; init; }
+    public string? CornerIconKey { get; init; }
     public string? DefaultEnchantmentId { get; init; }
     public int BaseCharges { get; init; }
     public int BaseDurability { get; init; }
@@ -129,6 +131,7 @@ public sealed record ItemDef : NamedDef
 
 public sealed record BuffDef : NamedDef
 {
+    public string? SpriteSheetId { get; init; }
     public bool IsNegative { get; init; }
     public int DefaultDuration { get; init; }
     public string StackingPolicy { get; init; } = BuffPolicies.Refresh;
@@ -168,24 +171,42 @@ public sealed record FacilityDef : NamedDef
     public bool BlocksVision { get; init; }
     public bool IsInteractable { get; init; }
     public string SpriteId { get; init; } = string.Empty;
-    public string DefaultFrame { get; init; } = FacilityStates.Intact;
+    public string DefaultFrame { get; init; } = SpriteKeys.Intact;
     public string DefaultState { get; init; } = FacilityStates.Intact;
     public ImmutableList<BehaviorBinding> Behaviors { get; init; } = [];
     public ImmutableDictionary<string, FacilityStateDef> States { get; init; }
         = ImmutableDictionary<string, FacilityStateDef>.Empty;
 }
 
+/// <summary>外部 UI 图标。像素区域按左、上、宽、高排列，省略时使用整张图片。</summary>
+public sealed record UiIconDef : Def
+{
+    public required string TexturePath { get; init; }
+    public ImmutableList<int>? Region { get; init; }
+}
+
 public sealed record SpriteAnimation(ImmutableList<int> Frames, double Fps);
 public sealed record SpriteSheetDef : Def
 {
+    /// <summary>地形图集附带的流动水底图及设施图集替换表，未映射的设施沿用自身图集。</summary>
+    public string? WaterTexture { get; init; }
+    public ImmutableDictionary<string, string> FacilitySprites { get; init; } = ImmutableDictionary<string, string>.Empty;
+    public string ResolveFacilitySprite(string id) => FacilitySprites.GetValueOrDefault(id, id);
+
     public string TexturePath { get; init; } = string.Empty;
     public int FrameWidth { get; init; }
     public int FrameHeight { get; init; }
+    /// <summary>定义命名帧时必须提供列数，加载后将二维坐标统一存为行优先索引。</summary>
+    public int? FrameColumns { get; init; }
     public double PixelsPerTile { get; init; } = 16.0;
     public double[] Scale { get; init; } = [1.0, 1.0];
     public double[] Pivot { get; init; } = [0.5, 1.0];
     public double[] OffsetTiles { get; init; } = [0.0, 0.0];
     public double[]? TargetSizeTiles { get; init; }
+    /// <summary>不等宽图标的像素矩形，与规则网格中的帧名共享命名空间。</summary>
+    public ImmutableDictionary<string, ImmutableList<int>> Regions { get; init; } = ImmutableDictionary<string, ImmutableList<int>>.Empty;
+    public bool HasFrame(string key) => Frames.ContainsKey(key) || Regions.ContainsKey(key);
+
     public ImmutableDictionary<string, int> Frames { get; init; } = ImmutableDictionary<string, int>.Empty;
     public ImmutableDictionary<string, SpriteAnimation> Animations { get; init; } = ImmutableDictionary<string, SpriteAnimation>.Empty;
 }
@@ -218,8 +239,28 @@ public sealed record GuideEntryDef : Def
     public string? IconKey { get; init; }
 }
 
+/// <summary>像素薄片绕竖轴的摆动组件。相位调制控制经过正面与靠近端点时的速度差。</summary>
+public sealed record SwingComponentDef : Def
+{
+    public required float Period { get; init; }
+    public required float AngleDegrees { get; init; }
+    public float PhaseWarp { get; init; }
+}
+
+/// <summary>以物品 ID 挂载组件，附魔共用组合在运行时与物品自身的组件合并。</summary>
+public sealed record SpriteEffectDef : Def
+{
+    public required ImmutableList<string> Components { get; init; }
+}
+
+public sealed record MusicDef : Def
+{
+    public required string Path { get; init; }
+}
+
 public sealed record BadgeDef : NamedDef
 {
+    public string? SpriteSheetId { get; init; }
     public int Order { get; init; }
     public string? IconKey { get; init; }
     public string ConditionType { get; init; } = string.Empty;

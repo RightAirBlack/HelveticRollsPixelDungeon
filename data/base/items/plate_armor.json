@@ -8,7 +8,7 @@
     "steel": 5
   },
   "sprite_sheet_id": "base:items_sheet",
-  "icon_key": "plate_armor",
+  "icon_key": "base:plate_armor",
   "tier": 5,
   "equip_slot": "Armor",
   "strength_requirement": 18,

@@ -16,14 +16,15 @@ internal static class InfoSprites
     public static Texture2D? Mob(GameApp app, MobDef def)
     {
         if (def.SpriteSheetId is not { } id || !app.Data.Database.Sprites.TryGet(id, out var sheet)) return Trim(null);
-        if (sheet.Animations.TryGetValue(SpriteKeys.Idle, out var idle) && idle.Frames.Count > 0)
-            return Trim(app.Textures.GetFrame(sheet, idle.Frames[0]));
-        return Trim(app.Textures.GetNamedFrame(sheet, SpriteKeys.Idle));
+        return Trim(app.Textures.GetIdleFrame(sheet));
     }
 
-    public static Texture2D? Facility(GameApp app, FacilityInstance facility) =>
-        Trim(app.Data.Database.Sprites.TryGet(facility.ActiveSpriteId, out var sheet)
-            ? app.Textures.GetNamedFrame(sheet, facility.ActiveFrame) : null);
+    public static Texture2D? Facility(GameApp app, FacilityInstance facility)
+    {
+        var db = app.Data.Database;
+        var (id, frame) = facility.ResolveVisual(db.TerrainSheet(app.CurrentSession?.Region));
+        return Trim(db.Sprites.TryGet(id, out var sheet) ? app.Textures.GetNamedFrame(sheet, frame) : null);
+    }
 
     /// <summary>立体设施取完整状态帧，水面与陷阱截取单格，其余按本层主题解析。</summary>
     /// <param name="app">当前数据包和纹理缓存。</param>
@@ -36,12 +37,10 @@ internal static class InfoSprites
         if (id != null && app.Data.Database.Facilities.TryGet(id, out var def))
             return Facility(app, new FacilityInstance(id, def, default, state));
 
-        var region = app.CurrentSession?.Region;
-        string? path = null;
-        if (tile.IsTrap()) path = "res://assets/environment/common/terrain_features.png";
-        if (tile == TerrainType.Water && region != null && region.Extra.TryGetValue(RegionKeys.WaterTexture, out var water))
-            path = water.GetString();
-        if (path != null && app.Textures.LoadTexture(path) is { } atlas)
+        var sheet = app.Data.Database.TerrainSheet(app.CurrentSession?.Region);
+        if (tile.IsTrap())
+            return app.Textures.GetNamedFrame(app.Data.Database.Sprites[BaseVisualIds.TerrainFeatures], SpriteKeys.Trap);
+        if (tile == TerrainType.Water && sheet.WaterTexture is { } path && app.Textures.LoadTexture(path) is { } atlas)
             return new AtlasTexture { Atlas = atlas, Region = new Rect2(0, 0, 16, 16) };
 
         var frame = tile switch
@@ -50,11 +49,11 @@ internal static class InfoSprites
             TerrainType.Chasm => SpriteKeys.Chasm,
             TerrainType.Grass => SpriteKeys.Grass,
             TerrainType.Entrance => SpriteKeys.Entrance,
-            TerrainType.Exit => locked ? SpriteKeys.LockedExit : SpriteKeys.Exit,
+            TerrainType.Exit => locked ? SpriteKeys.LockedExit
+                : app.CurrentSession?.IsSpecialExit == true ? SpriteKeys.UnlockedExit : SpriteKeys.Exit,
             TerrainType.Pedestal => SpriteKeys.Pedestal,
             _ => SpriteKeys.Floor
         };
-        return app.Data.Database.Sprites.TryGet(region?.TerrainThemeId ?? BaseVisualIds.SewersTerrain, out var sheet)
-            ? app.Textures.GetNamedFrame(sheet, frame) : Trim(null);
+        return app.Textures.GetNamedFrame(sheet, frame) ?? Trim(null);
     }
 }

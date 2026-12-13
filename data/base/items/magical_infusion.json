@@ -9,7 +9,7 @@
     "inorganic": 2
   },
   "sprite_sheet_id": "base:items_sheet",
-  "icon_key": "magical_infusion",
+  "icon_key": "base:magical_infusion",
   "stackable": true,
   "identified": true,
   "behaviors": [

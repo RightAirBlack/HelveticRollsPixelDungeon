@@ -5,28 +5,113 @@
     "frame_width": 12,
     "frame_height": 15,
     "pixels_per_tile": 16,
-    "scale": [1.0, 1.0],
-    "pivot": [0.5, 1.0],
-    "offset_tiles": [0.0, 0.0],
+    "scale": [
+      1.0,
+      1.0
+    ],
+    "pivot": [
+      0.5,
+      1.0
+    ],
+    "offset_tiles": [
+      0.0,
+      0.0
+    ],
     "frames": {
-      "idle": 0,
-      "idle_alt": 1,
-      "run_0": 2,
-      "attack_0": 13,
-      "operate_0": 16,
-      "fly_0": 18,
-      "read_0": 19,
-      "die_0": 8
+      "base:idle": [0, 0],
+      "base:idle_alt": [1, 0],
+      "base:run_0": [2, 0],
+      "base:attack_0": [13, 0],
+      "base:operate_0": [16, 0],
+      "base:fly_0": [18, 0],
+      "base:read_0": [19, 0],
+      "base:die_0": [8, 0]
     },
     "animations": {
-      "idle": { "frames": [0, 0, 0, 1, 0, 0, 1, 1], "fps": 1 },
-      "run": { "frames": [2, 3, 4, 5, 6, 7], "fps": 20 },
-      "attack": { "frames": [13, 14, 15, 0], "fps": 15 },
-      "zap": { "frames": [13, 14, 15, 0], "fps": 15 },
-      "operate": { "frames": [16, 17, 16, 17], "fps": 8 },
-      "fly": { "frames": [18], "fps": 1 },
-      "read": { "frames": [19, 20, 20, 20, 20, 20, 20, 20, 20, 19], "fps": 20 },
-      "die": { "frames": [8, 9, 10, 11, 12, 11], "fps": 20 }
-    }
+      "idle": {
+        "frames": [
+          0,
+          0,
+          0,
+          1,
+          0,
+          0,
+          1,
+          1
+        ],
+        "fps": 1
+      },
+      "run": {
+        "frames": [
+          2,
+          3,
+          4,
+          5,
+          6,
+          7
+        ],
+        "fps": 20
+      },
+      "attack": {
+        "frames": [
+          13,
+          14,
+          15,
+          0
+        ],
+        "fps": 15
+      },
+      "zap": {
+        "frames": [
+          13,
+          14,
+          15,
+          0
+        ],
+        "fps": 15
+      },
+      "operate": {
+        "frames": [
+          16,
+          17,
+          16,
+          17
+        ],
+        "fps": 8
+      },
+      "fly": {
+        "frames": [
+          18
+        ],
+        "fps": 1
+      },
+      "read": {
+        "frames": [
+          19,
+          20,
+          20,
+          20,
+          20,
+          20,
+          20,
+          20,
+          20,
+          19
+        ],
+        "fps": 20
+      },
+      "die": {
+        "frames": [
+          8,
+          9,
+          10,
+          11,
+          12,
+          11
+        ],
+        "fps": 20
+      }
+    },
+    "frame_columns": 21
   }
 ]

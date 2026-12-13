@@ -14,7 +14,7 @@
     }
   ],
   "sprite_sheet_id": "base:items_sheet",
-  "icon_key": "pasty",
+  "icon_key": "base:pasty",
   "subcategory": "food",
   "default_action": "eat",
   "aspects": {

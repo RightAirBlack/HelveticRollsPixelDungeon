@@ -9,7 +9,7 @@
     "paper": 2
   },
   "sprite_sheet_id": "base:items_sheet",
-  "icon_key": "scroll_enchantment",
+  "icon_key": "base:scroll_enchantment",
   "stackable": true,
   "identified": true,
   "behaviors": [
@@ -19,6 +19,6 @@
       "params": {}
     }
   ],
-  "corner_icon_index": 48,
+  "corner_icon_key": "base:scroll_enchantment",
   "target_filter": "enchantable"
 }

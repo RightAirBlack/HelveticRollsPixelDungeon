@@ -5,9 +5,9 @@
   "blocks_movement": true,
   "blocks_vision": true,
   "is_interactable": false,
-  "sprite_id": "base:sewers_barricade",
+  "sprite_id": "base:barricade",
   "default_state": "intact",
-  "default_frame": "intact",
+  "default_frame": "base:intact",
   "tags": [
     "obstacle"
   ]

@@ -7,7 +7,7 @@
   "tags": [
     "chilled"
   ],
-  "icon_key": "chilled",
+  "icon_key": "base:chilled",
   "modifiers": [
     {
       "source_id": "base:chilled",

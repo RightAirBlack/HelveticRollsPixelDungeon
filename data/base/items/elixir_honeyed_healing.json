@@ -9,7 +9,7 @@
     "glass": 1
   },
   "sprite_sheet_id": "base:items_sheet",
-  "icon_key": "elixir_honeyed_healing",
+  "icon_key": "base:elixir_honeyed_healing",
   "stackable": true,
   "identified": true,
   "behaviors": [

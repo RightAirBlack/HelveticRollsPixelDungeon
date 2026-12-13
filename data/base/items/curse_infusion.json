@@ -9,7 +9,7 @@
     "inorganic": 2
   },
   "sprite_sheet_id": "base:items_sheet",
-  "icon_key": "curse_infusion",
+  "icon_key": "base:curse_infusion",
   "stackable": true,
   "identified": true,
   "behaviors": [

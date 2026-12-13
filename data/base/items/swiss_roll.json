@@ -9,7 +9,7 @@
     "sugar": 2
   },
   "sprite_sheet_id": "base:items_sheet",
-  "icon_key": "swiss_roll",
+  "icon_key": "base:swiss_roll",
   "stackable": true,
   "identified": true,
   "behaviors": [

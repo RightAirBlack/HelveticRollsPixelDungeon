@@ -9,7 +9,7 @@
     "defense_max": 5
   },
   "sprite_sheet_id": "base:items_sheet",
-  "icon_key": "mail_armor",
+  "icon_key": "base:mail_armor",
   "subcategory": "armor",
   "aspects": {
     "steel": 3

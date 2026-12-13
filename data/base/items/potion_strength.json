@@ -15,17 +15,12 @@
     }
   ],
   "sprite_sheet_id": "base:items_sheet",
-  "icon_key": "potion_strength",
-  "extra": {
-    "glow_color": "#FFD044",
-    "glow_period": 1.1,
-    "glow_particle": "Flame"
-  },
+  "icon_key": "base:potion_strength",
   "subcategory": "potion",
   "default_action": "drink",
   "aspects": {
     "glass": 1
   },
   "identifiable": true,
-  "corner_icon_index": 80
+  "corner_icon_key": "base:potion_strength"
 }

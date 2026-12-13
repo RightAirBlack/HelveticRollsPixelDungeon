@@ -32,8 +32,13 @@ public sealed class ModLoader(IDataFileProvider files)
             Registry<StatDef>(DataCategories.Stats, packages), Registry<RegionDef>(DataCategories.Regions, packages),
             Registry<HeroDef>(DataCategories.Heroes, packages), Registry<MobDef>(DataCategories.Mobs, packages),
             Registry<ItemDef>(DataCategories.Items, packages), Registry<BuffDef>(DataCategories.Buffs, packages),
-            Registry<LootTableDef>(DataCategories.LootTables, packages), Registry<SpriteSheetDef>(DataCategories.Sprites, packages))
+            Registry<LootTableDef>(DataCategories.LootTables, packages),
+            Registry(DataCategories.Sprites, packages, BuiltInSprites.Sheets))
         {
+            SwingComponents = Registry<SwingComponentDef>(DataCategories.SwingComponents, packages),
+            SpriteEffects = Registry<SpriteEffectDef>(DataCategories.SpriteEffects, packages),
+            Music = Registry<MusicDef>(DataCategories.Music, packages),
+            UiIcons = Registry<UiIconDef>(DataCategories.UiIcons, packages),
             Enchantments = Registry<EnchantmentDef>(DataCategories.Enchantments, packages),
             AlchemyRecipes = Registry<AlchemyRecipeDef>(DataCategories.AlchemyRecipes, packages),
             GuideEntries = Registry<GuideEntryDef>(DataCategories.Guidebook, packages),
@@ -41,6 +46,20 @@ public sealed class ModLoader(IDataFileProvider files)
             Changelogs = Registry<ChangelogVersionDef>(DataCategories.Changelogs, packages),
             Facilities = Registry<FacilityDef>(DataCategories.Facilities, packages)
         };
+        // 先合并全部数据包，再解析组件，允许物品引用其他包提供的摆动。
+        foreach (var effect in database.SpriteEffects)
+        {
+            bool hasSwing = false;
+            foreach (var id in effect.Components)
+            {
+                if (id == SpriteEffectIds.EnchantmentGlow) continue;
+                if (!database.SwingComponents.TryGet(id, out _))
+                    throw new InvalidDataException($"{effect.Id}: Unknown sprite effect component '{id}'.");
+                if (hasSwing)
+                    throw new InvalidDataException($"{effect.Id}: Only one swing component is allowed per list.");
+                hasSwing = true;
+            }
+        }
         var styles = Registry<RichTextStyleDef>(DataCategories.RichText, packages);
         var emojis = Registry<RichTextEmojiDef>(DataCategories.Emojis, packages);
         var localization = new JsonLocalizationService(locale);
@@ -208,10 +227,18 @@ public sealed class ModLoader(IDataFileProvider files)
     /// <typeparam name="T">当前目录中的定义类型。</typeparam>
     /// <param name="category">数据包内的定义目录名。</param>
     /// <param name="packages">已按依赖和优先级排序的数据包。</param>
+    /// <param name="builtIns">编译期定义，仅在 Mod 继承或打补丁时展开为 JSON。</param>
     /// <returns>记录每个定义最后写入来源的只读注册表。</returns>
-    private IDefRegistry<T> Registry<T>(string category, List<Package> packages) where T : Def
+    private IDefRegistry<T> Registry<T>(string category, List<Package> packages,
+        IReadOnlyDictionary<string, T>? builtIns = null) where T : Def
     {
         Dictionary<string, Entry> entries = new(StringComparer.Ordinal);
+        void ImportParent(string id)
+        {
+            if (!entries.ContainsKey(id) && builtIns != null && builtIns.TryGetValue(id, out var def)
+                && def is SpriteSheetDef sheet)
+                entries[id] = new(ExpandSheet(sheet), DataCategories.BaseNamespace, sheet.TexturePath);
+        }
         foreach (var package in packages)
         {
             foreach (string path in JsonFiles(package, category))
@@ -222,15 +249,14 @@ public sealed class ModLoader(IDataFileProvider files)
                     {
                         if (!RichTextFormatter.IsTagName(id)) throw new JsonException($"Invalid semantic tag: {id}.");
                     }
-                    else
-                    {
-                        var parts = id.Split(':');
-                        if (parts.Length != 2 || parts.Any(string.IsNullOrWhiteSpace) || id.Any(char.IsWhiteSpace))
-                            throw new JsonException($"Entity ID {id} must use namespace:local_name format.");
-                    }
+                    else if (!IsNamespacedId(id))
+                        throw new JsonException($"Entity ID {id} must use namespace:local_name format.");
 
                     string mode = obj["merge_mode"]?.GetValue<string>() ?? "replace";
                     obj.Remove("merge_mode");
+                    if (mode == "patch") ImportParent(id);
+                    if (obj["copy_from"] is JsonValue parent && parent.TryGetValue<string>(out var parentId))
+                        ImportParent(parentId);
                     if (mode == "patch" && entries.TryGetValue(id, out var prior))
                         obj = Patch(prior.Json, obj);
                     else if (mode != "patch" && mode != "replace")
@@ -240,9 +266,11 @@ public sealed class ModLoader(IDataFileProvider files)
         }
 
         var templates = ResolveInheritance(entries);
-        return new DefRegistry<T>(entries.Where(pair => !templates.Contains(pair.Key)).Select(pair =>
+        var decoded = entries.Where(pair => !templates.Contains(pair.Key)).Select(pair =>
         {
             var entry = pair.Value;
+            if (category == DataCategories.Sprites)
+                NormalizeGridFrames(entry, pair.Key);
             var def = Decode<T>(entry.Json, $"{entry.Path} ({pair.Key})");
             if (def is RichTextStyleDef { Color: { } color } && !RichTextFormatter.IsColor(color))
                 throw new InvalidDataException($"{entry.Path} ({pair.Key}): Expected a #RRGGBB color.");
@@ -253,8 +281,35 @@ public sealed class ModLoader(IDataFileProvider files)
                 if (emoji.Scale is float scale && (scale <= 0 || !float.IsFinite(scale)))
                     throw new InvalidDataException($"{entry.Path} ({pair.Key}): Emoji scale must be positive and finite.");
             }
+            // 投影只检查相邻列，转角须小于 45°。相位导数必须始终为正，避免中途反转。
+            if (def is SwingComponentDef swing && (swing.Id == SpriteEffectIds.EnchantmentGlow ||
+                !float.IsFinite(swing.Period) || swing.Period < 0.1f ||
+                !float.IsFinite(swing.AngleDegrees) || swing.AngleDegrees is <= 0f or >= 45f ||
+                !float.IsFinite(swing.PhaseWarp) || Math.Abs(swing.PhaseWarp) >= 0.5f))
+                throw new InvalidDataException($"{entry.Path} ({pair.Key}): Expected a non-reserved swing ID, period >= 0.1, angle_degrees in (0,45), phase_warp in (-0.5,0.5).");
+            if (def is SpriteEffectDef effect && effect.Components == null)
+                throw new InvalidDataException($"{entry.Path} ({pair.Key}): Expected a list of registered sprite effect components.");
+            if (def is MusicDef music && (string.IsNullOrWhiteSpace(music.Path)
+                || !music.Path.EndsWith(".ogg", StringComparison.OrdinalIgnoreCase)
+                || !(music.Path.StartsWith("res://", StringComparison.Ordinal) || music.Path.StartsWith("user://mods/", StringComparison.Ordinal))
+                || music.Path.Contains("..", StringComparison.Ordinal)))
+                throw new InvalidDataException($"{entry.Path} ({pair.Key}): Expected a res:// or user://mods/ Ogg track.");
+            if (def is UiIconDef icon)
+            {
+                if (icon.Id.StartsWith(DataCategories.BasePrefix, StringComparison.OrdinalIgnoreCase))
+                    throw new InvalidDataException($"{entry.Path} ({pair.Key}): Built-in UI icon namespace is reserved.");
+                if (string.IsNullOrWhiteSpace(icon.TexturePath))
+                    throw new InvalidDataException($"{entry.Path} ({pair.Key}): UI icon requires a texture_path.");
+                if (icon.Region is not (null or [>= 0, >= 0, > 0, > 0]))
+                    throw new InvalidDataException($"{entry.Path} ({pair.Key}): Expected region [x, y, width, height].");
+            }
             if (def is SpriteSheetDef sprite)
             {
+                if (sprite.Regions == null)
+                    throw new InvalidDataException($"{entry.Path} ({pair.Key}): Expected a regions object.");
+                foreach (var (key, rect) in sprite.Regions)
+                    if (!IsNamespacedId(key) || sprite.Frames.ContainsKey(key) || rect is not [>= 0, >= 0, > 0, > 0])
+                        throw new InvalidDataException($"{entry.Path} ({pair.Key}): Expected a unique namespaced region '{key}' with [x, y, width, height].");
                 try { SpriteTransformMath.Validate(sprite); }
                 catch (ArgumentException ex) { throw new InvalidDataException($"{entry.Path} ({pair.Key}): {ex.Message}", ex); }
             }
@@ -266,7 +321,54 @@ public sealed class ModLoader(IDataFileProvider files)
                     throw new InvalidDataException($"{entry.Path} ({pair.Key}): The stat range contains no valid values.");
             }
             return (def, entry.Source);
-        }));
+        });
+        return new DefRegistry<T>(builtIns == null ? decoded : decoded.Concat(builtIns
+            .Where(pair => !entries.ContainsKey(pair.Key))
+            .Select(pair => (pair.Value, DataCategories.BaseNamespace))));
+    }
+
+    /// <summary>还原内置图集的二维坐标，使继承后改列数与纯 JSON 图集遵循同一规则。</summary>
+    /// <param name="sheet">被补丁或继承引用的内置图集。</param>
+    /// <returns>独立的可合并定义，不修改内置缓存。</returns>
+    private static JsonObject ExpandSheet(SpriteSheetDef sheet)
+    {
+        var json = JsonSerializer.SerializeToNode(sheet, DefJson.Options)!.AsObject();
+        int columns = sheet.FrameColumns!.Value;
+        var frames = new JsonObject();
+        foreach (var (name, index) in sheet.Frames)
+            frames[name] = new JsonArray(index % columns, index / columns);
+        json["frames"] = frames;
+        return json;
+    }
+
+    private static bool IsNamespacedId(string id) =>
+        id.Split(':') is [{ Length: > 0 }, { Length: > 0 }] && !id.Any(char.IsWhiteSpace);
+
+    /// <summary>补丁和继承全部展开后再按最终列数转换坐标，避免父图集的索引影响子图集。</summary>
+    /// <param name="entry">待解码的图集记录。</param>
+    /// <param name="id">图集 ID，用于定位错误。</param>
+    private static void NormalizeGridFrames(Entry entry, string id)
+    {
+        if (!entry.Json.ContainsKey("frames") && !entry.Json.ContainsKey("frame_columns")) return;
+        if (entry.Json["frame_columns"] is not JsonValue value || !value.TryGetValue<int>(out int columns) || columns <= 0)
+            throw new InvalidDataException($"{entry.Path} ({id}): Expected a positive frame_columns value.");
+        if (!entry.Json.ContainsKey("frames")) return;
+        if (entry.Json["frames"] is not JsonObject frames)
+            throw new InvalidDataException($"{entry.Path} ({id}): Expected a frames object.");
+
+        var indices = new JsonObject();
+        foreach (var (key, node) in frames)
+        {
+            if (!IsNamespacedId(key))
+                throw new InvalidDataException($"{entry.Path} ({id}): Frame '{key}' must use namespace:local_name format.");
+            if (node is not JsonArray { Count: 2 } pair
+                || pair[0] is not JsonValue col || !col.TryGetValue<int>(out int x) || x < 0 || x >= columns
+                || pair[1] is not JsonValue row || !row.TryGetValue<int>(out int y) || y < 0
+                || (long)y * columns + x > int.MaxValue)
+                throw new InvalidDataException($"{entry.Path} ({id}): Invalid frame '{key}', expected [x, y] with 0 <= x < {columns} and y >= 0.");
+            indices[key] = y * columns + x;
+        }
+        entry.Json["frames"] = indices;
     }
 
     /// <summary>同类定义完成同 ID 合并后，沿父链自底向上展开。模板标记只作用于声明它的记录。</summary>

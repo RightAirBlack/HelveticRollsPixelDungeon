@@ -9,7 +9,7 @@
     "unknown": 1
   },
   "sprite_sheet_id": "base:items_sheet",
-  "icon_key": "mystery_meat",
+  "icon_key": "base:mystery_meat",
   "stackable": true,
   "identified": true,
   "tags": [

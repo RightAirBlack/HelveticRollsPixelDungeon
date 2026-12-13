@@ -20,63 +20,6 @@ public enum ChromeType
     TabUnselected
 }
 
-public enum UiIcon
-{
-    Enter,
-    Gold,
-    Rankings,
-    Changes,
-    Prefs,
-    Journal,
-    Exit,
-    DisplayPort,
-    DisplayLand,
-    Data,
-    Audio,
-    Langs,
-    Keyboard,
-    Info,
-    Warning,
-    Unchecked,
-    Checked,
-    Close,
-    BackpackLrg,
-    Backpack,
-    SeedPouch,
-    ScrollHolder,
-    WandHolster,
-    PotionBandolier,
-    Magnify,
-    Buffs,
-    Sleep,
-    Alert,
-    Lost,
-    Busy,
-    Arrow,
-    Stairs,
-    Skull,
-    Depth,
-    Badges,
-    Shpx,
-    Target,
-    Plus,
-    Repeat,
-    Catalog,
-    Alchemy,
-    EnergySml,
-    Seed,
-    Copy,
-    ChallengeColor,
-    Libgdx,
-    Aleks,
-    Wata,
-    Celesti,
-    Kristjan,
-    Arcnor,
-    Purigro,
-    CubeCode
-}
-
 public enum BannerType
 {
     TitlePort,
@@ -92,30 +35,20 @@ public enum BannerType
 /// 原版像素 UI 贴图裁剪、整数倍 Nearest 缩放与九宫格 StyleBoxTexture 构造工厂。
 /// 将原版低分辨率贴图按整数倍预放大，保证高分屏下边框与图标像素锐利，同时不影响中文字体清晰度。
 /// </summary>
-public static class PixelUiFactory
+public static partial class PixelUiFactory
 {
-    public const string ChromePath = "res://assets/interfaces/chrome.png";
-    public const string IconsPath = "res://assets/interfaces/icons.png";
+    public static string ChromePath => Sheet(BaseVisualIds.UiChrome).TexturePath;
     public const string BannersPath = "res://assets/interfaces/banners.png";
-    public const string StatusPanePath = "res://assets/interfaces/status_pane.png";
+    public static string StatusPanePath => Sheet(BaseVisualIds.UiStatusPane).TexturePath;
     public const string MenuPanePath = "res://assets/interfaces/menu_pane.png";
     public const string MenuButtonPath = "res://assets/interfaces/menu_button.png";
-    public const string ToolbarPath = "res://assets/interfaces/toolbar.png";
-    public const string BossHpPath = "res://assets/interfaces/boss_hp.png";
-    public const string BuffsSmallPath = "res://assets/interfaces/buffs.png";
-    public const string BuffsLargePath = "res://assets/interfaces/large_buffs.png";
-    public const string ItemsSheetPath = "res://assets/sprites/items.png";
-    public const string ItemIconsPath = "res://assets/sprites/item_icons.png";
+    public static string ToolbarPath => Sheet(BaseVisualIds.UiToolbar).TexturePath;
+    public static string BossHpPath => Sheet(BaseVisualIds.UiBossHp).TexturePath;
+    private static SpriteSheetDef Sheet(string id) => GameApp.Instance.Data.Database.Sprites[id];
     public const string AuthorAvatarPath = "res://assets/interfaces/right_avatar.png";
     public const string GodotIconPath = "res://assets/interfaces/icon_godot.png";
     public const string AntigravityIconPath = "res://assets/interfaces/icon_antigravity.png";
     public const string CodexIconPath = "res://assets/interfaces/icon_codex.png";
-    public const int SomethingItemFrame = 0;
-    public const int RingHolderFrame = 5;
-    public const int PotionHolderFrame = 10;
-    public const int ScrollHolderFrame = 12;
-    public const int TombItemFrame = 66;
-    public const int AmuletItemFrame = 109;
 
     private static readonly Dictionary<string, Image> SourceImages = new(StringComparer.Ordinal);
     private static readonly Dictionary<string, ImageTexture> ScaledTextures = new(StringComparer.Ordinal);
@@ -319,68 +252,6 @@ public static class PixelUiFactory
         return tab;
     }
 
-    public static ImageTexture? GetIcon(UiIcon icon, int scale = 2)
-    {
-        var rect = icon switch
-        {
-            UiIcon.Enter => new Rect2I(0, 0, 16, 16),
-            UiIcon.Gold => new Rect2I(17, 0, 17, 16),
-            UiIcon.Rankings => new Rect2I(34, 0, 17, 16),
-            UiIcon.Changes => new Rect2I(85, 0, 15, 15),
-            UiIcon.Prefs => new Rect2I(102, 0, 14, 14),
-            UiIcon.Journal => new Rect2I(136, 0, 17, 15),
-            UiIcon.Exit => new Rect2I(0, 16, 15, 11),
-            UiIcon.DisplayPort => new Rect2I(16, 16, 12, 16),
-            UiIcon.DisplayLand => new Rect2I(32, 16, 16, 12),
-            UiIcon.Data => new Rect2I(48, 16, 14, 15),
-            UiIcon.Audio => new Rect2I(64, 16, 14, 14),
-            UiIcon.Langs => new Rect2I(80, 16, 14, 11),
-            UiIcon.Keyboard => new Rect2I(112, 16, 15, 12),
-            UiIcon.Info => new Rect2I(16, 32, 14, 14),
-            UiIcon.Warning => new Rect2I(32, 32, 14, 14),
-            UiIcon.Unchecked => new Rect2I(48, 32, 12, 12),
-            UiIcon.Checked => new Rect2I(64, 32, 12, 12),
-            UiIcon.Close => new Rect2I(80, 32, 11, 11),
-            UiIcon.Backpack => new Rect2I(176, 80, 10, 10),
-            UiIcon.ScrollHolder => new Rect2I(186, 80, 10, 10),
-            UiIcon.SeedPouch => new Rect2I(196, 80, 10, 10),
-            UiIcon.WandHolster => new Rect2I(206, 80, 10, 10),
-            UiIcon.PotionBandolier => new Rect2I(216, 80, 10, 10),
-            UiIcon.BackpackLrg => new Rect2I(0, 48, 16, 16),
-            UiIcon.Magnify => new Rect2I(32, 48, 14, 14),
-            UiIcon.Buffs => new Rect2I(64, 48, 16, 15),
-            UiIcon.Sleep => new Rect2I(16, 80, 9, 8),
-            UiIcon.Alert => new Rect2I(16, 88, 8, 8),
-            UiIcon.Lost => new Rect2I(24, 88, 8, 8),
-            UiIcon.Busy => new Rect2I(8, 80, 8, 8),
-            UiIcon.Arrow => new Rect2I(128, 32, 11, 11),
-            UiIcon.Stairs => new Rect2I(0, 64, 15, 16),
-            UiIcon.Skull => new Rect2I(0, 80, 8, 8),
-            UiIcon.Depth => new Rect2I(32, 80, 6, 7),
-            UiIcon.Badges => new Rect2I(51, 0, 16, 16),
-            UiIcon.Shpx => new Rect2I(119, 0, 16, 16),
-            UiIcon.Target => new Rect2I(0, 32, 16, 16),
-            UiIcon.Plus => new Rect2I(96, 32, 11, 11),
-            UiIcon.Repeat => new Rect2I(112, 32, 11, 11),
-            UiIcon.Catalog => new Rect2I(80, 48, 13, 16),
-            UiIcon.Alchemy => new Rect2I(96, 48, 16, 16),
-            UiIcon.EnergySml => new Rect2I(168, 88, 8, 7),
-            UiIcon.Seed => new Rect2I(176, 16, 15, 10),
-            UiIcon.Copy => new Rect2I(176, 32, 13, 13),
-            UiIcon.ChallengeColor => new Rect2I(144, 32, 15, 12),
-            UiIcon.Libgdx => new Rect2I(0, 96, 16, 13),
-            UiIcon.Aleks => new Rect2I(16, 96, 16, 13),
-            UiIcon.Wata => new Rect2I(0, 112, 17, 12),
-            UiIcon.Celesti => new Rect2I(32, 96, 32, 32),
-            UiIcon.Kristjan => new Rect2I(64, 96, 32, 32),
-            UiIcon.Arcnor => new Rect2I(96, 96, 32, 32),
-            UiIcon.Purigro => new Rect2I(128, 96, 32, 32),
-            UiIcon.CubeCode => new Rect2I(160, 96, 27, 30),
-            _ => new Rect2I(0, 0, 16, 16)
-        };
-        return GetScaledTexture(IconsPath, rect, scale);
-    }
-
     /// <summary>
     /// 按原版 PixelScene / WndSettings 逻辑计算有效 UI 像素缩放倍率：
     /// 自动档在安卓采用 4 倍，桌面依视口在 2 至 4 倍之间自适应。
@@ -401,85 +272,36 @@ public static class PixelUiFactory
     public static bool IsLandscape(Vector2 viewportSize) =>
         viewportSize.X > viewportSize.Y || (!GamePlatform.IsAndroid && GameApp.Instance.Settings.InterfaceSize > 0);
 
-    /// <summary>
-    /// 从原版 items.png（32 列 × 16×16）按整数倍 Nearest 缩放裁剪指定帧（用于占位图标与金币显示）。
-    /// </summary>
-    public static ImageTexture? GetItemSheetFrame(int frameIndex, int scale = 2)
+    /// <summary>按完整图集与帧 ID 取图，所有数据包共用纹理和缩放缓存。</summary>
+    /// <param name="sheetId">图集 ID。</param>
+    /// <param name="key">带命名空间的帧名。</param>
+    /// <param name="scale">整数像素倍率。</param>
+    /// <returns>找不到图集或帧时返回空值。</returns>
+    public static ImageTexture? GetSheetIcon(string sheetId, string? key, int scale = 2) =>
+        key != null && GameApp.Instance.Data.Database.Sprites.TryGet(sheetId, out var sheet)
+            && GameApp.Instance.Textures.GetNamedFrame(sheet, key) is { } frame
+                ? GetScaledTexture(sheet.TexturePath, GetFrameRegion(frame), scale) : null;
+
+    public static Texture2D? GetBadgeIcon(BadgeDef badge, int scale = 2) =>
+        GetSheetIcon(badge.SpriteSheetId ?? BaseVisualIds.Badges, badge.IconKey, scale) ?? GetIcon(UiIcon.Badges, scale);
+
+    public static ImageTexture? GetTalentIcon(string key, int scale = 2) => GetSheetIcon(BaseVisualIds.TalentIcons, key, scale);
+    public static ImageTexture? GetHeroIcon(string key, int scale = 2) => GetSheetIcon(BaseVisualIds.HeroIcons, key, scale);
+    public static ImageTexture? GetBadgeIcon(string key, int scale = 2) => GetSheetIcon(BaseVisualIds.Badges, key, scale);
+    public static ImageTexture? GetItemSprite(string key, int scale = 2) => GetSheetIcon(BaseVisualIds.ItemsSheet, key, scale);
+    public static ImageTexture? GetItemCornerIcon(string key, int scale = 2) => GetSheetIcon(BaseVisualIds.ItemIconsSheet, key, scale);
+    public static ImageTexture? GetSpellIcon(string key, int scale = 2) => GetSheetIcon(BaseVisualIds.SpellIcons, key, scale);
+    public static ImageTexture? GetTextIcon(string key, int scale = 2) => GetSheetIcon(BaseVisualIds.TextIcons, key, scale);
+    public static ImageTexture? GetSpeckIcon(string key, int scale = 2) => GetSheetIcon(BaseVisualIds.Specks, key, scale);
+
+    public static ImageTexture? GetBuffIcon(string key, bool large, int scale = 2) =>
+        GetSheetIcon(large ? BaseVisualIds.BuffIcons : BaseVisualIds.SmallBuffIcons, key, scale);
+
+    public static ImageTexture? GetTrimmedItemSheetFrame(string key, int scale = 1)
     {
-        if (frameIndex < 0) return null;
-        var src = GetSourceImage(ItemsSheetPath);
-        if (src == null) return null;
-
-        const int cell = 16;
-        int cols = Math.Max(1, src.GetWidth() / cell);
-        int col = frameIndex % cols;
-        int row = frameIndex / cols;
-        if (col * cell + cell > src.GetWidth() || row * cell + cell > src.GetHeight())
-            return null;
-
-        return GetScaledTexture(ItemsSheetPath, new Rect2I(col * cell, row * cell, cell, cell), scale);
-    }
-
-    /// <summary>
-    /// 复刻原版 ItemSpriteSheet.assignItemRect 语义：从 items.png 的 16×16 槽位内裁掉透明留白，
-    /// 仅保留有效图形包围盒并按整数倍 Nearest 缩放，保证不同宽高占比的装备占位符重心居中且密度一致。
-    /// </summary>
-    public static ImageTexture? GetTrimmedItemSheetFrame(int frameIndex, int scale = 1)
-    {
-        scale = Math.Max(1, scale);
-        string key = $"trimmed_item|{frameIndex}|x{scale}";
-        if (TrimmedTextures.TryGetValue(key, out var cached)) return cached;
-
-        if (frameIndex < 0) return null;
-        var src = GetSourceImage(ItemsSheetPath);
-        if (src == null) return null;
-
-        const int cell = 16;
-        int cols = Math.Max(1, src.GetWidth() / cell);
-        int col = frameIndex % cols;
-        int row = frameIndex / cols;
-        if (col * cell + cell > src.GetWidth() || row * cell + cell > src.GetHeight())
-            return null;
-
-        var sub = src.GetRegion(new Rect2I(col * cell, row * cell, cell, cell));
-        var used = sub.GetUsedRect();
-        if (used.HasArea())
-            sub = sub.GetRegion(used);
-        if (scale > 1)
-            sub.Resize(sub.GetWidth() * scale, sub.GetHeight() * scale, Image.Interpolation.Nearest);
-
-        var tex = ImageTexture.CreateFromImage(sub);
-        TrimmedTextures[key] = tex;
-        return tex;
-    }
-
-    /// <summary>
-    /// 从 item_icons.png（16 列 × 8×8）裁剪并去除透明边，返回 1x 原始尺寸角标纹理（戒指/药水/卷轴右上角角标）。
-    /// </summary>
-    public static ImageTexture? GetTrimmedItemCornerIcon(int iconIndex)
-    {
-        if (iconIndex < 0) return null;
-        string key = $"item_icon|{iconIndex}";
-        if (TrimmedTextures.TryGetValue(key, out var cached)) return cached;
-
-        var src = GetSourceImage(ItemIconsPath);
-        if (src == null) return null;
-
-        const int cell = 8;
-        int cols = Math.Max(1, src.GetWidth() / cell);
-        int col = iconIndex % cols;
-        int row = iconIndex / cols;
-        if (col * cell + cell > src.GetWidth() || row * cell + cell > src.GetHeight())
-            return null;
-
-        var sub = src.GetRegion(new Rect2I(col * cell, row * cell, cell, cell));
-        var used = sub.GetUsedRect();
-        if (used.HasArea())
-            sub = sub.GetRegion(used);
-
-        var tex = ImageTexture.CreateFromImage(sub);
-        TrimmedTextures[key] = tex;
-        return tex;
+        var frame = GameApp.Instance.Textures.GetNamedFrame(Sheet(BaseVisualIds.ItemsSheet), key);
+        var trimmed = GetTrimmedTexture(frame);
+        return scale <= 1 ? trimmed : ScaleTexture(trimmed, scale);
     }
 
     private static readonly Dictionary<ulong, Image> AtlasImageCache = [];
@@ -487,8 +309,12 @@ public static class PixelUiFactory
     /// <summary>数据包重载时释放旧图集的像素副本和依赖纹理 RID 的裁剪结果。</summary>
     internal static void ClearFrameCaches()
     {
+        ChromeStyles.Clear();
+        SourceImages.Clear();
+        ScaledTextures.Clear();
         AtlasImageCache.Clear();
         TrimmedTextures.Clear();
+        Rendering.ItemVisualEffects.ClearMaterials();
     }
 
     private static Rect2I GetFrameRegion(AtlasTexture frame) => new(
@@ -562,7 +388,7 @@ public static class PixelUiFactory
     }
 
     /// <summary>
-    /// 复刻原版 CheckBox（GreyButton 底框 + 文本 + 右侧 UNCHECKED/CHECKED 像素图标）。
+    /// 带文字的勾选行使用统一灰底，右侧图标只表示当前状态。
     /// </summary>
     public static Button CreatePixelCheckBox(string label, bool initial, int scale, Action<bool> onChanged)
     {
@@ -577,26 +403,12 @@ public static class PixelUiFactory
         };
         btn.AddThemeFontSizeOverride("font_size", Math.Clamp(scale * 5 + 3, 12, 20));
         ApplyButtonChrome(btn, ChromeType.GreyButton, scale, padX: 8, padY: 4);
-
-        var iconRect = new TextureRect
-        {
-            Texture = GetIcon(state ? UiIcon.Checked : UiIcon.Unchecked, Math.Max(1, iconScale - 1)),
-            StretchMode = TextureRect.StretchModeEnum.KeepAspectCentered,
-            TextureFilter = CanvasItem.TextureFilterEnum.Nearest,
-            MouseFilter = Control.MouseFilterEnum.Ignore
-        };
-        iconRect.SetAnchorsPreset(Control.LayoutPreset.CenterRight);
-        iconRect.GrowHorizontal = Control.GrowDirection.Begin;
-        iconRect.OffsetRight = -8f;
-        iconRect.OffsetLeft = -8f - 12f * Math.Max(1, iconScale - 1);
-        iconRect.OffsetTop = -6f * Math.Max(1, iconScale - 1);
-        iconRect.OffsetBottom = 6f * Math.Max(1, iconScale - 1);
-        btn.AddChild(iconRect);
-
+        btn.IconAlignment = HorizontalAlignment.Right;
+        btn.Icon = GetIcon(state ? UiIcon.Checked : UiIcon.Unchecked, Math.Max(1, iconScale - 1));
         btn.Pressed += () =>
         {
             state = !state;
-            iconRect.Texture = GetIcon(state ? UiIcon.Checked : UiIcon.Unchecked, Math.Max(1, iconScale - 1));
+            btn.Icon = GetIcon(state ? UiIcon.Checked : UiIcon.Unchecked, Math.Max(1, iconScale - 1));
             onChanged(state);
         };
         return btn;
@@ -707,79 +519,70 @@ public static class PixelUiFactory
     }
 
     public static ImageTexture? GetHeroClassIcon(string? heroId, int scale = 2) =>
-        heroId == BaseActorIds.Warrior ? GetItemSheetFrame(98, scale) : null;
+        heroId == BaseActorIds.Warrior ? GetItemSprite(BaseItemIds.BrokenSeal, scale) : null;
 
-    public static string ResolveHeroSpritePath(string? heroId)
+    public static SpriteSheetDef ResolveHeroSheet(string? heroId)
     {
         var db = GameApp.Instance.Data.Database;
         return db.Heroes.TryGet(heroId ?? "", out var hero) && hero.SpriteSheetId is { } id
-            && db.Sprites.TryGet(id, out var sheet) ? sheet.TexturePath : "res://assets/sprites/warrior.png";
+            && db.Sprites.TryGet(id, out var sheet) ? sheet : Sheet(BaseVisualIds.WarriorSprite);
     }
 
-    public static ImageTexture? GetHeroAvatar(string sheetPath = "res://assets/sprites/warrior.png",
-        int armorTier = 0, int scale = 3, bool fullSprite = false)
+    /// <summary>以待机帧所在行为基准切换护甲，头像裁去左侧一列留白。</summary>
+    /// <param name="sheet">英雄图集。</param>
+    /// <param name="armorTier">护甲行偏移。</param>
+    /// <param name="scale">整数放大倍数。</param>
+    /// <param name="fullSprite">是否保留完整角色帧。</param>
+    /// <returns>待机头像或完整精灵。</returns>
+    public static ImageTexture? GetHeroAvatar(SpriteSheetDef sheet, int armorTier = 0, int scale = 3, bool fullSprite = false)
     {
-        var src = GetSourceImage(sheetPath);
-        if (src == null) return null;
-        int tier = Math.Clamp(armorTier, 0, Math.Max(0, src.GetHeight() / 15 - 1));
-        return GetScaledTexture(sheetPath, new Rect2I(fullSprite ? 0 : 1, tier * 15, fullSprite ? 12 : 11, 15), scale);
+        if (GameApp.Instance.Textures.GetIdleFrame(sheet) is not { Atlas: { } atlas } idle) return null;
+        var rect = GetFrameRegion(idle);
+        int rows = (atlas.GetHeight() - rect.End.Y) / rect.Size.Y;
+        int tier = Math.Clamp(armorTier, 0, Math.Max(0, rows));
+        int crop = fullSprite || rect.Size.X < 2 ? 0 : 1;
+        return GetScaledTexture(sheet.TexturePath, new Rect2I(rect.Position.X + crop,
+            rect.Position.Y + tier * rect.Size.Y, rect.Size.X - crop, rect.Size.Y), scale);
     }
 
-    /// <summary>
-    /// 按整数倍 Nearest 缩放裁剪原版 Buff 图标：
-    /// - large=false 使用 7×7 小图标（status_pane 凹槽用）
-    /// - large=true 使用 16×16 大图标（WndHero / WndInfoBuff 用）
-    /// 列数动态取图集宽度 / 单格尺寸，严格对齐原版 TextureFilm 行为。
-    /// </summary>
-    public static ImageTexture? GetBuffIcon(int index, bool large, int scale = 3)
+    public static Texture2D? GetBuffIcon(Buff buff, bool large, int scale = 3) =>
+        GetBuffIcon(buff.Def, large, scale);
+
+    public static Texture2D? GetBuffIcon(BuffDef def, bool large, int scale = 3)
     {
-        if (index < 0) return null;
-        string path = large ? BuffsLargePath : BuffsSmallPath;
-        var src = GetSourceImage(path);
-        if (src == null) return null;
-
-        int cell = large ? 16 : 7;
-        int cols = Math.Max(1, src.GetWidth() / cell);
-        int col = index % cols;
-        int row = index / cols;
-        if (col * cell + cell > src.GetWidth() || row * cell + cell > src.GetHeight())
-            return null;
-
-        return GetScaledTexture(path, new Rect2I(col * cell, row * cell, cell, cell), scale);
-    }
-
-    public static Texture2D? GetBuffIcon(Buff buff, bool large, int scale = 3)
-    {
-        if (buff.Def.IconKey is not { } iconKey) return null;
-        if (!GameApp.Instance.Data.Database.Sprites.TryGet(BaseVisualIds.BuffIcons, out var sheet))
-            return null;
-
-        if (sheet.Frames.TryGetValue(iconKey, out int frameIdx))
-            return (Texture2D?)GetBuffIcon(frameIdx, large, scale) ?? GameApp.Instance.Textures.GetNamedFrame(sheet, iconKey);
-
-        return GameApp.Instance.Textures.GetNamedFrame(sheet, iconKey);
+        if (def.IconKey is not { } key) return null;
+        if (!large && def.SpriteSheetId == null && GetBuffIcon(key, false, scale) is { } small) return small;
+        return GetSheetIcon(def.SpriteSheetId ?? BaseVisualIds.BuffIcons, key, scale);
     }
 
     /// <summary>
     /// 仅用于原版破坏性/清空操作（如删除存档、清空炼金槽、关闭提示条）的红底 × 按钮。
     /// 普通浮窗与全屏页面禁止调用此方法。
     /// </summary>
-    public static TextureButton CreateCloseButton(int scale = 3)
+    public static TextureButton CreateCloseButton(int scale = 3) => CreateIconButton(UiIcon.Close, scale);
+
+    /// <summary>独立图标直接作为按钮纹理，点击区可大于图标。同组操作由调用方统一选择底板。</summary>
+    /// <param name="icon">图标类型。</param>
+    /// <param name="scale">图标倍率。</param>
+    /// <param name="hitSize">最小点击区域。</param>
+    /// <param name="onPressed">点击回调。</param>
+    /// <returns>带悬停与按压反馈的按钮。</returns>
+    public static TextureButton CreateIconButton(UiIcon icon, int scale, Vector2? hitSize = null, Action? onPressed = null)
     {
-        var normal = GetIcon(UiIcon.Close, scale);
-        var hover = GetTintedIcon(UiIcon.Close, scale, new Color(1.18f, 1.18f, 1.18f, 1f));
-        var pressed = GetTintedIcon(UiIcon.Close, scale, new Color(0.75f, 0.75f, 0.75f, 1f));
-        Vector2 size = normal?.GetSize() ?? new Vector2(11f * scale, 11f * scale);
-        return new TextureButton
+        var normal = GetIcon(icon, scale);
+        var button = new TextureButton
         {
             TextureNormal = normal,
-            TextureHover = hover,
-            TexturePressed = pressed,
-            TextureFocused = hover,
-            CustomMinimumSize = size,
-            StretchMode = TextureButton.StretchModeEnum.KeepAspectCentered,
+            TextureHover = GetTintedIcon(icon, scale, new Color(1.18f, 1.18f, 1.18f)),
+            TexturePressed = GetTintedIcon(icon, scale, new Color(0.75f, 0.75f, 0.75f)),
+            TextureDisabled = GetTintedIcon(icon, scale, new Color(1, 1, 1, 0.4f)),
+            CustomMinimumSize = hitSize ?? normal?.GetSize() ?? Vector2.One * (11 * scale),
+            StretchMode = TextureButton.StretchModeEnum.KeepCentered,
+            MouseDefaultCursorShape = Control.CursorShape.PointingHand,
             TextureFilter = CanvasItem.TextureFilterEnum.Nearest
         };
+        if (onPressed != null) button.Pressed += onPressed;
+        return button;
     }
 
     /// <summary>

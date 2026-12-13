@@ -5,16 +5,16 @@
   "blocks_movement": true,
   "blocks_vision": false,
   "is_interactable": false,
-  "sprite_id": "base:sewers_statue",
+  "sprite_id": "base:statue",
   "default_state": "intact",
-  "default_frame": "intact",
+  "default_frame": "base:intact",
   "tags": [
     "statue"
   ],
   "states": {
     "ornate": {
-      "sprite_id": "base:sewers_statue_sp",
-      "frame": "ornate"
+      "sprite_id": "base:statue_sp",
+      "frame": "base:ornate"
     },
     "pillar": {
       "blocks_vision": true

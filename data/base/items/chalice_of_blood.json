@@ -9,7 +9,7 @@
     "silver": 2
   },
   "sprite_sheet_id": "base:items_sheet",
-  "icon_key": "chalice_of_blood",
+  "icon_key": "base:chalice_of_blood",
   "equip_slot": "Artifact",
   "base_charges": 3,
   "identified": true,

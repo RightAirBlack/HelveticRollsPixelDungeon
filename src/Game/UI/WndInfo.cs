@@ -110,6 +110,7 @@ public abstract partial class WndInfo : Control
 
     protected void SetIcon(Texture2D? tex)
     {
+        _iconRect.Material = null;
         _iconRect.Texture = tex;
         _iconRect.Visible = tex != null;
     }

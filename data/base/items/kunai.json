@@ -10,7 +10,7 @@
     "steel": 2
   },
   "sprite_sheet_id": "base:items_sheet",
-  "icon_key": "kunai",
+  "icon_key": "base:kunai",
   "tier": 3,
   "base_durability": 9,
   "stackable": true,

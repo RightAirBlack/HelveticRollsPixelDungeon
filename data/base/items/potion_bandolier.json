@@ -3,7 +3,7 @@
   "copy_from": "base:standard_bag",
   "name_key": "items.potion_bandolier.name",
   "description_key": "items.potion_bandolier.description",
-  "icon_key": "potion_bandolier",
+  "icon_key": "base:potion_bandolier",
   "bag": {
     "tab_order": 30,
     "categories": [

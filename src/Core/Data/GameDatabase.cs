@@ -15,6 +15,12 @@ public sealed record GameDatabase(
     IDefRegistry<LootTableDef> LootTables,
     IDefRegistry<SpriteSheetDef> Sprites)
 {
+    public SpriteSheetDef TerrainSheet(RegionDef? region) => Sprites[region?.TerrainThemeId ?? BaseVisualIds.SewersTerrain];
+
+    public IDefRegistry<SwingComponentDef> SwingComponents { get; init; } = new DefRegistry<SwingComponentDef>([]);
+    public IDefRegistry<SpriteEffectDef> SpriteEffects { get; init; } = new DefRegistry<SpriteEffectDef>([]);
+    public IDefRegistry<MusicDef> Music { get; init; } = new DefRegistry<MusicDef>([]);
+    public IDefRegistry<UiIconDef> UiIcons { get; init; } = new DefRegistry<UiIconDef>([]);
     public IDefRegistry<EnchantmentDef> Enchantments { get; init; } = new DefRegistry<EnchantmentDef>([]);
     public IDefRegistry<AlchemyRecipeDef> AlchemyRecipes { get; init; } = new DefRegistry<AlchemyRecipeDef>([]);
     public IDefRegistry<GuideEntryDef> GuideEntries { get; init; } = new DefRegistry<GuideEntryDef>([]);
@@ -34,9 +40,27 @@ public sealed record GameDatabase(
                 errors.Add(new("missing_reference", category, owner.Id, source, field, targetCategory, target));
         }
 
+        foreach (var effect in SpriteEffects)
+            if (effect.Id != SpriteEffectIds.EnchantedItems)
+                Check(DataCategories.SpriteEffects, effect, SpriteEffects.SourceModId(effect.Id),
+                    "id", DataCategories.Items, Items, effect.Id);
+
         foreach (var region in Regions)
         {
             var source = Regions.SourceModId(region.Id);
+            if (region.BgmId is { } bgm)
+                Check(DataCategories.Regions, region, source, "bgm_id", DataCategories.Music, Music, bgm);
+            if (region.Extra.TryGetValue(RegionKeys.BossBgmId, out var track) && track.GetString() is { } bossMusic)
+                Check(DataCategories.Regions, region, source, RegionKeys.BossBgmId, DataCategories.Music, Music, bossMusic);
+            if (region.NextRegionId is { } next)
+            {
+                Check(DataCategories.Regions, region, source, "next_region_id", DataCategories.Regions, Regions, next);
+                if (Regions.TryGet(next, out var target) && target.MinDepth != (long)region.MaxDepth + 1)
+                    errors.Add(new("invalid_depth_range", DataCategories.Regions, region.Id, source,
+                        "next_region_id", DataCategories.Regions, next));
+            }
+            if (region.TerrainThemeId is { } theme)
+                Check(DataCategories.Regions, region, source, "terrain_theme_id", DataCategories.Sprites, Sprites, theme);
             if (region.Generation is {} generation)
                 foreach (var (role, facility) in generation.SpecialRoomFacilities)
                     Check(DataCategories.Regions, region, source, $"generation.special_room_facilities.{role}",
@@ -89,6 +113,34 @@ public sealed record GameDatabase(
                 Check(DataCategories.Items, item, source, $"stat_bonuses.{id}", DataCategories.Stats, Stats, id);
             if (item.SpriteSheetId is {} sprite)
                 Check(DataCategories.Items, item, source, "sprite_sheet_id", DataCategories.Sprites, Sprites, sprite);
+            if (item.CornerSpriteSheetId is { } corner)
+                Check(DataCategories.Items, item, source, "corner_sprite_sheet_id", DataCategories.Sprites, Sprites, corner);
+            if (item.CornerIconKey is { } icon && Sprites.TryGet(item.CornerSpriteSheetId ?? BaseVisualIds.ItemIconsSheet, out var corners)
+                && !corners.HasFrame(icon))
+                errors.Add(new("missing_reference", DataCategories.Items, item.Id, source, "corner_icon_key", corners.Id, icon));
+            if (item.IconKey is { } key && Sprites.TryGet(item.SpriteSheetId ?? BaseVisualIds.ItemsSheet, out var sheet)
+                && !sheet.HasFrame(key))
+                errors.Add(new("missing_reference", DataCategories.Items, item.Id, source, "icon_key", sheet.Id, key));
+        }
+
+        foreach (var badge in Badges)
+        {
+            string source = Badges.SourceModId(badge.Id);
+            string id = badge.SpriteSheetId ?? BaseVisualIds.Badges;
+            if (badge.SpriteSheetId != null || badge.IconKey != null)
+                Check(DataCategories.Badges, badge, source, "sprite_sheet_id", DataCategories.Sprites, Sprites, id);
+            if (badge.IconKey is { } key && Sprites.TryGet(id, out var sheet) && !sheet.HasFrame(key))
+                errors.Add(new("missing_reference", DataCategories.Badges, badge.Id, source, "icon_key", id, key));
+        }
+
+        foreach (var buff in Buffs)
+        {
+            string source = Buffs.SourceModId(buff.Id);
+            if (buff.SpriteSheetId is { } sprite)
+                Check(DataCategories.Buffs, buff, source, "sprite_sheet_id", DataCategories.Sprites, Sprites, sprite);
+            if (buff.IconKey is { } key && Sprites.TryGet(buff.SpriteSheetId ?? BaseVisualIds.BuffIcons, out var icons)
+                && !icons.HasFrame(key))
+                errors.Add(new("missing_reference", DataCategories.Buffs, buff.Id, source, "icon_key", icons.Id, key));
         }
 
         foreach (var recipe in AlchemyRecipes)
@@ -104,12 +156,26 @@ public sealed record GameDatabase(
             }
         }
 
+        foreach (var theme in Sprites)
+        {
+            foreach (var (key, target) in theme.FacilitySprites)
+            {
+                string field = $"facility_sprites.{key}";
+                string source = Sprites.SourceModId(theme.Id);
+                Check(DataCategories.Sprites, theme, source, field, DataCategories.Sprites, Sprites, key);
+                Check(DataCategories.Sprites, theme, source, field, DataCategories.Sprites, Sprites, target);
+                if (Sprites.TryGet(key, out var original) && Sprites.TryGet(target, out var replacement))
+                    foreach (string frame in original.Frames.Keys.Except(replacement.Frames.Keys))
+                        errors.Add(new("missing_reference", DataCategories.Sprites, theme.Id, source, field, target, frame));
+            }
+        }
+
         foreach (var facility in Facilities)
         {
             string source = Facilities.SourceModId(facility.Id);
             void CheckFrame(string spriteId, string frame, string field)
             {
-                if (Sprites.TryGet(spriteId, out var sprite) && !sprite.Frames.ContainsKey(frame))
+                if (Sprites.TryGet(spriteId, out var sprite) && !sprite.HasFrame(frame))
                     errors.Add(new("missing_reference", DataCategories.Facilities, facility.Id, source, field, spriteId, frame));
             }
 

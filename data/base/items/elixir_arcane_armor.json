@@ -9,7 +9,7 @@
     "glass": 1
   },
   "sprite_sheet_id": "base:items_sheet",
-  "icon_key": "elixir_arcane_armor",
+  "icon_key": "base:elixir_arcane_armor",
   "stackable": true,
   "identified": true,
   "behaviors": [

@@ -8,7 +8,7 @@
     "steel": 2
   },
   "sprite_sheet_id": "base:items_sheet",
-  "icon_key": "assassins_blade",
+  "icon_key": "base:assassins_blade",
   "equip_slot": "Weapon",
   "tier": 4,
   "strength_requirement": 16,

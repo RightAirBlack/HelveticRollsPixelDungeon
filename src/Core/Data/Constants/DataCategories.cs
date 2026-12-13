@@ -22,6 +22,10 @@ public static class DataCategories
     public const string Regions = "regions";
     public const string RichText = "richtext";
     public const string Scripts = "scripts";
+    public const string SwingComponents = "swing_components";
+    public const string SpriteEffects = "sprite_effects";
     public const string Sprites = "sprites";
+    public const string Music = "music";
+    public const string UiIcons = "ui_icons";
     public const string Stats = "stats";
 }

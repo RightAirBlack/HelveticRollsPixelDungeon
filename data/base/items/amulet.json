@@ -8,7 +8,7 @@
     "gold": 1
   },
   "sprite_sheet_id": "base:items_sheet",
-  "icon_key": "amulet",
+  "icon_key": "base:amulet",
   "equip_slot": "Misc",
   "identified": true,
   "stat_bonuses": {

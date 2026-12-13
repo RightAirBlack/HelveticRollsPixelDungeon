@@ -62,7 +62,7 @@ public partial class StartSceneController : Control
         _app.Data.Database.Heroes.TryGet(slot.HeroId ?? "", out var hero) ? _app.Text(hero.NameKey) : slot.HeroId ?? "?";
 
     private TextureRect Avatar(SaveSlotInfo slot, bool fullSprite = false) =>
-        Image(PixelUiFactory.GetHeroAvatar(PixelUiFactory.ResolveHeroSpritePath(slot.HeroId), slot.ArmorTier, _uiScale, fullSprite));
+        Image(PixelUiFactory.GetHeroAvatar(PixelUiFactory.ResolveHeroSheet(slot.HeroId), slot.ArmorTier, _uiScale, fullSprite));
 
     private string LastPlayed(DateTimeOffset? savedAt)
     {

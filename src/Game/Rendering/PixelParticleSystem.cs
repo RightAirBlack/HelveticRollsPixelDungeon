@@ -1,9 +1,10 @@
+using HelveticRolls.Core.Data;
 using Godot;
 using HelveticRollsPixelDungeon.Bootstrap;
 
 namespace HelveticRollsPixelDungeon.Rendering;
 
-/// <summary>对照原版 Speck.java 的图标型粒子枚举（基于 specks.png 7×7 切帧）。</summary>
+/// <summary>粒子类型决定运动方式，各类型的贴图坐标由图集定义。</summary>
 public enum SpeckType
 {
     Healing = 0,
@@ -79,13 +80,9 @@ public enum ParticleKind
 /// </summary>
 public partial class PixelParticleSystem : Node2D
 {
-    private const int SpeckSize = 7;
     private const int MaxParticles = 420;
 
-    private Texture2D? _specksTexture;
-    private readonly Dictionary<int, AtlasTexture> _speckFrames = [];
     private readonly List<ParticleState> _particles = [];
-    private AtlasTexture? _rippleFrame;
 
     private sealed class ParticleState
     {
@@ -114,7 +111,6 @@ public partial class PixelParticleSystem : Node2D
     public override void _Ready()
     {
         TextureFilter = TextureFilterEnum.Nearest;
-        _specksTexture = GameApp.Instance.Textures.LoadTexture("res://assets/effects/specks.png");
     }
 
     public void Clear()
@@ -191,13 +187,11 @@ public partial class PixelParticleSystem : Node2D
 
     public void EmitRipple(Vector2 worldPos)
     {
-        _rippleFrame ??= new AtlasTexture
-        {
-            Atlas = GameApp.Instance.Textures.LoadTexture("res://assets/effects/effects.png"),
-            Region = new Rect2(0, 0, 16, 16)
-        };
+        var app = GameApp.Instance;
+        var ripple = app.Textures.GetNamedFrame(app.Data.Database.Sprites[BaseVisualIds.Effects], SpriteKeys.FxRipple);
+        if (ripple == null) return;
         EnsureCapacity();
-        var sprite = new Sprite2D { Texture = _rippleFrame, Position = worldPos, Scale = Vector2.Zero };
+        var sprite = new Sprite2D { Texture = ripple, Position = worldPos, Scale = Vector2.Zero };
         AddChild(sprite);
         _particles.Add(new ParticleState { Node = sprite, Position = worldPos, Ripple = true, Lifespan = 0.5f });
     }
@@ -228,19 +222,7 @@ public partial class PixelParticleSystem : Node2D
 
     private void SpawnOneSpeck(Vector2 worldPos, SpeckType type, int index, float delay = 0f)
     {
-        int frame = type switch
-        {
-            SpeckType.Discover or SpeckType.RedLight => (int)SpeckType.Light,
-            SpeckType.Evoke or SpeckType.Mask or SpeckType.Crown or SpeckType.Forge => (int)SpeckType.Star,
-            SpeckType.Rattle => (int)SpeckType.Bone,
-            SpeckType.Jet or SpeckType.Toxic or SpeckType.Corrosion or SpeckType.Paralysis
-                or SpeckType.Stench or SpeckType.Confusion or SpeckType.Storm or SpeckType.Dust
-                or SpeckType.Smoke or SpeckType.Blizzard or SpeckType.Inferno => (int)SpeckType.Steam,
-            SpeckType.Calm => (int)SpeckType.Scream,
-            _ => (int)type
-        };
-
-        var tex = GetSpeckFrame(frame);
+        var tex = GetSpeckFrame(type);
         if (tex == null) return;
 
         EnsureCapacity();
@@ -728,26 +710,13 @@ public partial class PixelParticleSystem : Node2D
         _particles.Add(st);
     }
 
-    private AtlasTexture? GetSpeckFrame(int frame)
-    {
-        if (_specksTexture == null) return null;
-        if (_speckFrames.TryGetValue(frame, out var cached)) return cached;
+    private static readonly Dictionary<SpeckType, string> SpeckKeys = Enum.GetValues<SpeckType>()
+        .ToDictionary(type => type, type => DataCategories.BasePrefix + System.Text.Json.JsonNamingPolicy.SnakeCaseLower.ConvertName(type.ToString()));
 
-        int cols = Math.Max(1, _specksTexture.GetWidth() / SpeckSize);
-        int col = frame % cols;
-        int row = frame / cols;
-        if ((row + 1) * SpeckSize > _specksTexture.GetHeight())
-            return null;
-
-        var atlas = new AtlasTexture
-        {
-            Atlas = _specksTexture,
-            Region = new Rect2(col * SpeckSize, row * SpeckSize, SpeckSize, SpeckSize),
-            FilterClip = true
-        };
-        _speckFrames[frame] = atlas;
-        return atlas;
-    }
+    private static AtlasTexture? GetSpeckFrame(SpeckType type) =>
+        SpeckKeys.TryGetValue(type, out var key)
+            ? GameApp.Instance.Textures.GetNamedFrame(GameApp.Instance.Data.Database.Sprites[BaseVisualIds.Specks], key)
+            : null;
 
     private void EnsureCapacity()
     {

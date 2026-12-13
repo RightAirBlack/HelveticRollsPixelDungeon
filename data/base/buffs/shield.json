@@ -7,7 +7,7 @@
   "tags": [
     "shielded"
   ],
-  "icon_key": "shield",
+  "icon_key": "base:shield",
   "modifiers": [
     {
       "source_id": "base:shield",

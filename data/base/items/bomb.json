@@ -9,7 +9,7 @@
     "steel": 2
   },
   "sprite_sheet_id": "base:items_sheet",
-  "icon_key": "bomb",
+  "icon_key": "base:bomb",
   "stackable": true,
   "identified": true,
   "behaviors": [

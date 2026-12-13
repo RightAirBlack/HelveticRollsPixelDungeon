@@ -8,9 +8,8 @@ namespace HelveticRollsPixelDungeon.UI;
 /// <summary>在主线程将行内精灵解析为按实际显示尺寸采样的纹理。</summary>
 public static class RichTextSpriteResolver
 {
-    private static readonly Dictionary<(string Target, int Height, bool Trim), ImageTexture> Cache = [];
-    private static readonly Dictionary<string, UiIcon> Icons = Enum.GetValues<UiIcon>()
-        .ToDictionary(icon => icon.ToString().Replace("_", ""), StringComparer.OrdinalIgnoreCase);
+    private static readonly string DisplayTarget = Tags.UiPrefix + PixelUiFactory.GetIconId(UiIcon.Display);
+    private static readonly Dictionary<(string Target, int Height, bool Trim, bool LandscapeDisplay), ImageTexture> Cache = [];
 
     public static void ClearCache()
     {
@@ -37,7 +36,8 @@ public static class RichTextSpriteResolver
         if (scale.HasValue)
             targetH = (int)Math.Clamp(MathF.Round(targetH * scale.Value), 6f, 256f);
 
-        var key = (target, targetH, trim ?? false);
+        // 显示设置图标随窗口方向变化，旋转后不能复用另一方向的采样结果。
+        var key = (target, targetH, trim ?? false, target == DisplayTarget && PixelUiFactory.LandscapeDisplay);
         if (Cache.TryGetValue(key, out var cached) && GodotObject.IsInstanceValid(cached)) return cached;
 
         var raw = ResolveSource(target, db, textures);
@@ -76,31 +76,28 @@ public static class RichTextSpriteResolver
     {
         if (target.StartsWith(Tags.ItemPrefix, StringComparison.Ordinal))
             return db.Items.TryGet(target[Tags.ItemPrefix.Length..], out var item)
-                ? Frame(item.SpriteSheetId, item.IconKey ?? SpriteKeys.Default) : null;
+                ? Frame(item.SpriteSheetId ?? BaseVisualIds.ItemsSheet, item.IconKey ?? SpriteKeys.Default) : null;
 
         if (target.StartsWith(Tags.MobPrefix, StringComparison.Ordinal))
             return db.Mobs.TryGet(target[Tags.MobPrefix.Length..], out var mob)
-                ? Frame(mob.SpriteSheetId, SpriteKeys.Idle) : null;
+                && mob.SpriteSheetId is { } spriteId && db.Sprites.TryGet(spriteId, out var mobSheet)
+                ? textures.GetIdleFrame(mobSheet) : null;
 
         if (target.StartsWith(Tags.BuffPrefix, StringComparison.Ordinal))
         {
-            if (!db.Buffs.TryGet(target[Tags.BuffPrefix.Length..], out var buff) ||
-                !db.Sprites.TryGet(BaseVisualIds.BuffIcons, out var sheet)) return null;
-            string name = buff.IconKey ?? SpriteKeys.Default;
-            if (sheet.Frames.TryGetValue(name, out int index) &&
-                PixelUiFactory.GetBuffIcon(index, large: true, scale: 1) is { } large) return large;
-            return textures.GetNamedFrame(sheet, name);
+            return db.Buffs.TryGet(target[Tags.BuffPrefix.Length..], out var buff)
+                ? PixelUiFactory.GetBuffIcon(buff, large: true, scale: 1) : null;
         }
 
-        if (target.StartsWith(Tags.UiPrefix, StringComparison.OrdinalIgnoreCase))
-            return Icons.TryGetValue(target[Tags.UiPrefix.Length..].Replace("_", ""), out var icon)
-                ? PixelUiFactory.GetIcon(icon, scale: 1) : null;
+        if (target.StartsWith(Tags.UiPrefix, StringComparison.Ordinal))
+            return PixelUiFactory.GetIcon(target[Tags.UiPrefix.Length..], scale: 1);
 
         if (target.StartsWith(Tags.SheetPrefix, StringComparison.Ordinal))
         {
             string id = target[Tags.SheetPrefix.Length..];
             int slash = id.IndexOf('/');
-            return slash < 0 ? Frame(id, SpriteKeys.Default) : Frame(id[..slash], id[(slash + 1)..]);
+            return slash < 0 ? Frame(id, SpriteKeys.Default)
+                : Frame(id[..slash], id[(slash + 1)..]);
         }
 
         if (target.StartsWith(Tags.ResourcePrefix, StringComparison.OrdinalIgnoreCase) ||

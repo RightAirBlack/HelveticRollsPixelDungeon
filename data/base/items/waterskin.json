@@ -10,7 +10,7 @@
     "leather": 2
   },
   "sprite_sheet_id": "base:items_sheet",
-  "icon_key": "waterskin",
+  "icon_key": "base:waterskin",
   "base_charges": 20,
   "extra": {
     "initial_charges": 0

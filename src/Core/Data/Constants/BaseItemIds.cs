@@ -30,6 +30,8 @@ public static class BaseItemIds
     public const string FlintlockPistol = DataCategories.BasePrefix + "flintlock_pistol";
     public const string FrostBomb = DataCategories.BasePrefix + "frost_bomb";
     public const string FrozenCarpaccio = DataCategories.BasePrefix + "frozen_carpaccio";
+    public const string BrokenSeal = DataCategories.BasePrefix + "broken_seal";
+    public const string Amulet = DataCategories.BasePrefix + "amulet";
     public const string Gold = DataCategories.BasePrefix + "gold";
     public const string GrassSeed = DataCategories.BasePrefix + "grass_seed";
     public const string HeavyBoomerang = DataCategories.BasePrefix + "heavy_boomerang";

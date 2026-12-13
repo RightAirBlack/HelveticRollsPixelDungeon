@@ -1,0 +1,126 @@
+[
+  {
+    "id": "base:caves_1",
+    "path": "res://assets/music/caves_1.ogg"
+  },
+  {
+    "id": "base:caves_2",
+    "path": "res://assets/music/caves_2.ogg"
+  },
+  {
+    "id": "base:caves_3",
+    "path": "res://assets/music/caves_3.ogg"
+  },
+  {
+    "id": "base:caves_boss",
+    "path": "res://assets/music/caves_boss.ogg"
+  },
+  {
+    "id": "base:caves_boss_finale",
+    "path": "res://assets/music/caves_boss_finale.ogg"
+  },
+  {
+    "id": "base:caves_tense",
+    "path": "res://assets/music/caves_tense.ogg"
+  },
+  {
+    "id": "base:city_1",
+    "path": "res://assets/music/city_1.ogg"
+  },
+  {
+    "id": "base:city_2",
+    "path": "res://assets/music/city_2.ogg"
+  },
+  {
+    "id": "base:city_3",
+    "path": "res://assets/music/city_3.ogg"
+  },
+  {
+    "id": "base:city_boss",
+    "path": "res://assets/music/city_boss.ogg"
+  },
+  {
+    "id": "base:city_boss_finale",
+    "path": "res://assets/music/city_boss_finale.ogg"
+  },
+  {
+    "id": "base:city_tense",
+    "path": "res://assets/music/city_tense.ogg"
+  },
+  {
+    "id": "base:halls_1",
+    "path": "res://assets/music/halls_1.ogg"
+  },
+  {
+    "id": "base:halls_2",
+    "path": "res://assets/music/halls_2.ogg"
+  },
+  {
+    "id": "base:halls_3",
+    "path": "res://assets/music/halls_3.ogg"
+  },
+  {
+    "id": "base:halls_boss",
+    "path": "res://assets/music/halls_boss.ogg"
+  },
+  {
+    "id": "base:halls_boss_finale",
+    "path": "res://assets/music/halls_boss_finale.ogg"
+  },
+  {
+    "id": "base:halls_tense",
+    "path": "res://assets/music/halls_tense.ogg"
+  },
+  {
+    "id": "base:prison_1",
+    "path": "res://assets/music/prison_1.ogg"
+  },
+  {
+    "id": "base:prison_2",
+    "path": "res://assets/music/prison_2.ogg"
+  },
+  {
+    "id": "base:prison_3",
+    "path": "res://assets/music/prison_3.ogg"
+  },
+  {
+    "id": "base:prison_boss",
+    "path": "res://assets/music/prison_boss.ogg"
+  },
+  {
+    "id": "base:prison_tense",
+    "path": "res://assets/music/prison_tense.ogg"
+  },
+  {
+    "id": "base:sewers_1",
+    "path": "res://assets/music/sewers_1.ogg"
+  },
+  {
+    "id": "base:sewers_2",
+    "path": "res://assets/music/sewers_2.ogg"
+  },
+  {
+    "id": "base:sewers_3",
+    "path": "res://assets/music/sewers_3.ogg"
+  },
+  {
+    "id": "base:sewers_boss",
+    "path": "res://assets/music/sewers_boss.ogg"
+  },
+  {
+    "id": "base:sewers_tense",
+    "path": "res://assets/music/sewers_tense.ogg"
+  },
+  {
+    "id": "base:theme_1",
+    "path": "res://assets/music/theme_1.ogg"
+  },
+  {
+    "id": "base:theme_2",
+    "path": "res://assets/music/theme_2.ogg"
+  },
+  {
+    "id": "base:theme_finale",
+    "path": "res://assets/music/theme_finale.ogg"
+  }
+]

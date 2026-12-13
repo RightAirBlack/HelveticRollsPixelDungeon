@@ -14,7 +14,7 @@
     }
   ],
   "sprite_sheet_id": "base:items_sheet",
-  "icon_key": "ration",
+  "icon_key": "base:ration",
   "subcategory": "food",
   "default_action": "eat",
   "aspects": {

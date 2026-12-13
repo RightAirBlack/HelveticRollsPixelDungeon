@@ -8,7 +8,7 @@
     "glass": 1
   },
   "sprite_sheet_id": "base:items_sheet",
-  "icon_key": "vial_of_blood",
+  "icon_key": "base:vial_of_blood",
   "equip_slot": "Misc",
   "identified": true,
   "stat_bonuses": {

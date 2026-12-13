@@ -84,7 +84,7 @@ public class DungeonSessionTests
     [Theory]
     [InlineData(false)]
     [InlineData(true)]
-    public void GooWarnsForTwoTurnsHealsInWaterCanBeDodgedAndUnlocksVictory(bool pillar)
+    public void GooWarnsForTwoTurnsHealsInWaterCanBeDodgedAndUnlocksPrison(bool pillar)
     {
         var game = DungeonScenario.Start(boss: true, layout: map =>
         {
@@ -135,8 +135,8 @@ public class DungeonSessionTests
         Assert.Equal(SessionState.Playing, game.State);
         if (hero.Position != game.Map.ExitPos) Assert.True(game.Execute(new MoveToCommand(game.Map.ExitPos)));
         Assert.True(game.Execute(new DescendCommand()));
-        Assert.Equal(SessionState.Victory, game.State);
-        Assert.False(game.Execute(new WaitCommand()));
+        Assert.Equal(SessionState.Playing, game.State);
+        Assert.Equal(6, game.Map.Depth);
     }
 
     [Fact]

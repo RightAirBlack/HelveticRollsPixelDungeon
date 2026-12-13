@@ -160,7 +160,7 @@ public partial class HeroInfoDialog : Control
     {
         if (_session == null) return;
         var hero = _session.Hero;
-        _avatarRect.Texture = PixelUiFactory.GetHeroAvatar(PixelUiFactory.ResolveHeroSpritePath(hero.Def.Id), hero.ArmorTier, UiScale);
+        _avatarRect.Texture = PixelUiFactory.GetHeroAvatar(PixelUiFactory.ResolveHeroSheet(hero.Def.Id), hero.ArmorTier, UiScale);
 
         _heroTitle.Text = _app.Text("ui.hero_info.level_title", new Dictionary<string, object?>
         {

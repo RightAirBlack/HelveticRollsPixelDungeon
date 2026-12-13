@@ -1,0 +1,12 @@
+[
+  {
+    "id": "base:terrain_features",
+    "texture_path": "res://assets/environment/common/terrain_features.png",
+    "frame_width": 16,
+    "frame_height": 16,
+    "frames": {
+      "base:trap": [0, 0]
+    },
+    "frame_columns": 16
+  }
+]

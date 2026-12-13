@@ -8,7 +8,7 @@
     "light": 1
   },
   "sprite_sheet_id": "base:items_sheet",
-  "icon_key": "eye_of_newt",
+  "icon_key": "base:eye_of_newt",
   "equip_slot": "Misc",
   "identified": true,
   "stat_bonuses": {

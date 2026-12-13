@@ -7,7 +7,7 @@
   "tags": [
     "summoned"
   ],
-  "icon_key": "apparition",
+  "icon_key": "base:apparition",
   "behaviors": [
     {
       "behavior_id": "apparition",

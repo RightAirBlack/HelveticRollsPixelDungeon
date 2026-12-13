@@ -5,7 +5,8 @@
     "description_key": "badges.first_kill.description",
     "order": 1,
     "condition_type": "mob_killed",
-    "condition_count": 1
+    "condition_count": 1,
+    "icon_key": "base:monsters_slain_1"
   },
   {
     "id": "base:badge_hunter",
@@ -13,7 +14,8 @@
     "description_key": "badges.hunter.description",
     "order": 2,
     "condition_type": "mob_killed",
-    "condition_count": 25
+    "condition_count": 25,
+    "icon_key": "base:monsters_slain_2"
   },
   {
     "id": "base:badge_depth_three",
@@ -21,7 +23,8 @@
     "description_key": "badges.depth_three.description",
     "order": 3,
     "condition_type": "depth_reached",
-    "condition_count": 3
+    "condition_count": 3,
+    "icon_key": "base:level_reached_1"
   },
   {
     "id": "base:badge_depth_five",
@@ -29,7 +32,8 @@
     "description_key": "badges.depth_five.description",
     "order": 4,
     "condition_type": "depth_reached",
-    "condition_count": 5
+    "condition_count": 5,
+    "icon_key": "base:level_reached_2"
   },
   {
     "id": "base:badge_goo",
@@ -38,7 +42,8 @@
     "order": 5,
     "condition_type": "mob_killed",
     "condition_count": 1,
-    "condition_target": "base:goo"
+    "condition_target": "base:goo",
+    "icon_key": "base:boss_slain_1"
   },
   {
     "id": "base:badge_collector",
@@ -46,7 +51,8 @@
     "description_key": "badges.collector.description",
     "order": 6,
     "condition_type": "item_seen",
-    "condition_count": 10
+    "condition_count": 10,
+    "icon_key": "base:catalog_one_equipment"
   },
   {
     "id": "base:badge_cataloger",
@@ -54,7 +60,8 @@
     "description_key": "badges.cataloger.description",
     "order": 7,
     "condition_type": "item_seen",
-    "condition_count": 30
+    "condition_count": 30,
+    "icon_key": "base:catalog_potions_scrolls"
   },
   {
     "id": "base:badge_apprentice",
@@ -62,7 +69,8 @@
     "description_key": "badges.apprentice.description",
     "order": 8,
     "condition_type": "craft_count",
-    "condition_count": 1
+    "condition_count": 1,
+    "icon_key": "base:items_crafted_1"
   },
   {
     "id": "base:badge_alchemist",
@@ -70,7 +78,8 @@
     "description_key": "badges.alchemist.description",
     "order": 9,
     "condition_type": "craft_count",
-    "condition_count": 5
+    "condition_count": 5,
+    "icon_key": "base:items_crafted_2"
   },
   {
     "id": "base:badge_victory",
@@ -78,6 +87,7 @@
     "description_key": "badges.victory.description",
     "order": 10,
     "condition_type": "victory",
-    "condition_count": 1
+    "condition_count": 1,
+    "icon_key": "base:victory"
   }
 ]

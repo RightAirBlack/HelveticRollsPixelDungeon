@@ -38,7 +38,7 @@ public class ShippedSpritesIntegrityTests
         var tiles = catalog.RootElement.GetProperty("terrain_tiles_layout").GetProperty("tiles");
         Assert.Equal(138, terrain.Frames.Count);
         foreach (var tile in tiles.EnumerateArray())
-            Assert.Equal(tile.GetProperty("index").GetInt32(), terrain.Frames[tile.GetProperty("name").GetString()!]);
+            Assert.Equal(tile.GetProperty("index").GetInt32(), terrain.Frames[DataCategories.BasePrefix + tile.GetProperty("name").GetString()]);
 
         foreach (string id in new[] { "door", "high_grass", "statue", "barricade", "alchemy_pot" })
             Assert.True(db.Facilities.TryGet("base:" + id, out _));
@@ -55,11 +55,11 @@ public class ShippedSpritesIntegrityTests
         }
         Assert.True(expectedSheets.SetEquals(boundSheets));
 
-        // 反向核对文件内的全部记录，避免新加了错误路径却因目录里没有该条目而漏检。
-        using var environment = JsonDocument.Parse(File.ReadAllBytes(Path.Combine(pack, "sprites", "sewers_environment.json")));
+        // 反向核对数据包注册的下水道图集，防止新增设施漏绑。
         expectedSheets.Add(terrain.Id);
-        Assert.True(expectedSheets.SetEquals(environment.RootElement.EnumerateArray()
-            .Select(sheet => sheet.GetProperty("id").GetString()!)));
+        Assert.True(expectedSheets.SetEquals(db.Sprites
+            .Where(sheet => sheet.TexturePath.StartsWith("res://assets/environment/sewers/", StringComparison.Ordinal))
+            .Select(sheet => sheet.Id)));
     }
 
     [Fact]

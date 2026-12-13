@@ -7,7 +7,7 @@
   "tags": [
     "burning"
   ],
-  "icon_key": "burning",
+  "icon_key": "base:burning",
   "behaviors": [
     {
       "behavior_id": "burning_dot",

@@ -7,7 +7,7 @@
   "tags": [
     "paralysis"
   ],
-  "icon_key": "paralysis",
+  "icon_key": "base:paralysis",
   "behaviors": [
     {
       "behavior_id": "magic_sleep",

@@ -7,7 +7,7 @@
   "tags": [
     "cripple"
   ],
-  "icon_key": "cripple",
+  "icon_key": "base:cripple",
   "modifiers": [
     {
       "source_id": "base:cripple",

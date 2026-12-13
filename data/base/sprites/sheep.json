@@ -4,7 +4,7 @@
   "frame_width": 16,
   "frame_height": 15,
   "frames": {
-    "idle": 0
+    "base:idle": [0, 0]
   },
   "animations": {
     "idle": {
@@ -18,5 +18,6 @@
       ],
       "fps": 4
     }
-  }
+  },
+  "frame_columns": 4
 }

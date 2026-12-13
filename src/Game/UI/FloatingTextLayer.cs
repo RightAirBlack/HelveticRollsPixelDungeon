@@ -1,8 +1,9 @@
+using HelveticRolls.Core.Data;
 using Godot;
 
 namespace HelveticRollsPixelDungeon.UI;
 
-/// <summary>对照原版 FloatingText.java 的 7×7 飘字图标索引（res://assets/effects/text_icons.png）。</summary>
+/// <summary>飘字的语义类型，枚举名转为命名帧，坐标由图集定义。</summary>
 public enum FloatingTextIcon
 {
     None = -1,
@@ -58,7 +59,6 @@ public partial class FloatingTextLayer : Control
     private const int IconSize = 7;
     private const float Lifespan = 1.0f;
     private const float StackGapPx = 3f;
-    private const string IconsPath = "res://assets/effects/text_icons.png";
 
     private sealed class ActiveEntry
     {
@@ -293,20 +293,13 @@ public partial class FloatingTextLayer : Control
         }
     }
 
+    private static readonly Dictionary<FloatingTextIcon, string> IconKeys = Enum.GetValues<FloatingTextIcon>()
+        .ToDictionary(icon => icon, icon => DataCategories.BasePrefix + System.Text.Json.JsonNamingPolicy.SnakeCaseLower.ConvertName(icon.ToString()));
+
     private static Texture2D? GetScaledIconTexture(FloatingTextIcon icon, int scale)
     {
-        if (icon == FloatingTextIcon.None) return null;
-        var src = PixelUiFactory.GetSourceImage(IconsPath);
-        if (src == null) return null;
-
-        int index = (int)icon;
-        int cols = Math.Max(1, src.GetWidth() / IconSize);
-        int x = (index % cols) * IconSize;
-        int y = (index / cols) * IconSize;
-        if (x + IconSize > src.GetWidth() || y + IconSize > src.GetHeight())
-            return null;
-
-        return PixelUiFactory.GetScaledTexture(IconsPath, new Rect2I(x, y, IconSize, IconSize), scale);
+        return icon != FloatingTextIcon.None && IconKeys.TryGetValue(icon, out var key)
+            ? PixelUiFactory.GetTextIcon(key, scale) : null;
     }
 
     private static bool IsAscii(string text)

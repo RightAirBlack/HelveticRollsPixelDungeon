@@ -9,7 +9,7 @@
     "silver": 2
   },
   "sprite_sheet_id": "base:items_sheet",
-  "icon_key": "ethereal_chains",
+  "icon_key": "base:ethereal_chains",
   "equip_slot": "Artifact",
   "base_charges": 3,
   "identified": true,

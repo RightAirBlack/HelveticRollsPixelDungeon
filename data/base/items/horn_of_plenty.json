@@ -9,7 +9,7 @@
     "silver": 2
   },
   "sprite_sheet_id": "base:items_sheet",
-  "icon_key": "horn_of_plenty",
+  "icon_key": "base:horn_of_plenty",
   "equip_slot": "Artifact",
   "base_charges": 3,
   "identified": true,

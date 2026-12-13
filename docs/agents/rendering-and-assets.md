@@ -11,10 +11,12 @@
    - 迷雾使用 `2×2` 线性采样平滑黑边过渡，但墙外完全不可见区域保持纯黑不泄露地形。
    - `FxLayer` 承载 Boss 蓄力警示格、`PixelParticleSystem` 与悬停状态。
 
+区域的 `terrain_theme_id` 引用地形图集，图集携带水面路径和设施状态图集映射。下水道、监狱、矿洞、矮人都市、恶魔大厅分别从第 1、6、11、16、21 层开始，第 26 层沿用大厅主题。跨区连接由 `next_region_id` 定义。第 5 层保留粘咕，后续尚未移植的关卡使用普通层布局与现有怪物。
+
 ## 精灵表与动画状态机
 
 - 贴图加载与按帧切分由 `src/Game/Bootstrap/ModTextureLoader.cs` 缓存；具体贴图坐标、转换工具和目录结构见 [`../assets_guide_for_codex.md`](../assets_guide_for_codex.md) 和 [`../asset_catalog.json`](../asset_catalog.json)。
-- **英雄精灵**（`data/base/sprites/warrior.json`）：`warrior.png` 为 `21×8` 帧网格（单帧 `12×15`），行偏移为 `tier * 21`（由 `hero.Inventory.Equipped(EquipmentSlot.Armor)` 决定）。
+- **英雄精灵**（`data/base/sprites/warrior.json` 的 `base:warrior_sprite`）：`warrior.png` 为 `21×8` 帧网格（单帧 `12×15`），行偏移为 `tier * 21`（由 `hero.Inventory.Equipped(EquipmentSlot.Armor)` 决定）。
 - **状态机**：支持 `idle`、`run`、`attack`、`zap`、`operate`、`fly`、`read`、`die` 及 `base:goo_sprite` 的 `pumpAttack`。一次性动作播完后自动回退到 `run` 或 `idle`。
 - **外部驱动入口**：`DungeonRenderer` 提供 `PlayHeroAnim`、`SetSleeping`、`EmitSearchEffect`、`EmitUseItemEffect`。
 
@@ -27,6 +29,6 @@
 - **事件驱动音效**：`src/Game/Audio/AudioManager.cs` 订阅 Core 事件播放打击、爆炸、法杖、投掷与 Buff 音效（其中英雄 `BuffChangedEvent` 依据 `BuffDef.IsNegative` 决定是否播放 `"debuff"`）。
 - **`src/Game/Rendering/PixelParticleSystem.cs`**：挂载在 `FxLayer`（上限 420 粒子），复刻原版 `Speck.java` 35 种 `SpeckType`（来自 `res://assets/effects/specks.png` 7×7 网格）和 23 种 `ParticleKind` 样式，外加 `EmitRipple`、`EmitSearchRing`、`EmitSleepZzz`。
 - **`src/Game/Rendering/ItemVisualEffects.cs`**：
-  - 优先读取物品 JSON `extra` 中的 `glow_color`（Hex）、`glow_period`（秒）、`glow_particle`（对应 `ParticleKind` 枚举名）。
-  - 未配置 `extra` 时，自动为 `+N` 物品加青金附魔脉动与 `Spark` 粒子、为 `-N` 物品加紫红诅咒脉动与 `Shadow` 粒子。
-  - 通过缓存 `ShaderMaterial` 同步驱动地面物品、`ItemSlotControl` 与快捷栏图标闪烁。
+  - 仅有效附魔或刻印触发闪光与地面粒子。颜色取附魔的 `color_hex`，强化等级不参与判断。
+  - 从 `data/base/sprite_effects/items.json` 组合附魔闪光和摆动。背包、装备格与信息窗共用 `data/base/swing_components/items.json` 的曲线。钢制手枪的灵动摆动优先于附魔的平滑摆动。图鉴已解锁附魔的占位图闪光，详情同时摆动。
+  - 图集、音乐入口和人工检查清单见 [UI、精灵与音乐审阅指南](../ui_resources_review.md)。

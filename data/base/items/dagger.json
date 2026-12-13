@@ -11,7 +11,7 @@
     "understrength_factor": 1.25
   },
   "sprite_sheet_id": "base:items_sheet",
-  "icon_key": "dagger",
+  "icon_key": "base:dagger",
   "subcategory": "melee",
   "aspects": {
     "steel": 2

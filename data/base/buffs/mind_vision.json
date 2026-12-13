@@ -7,7 +7,7 @@
   "tags": [
     "mind_vision"
   ],
-  "icon_key": "mind_vision",
+  "icon_key": "base:mind_vision",
   "behaviors": [
     {
       "behavior_id": "sense_mobs",

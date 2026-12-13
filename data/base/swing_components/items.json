@@ -1,0 +1,5 @@
+[
+  { "id": "base:swing_3d_smooth", "period": 3, "angle_degrees": 42, "phase_warp": 0 },
+  { "id": "base:swing_3d_lively", "period": 2.4, "angle_degrees": 42, "phase_warp": 0.23 },
+  { "id": "base:swing_3d_gentle", "period": 4, "angle_degrees": 28, "phase_warp": -0.12 }
+]

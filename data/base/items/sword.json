@@ -8,7 +8,7 @@
     "steel": 2
   },
   "sprite_sheet_id": "base:items_sheet",
-  "icon_key": "sword",
+  "icon_key": "base:sword",
   "equip_slot": "Weapon",
   "tier": 3,
   "strength_requirement": 14,

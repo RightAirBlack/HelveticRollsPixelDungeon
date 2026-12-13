@@ -9,7 +9,7 @@
     "glass": 1
   },
   "sprite_sheet_id": "base:items_sheet",
-  "icon_key": "potion_stamina",
+  "icon_key": "base:potion_stamina",
   "stackable": true,
   "identified": true,
   "behaviors": [
@@ -28,5 +28,5 @@
       }
     }
   ],
-  "corner_icon_index": 102
+  "corner_icon_key": "base:potion_stamina"
 }

@@ -9,7 +9,7 @@
     "defense_max": 3
   },
   "sprite_sheet_id": "base:items_sheet",
-  "icon_key": "leather_armor",
+  "icon_key": "base:leather_armor",
   "subcategory": "armor",
   "aspects": {
     "leather": 2

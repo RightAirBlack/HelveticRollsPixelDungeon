@@ -7,7 +7,7 @@
   "tags": [
     "stamina"
   ],
-  "icon_key": "stamina",
+  "icon_key": "base:stamina",
   "modifiers": [
     {
       "source_id": "base:stamina",

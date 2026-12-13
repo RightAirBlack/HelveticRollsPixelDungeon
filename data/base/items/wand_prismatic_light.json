@@ -9,7 +9,7 @@
     "wood": 2
   },
   "sprite_sheet_id": "base:items_sheet",
-  "icon_key": "wand_prismatic_light",
+  "icon_key": "base:wand_prismatic_light",
   "base_charges": 3,
   "identified": true,
   "behaviors": [

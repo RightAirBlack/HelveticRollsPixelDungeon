@@ -9,7 +9,7 @@
     "paper": 2
   },
   "sprite_sheet_id": "base:items_sheet",
-  "icon_key": "scroll_transmutation",
+  "icon_key": "base:scroll_transmutation",
   "stackable": true,
   "identifiable": true,
   "behaviors": [
@@ -19,6 +19,6 @@
       "params": {}
     }
   ],
-  "corner_icon_index": 43,
+  "corner_icon_key": "base:scroll_transmutation",
   "target_filter": "transmutable"
 }

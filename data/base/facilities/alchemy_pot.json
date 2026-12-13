@@ -5,9 +5,9 @@
   "blocks_movement": true,
   "blocks_vision": false,
   "is_interactable": true,
-  "sprite_id": "base:sewers_alchemy_pot",
+  "sprite_id": "base:alchemy_pot",
   "default_state": "intact",
-  "default_frame": "intact",
+  "default_frame": "base:intact",
   "tags": [
     "alchemy"
   ],

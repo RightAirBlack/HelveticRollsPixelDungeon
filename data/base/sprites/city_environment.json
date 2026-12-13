@@ -1,0 +1,112 @@
+[
+  {
+    "id": "base:city_terrain",
+    "texture_path": "res://assets/environment/city/terrain_tiles.png",
+    "water_texture": "res://assets/environment/city/water.png",
+    "facility_sprites": {
+      "base:door_sideways_closed": "base:city_door_sideways_closed",
+      "base:door_sideways_locked": "base:city_door_sideways_locked",
+      "base:door_sideways_crystal": "base:city_door_sideways_crystal",
+      "base:door_closed": "base:city_door_closed",
+      "base:door_open": "base:city_door_open",
+      "base:door_locked": "base:city_door_locked",
+      "base:door_crystal": "base:city_door_crystal",
+      "base:high_grass": "base:city_high_grass",
+      "base:high_grass_alt": "base:city_high_grass_alt",
+      "base:furrowed_grass": "base:city_furrowed_grass",
+      "base:furrowed_grass_alt": "base:city_furrowed_grass_alt",
+      "base:statue": "base:city_statue",
+      "base:statue_sp": "base:city_statue_sp",
+      "base:barricade": "base:city_barricade",
+      "base:alchemy_pot": "base:city_alchemy_pot",
+      "base:region_deco": "base:city_region_deco",
+      "base:region_deco_alt": "base:city_region_deco_alt"
+    },
+    "copy_from": "base:sewers_terrain"
+  },
+  {
+    "id": "base:city_door_sideways_closed",
+    "copy_from": "base:door_sideways_closed",
+    "texture_path": "res://assets/environment/city/facilities/door_sideways_closed.png"
+  },
+  {
+    "id": "base:city_door_sideways_locked",
+    "copy_from": "base:door_sideways_locked",
+    "texture_path": "res://assets/environment/city/facilities/door_sideways_locked.png"
+  },
+  {
+    "id": "base:city_door_sideways_crystal",
+    "copy_from": "base:door_sideways_crystal",
+    "texture_path": "res://assets/environment/city/facilities/door_sideways_crystal.png"
+  },
+  {
+    "id": "base:city_door_closed",
+    "copy_from": "base:door_closed",
+    "texture_path": "res://assets/environment/city/facilities/door_closed.png"
+  },
+  {
+    "id": "base:city_door_open",
+    "copy_from": "base:door_open",
+    "texture_path": "res://assets/environment/city/facilities/door_open.png"
+  },
+  {
+    "id": "base:city_door_locked",
+    "copy_from": "base:door_locked",
+    "texture_path": "res://assets/environment/city/facilities/door_locked.png"
+  },
+  {
+    "id": "base:city_door_crystal",
+    "copy_from": "base:door_crystal",
+    "texture_path": "res://assets/environment/city/facilities/door_crystal.png"
+  },
+  {
+    "id": "base:city_high_grass",
+    "copy_from": "base:high_grass",
+    "texture_path": "res://assets/environment/city/facilities/high_grass.png"
+  },
+  {
+    "id": "base:city_high_grass_alt",
+    "copy_from": "base:high_grass_alt",
+    "texture_path": "res://assets/environment/city/facilities/high_grass_alt.png"
+  },
+  {
+    "id": "base:city_furrowed_grass",
+    "copy_from": "base:furrowed_grass",
+    "texture_path": "res://assets/environment/city/facilities/furrowed_grass.png"
+  },
+  {
+    "id": "base:city_furrowed_grass_alt",
+    "copy_from": "base:furrowed_grass_alt",
+    "texture_path": "res://assets/environment/city/facilities/furrowed_grass_alt.png"
+  },
+  {
+    "id": "base:city_statue",
+    "copy_from": "base:statue",
+    "texture_path": "res://assets/environment/city/facilities/statue.png"
+  },
+  {
+    "id": "base:city_statue_sp",
+    "copy_from": "base:statue_sp",
+    "texture_path": "res://assets/environment/city/facilities/statue_sp.png"
+  },
+  {
+    "id": "base:city_barricade",
+    "copy_from": "base:barricade",
+    "texture_path": "res://assets/environment/city/facilities/barricade.png"
+  },
+  {
+    "id": "base:city_alchemy_pot",
+    "copy_from": "base:alchemy_pot",
+    "texture_path": "res://assets/environment/city/facilities/alchemy_pot.png"
+  },
+  {
+    "id": "base:city_region_deco",
+    "copy_from": "base:region_deco",
+    "texture_path": "res://assets/environment/city/facilities/region_deco.png"
+  },
+  {
+    "id": "base:city_region_deco_alt",
+    "copy_from": "base:region_deco_alt",
+    "texture_path": "res://assets/environment/city/facilities/region_deco_alt.png"
+  }
+]

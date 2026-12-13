@@ -126,8 +126,7 @@ public partial class DungeonRenderer : Node2D
         _fxLayer.AddChild(_particles);
         _sleepIcon = new Sprite2D
         {
-            Texture = _app.Textures.LoadTexture("res://assets/interfaces/icons.png"),
-            RegionEnabled = true, RegionRect = new Rect2(16, 80, 9, 8),
+            Texture = PixelUiFactory.GetIcon(UiIcon.Sleep, scale: 1),
             TextureFilter = TextureFilterEnum.Nearest, Visible = false
         };
         _fxLayer.AddChild(_sleepIcon);
@@ -330,14 +329,8 @@ public partial class DungeonRenderer : Node2D
     public void RebuildFloor()
     {
         if (_session == null) return;
-        _waterTexture = null;
-        string terrainId = _session.Region.TerrainThemeId ?? BaseVisualIds.SewersTerrain;
-        _terrainSheet = _app.Data.Database.Sprites[terrainId];
-        if (_session.Region.Extra.TryGetValue(RegionKeys.WaterTexture, out var waterPathEl)
-            && waterPathEl.GetString() is { } waterPath)
-        {
-            _waterTexture = _app.Textures.LoadTexture(waterPath);
-        }
+        _terrainSheet = _app.Data.Database.TerrainSheet(_session.Region);
+        _waterTexture = _terrainSheet.WaterTexture is { } waterPath ? _app.Textures.LoadTexture(waterPath) : null;
 
         ClearLayers();
         var map = _session.Map;
@@ -623,7 +616,7 @@ public partial class DungeonRenderer : Node2D
         }
         else
         {
-            bool isBossExitFloor = _session != null && map.Depth >= _session.Region.MaxDepth;
+            bool isBossExitFloor = _session != null && _session.IsSpecialExit;
             string groundFrame = terrain switch
             {
                 TerrainType.Grass => ((p.X + p.Y) & 1) == 0 ? SpriteKeys.Grass : SpriteKeys.GrassAlt,
@@ -657,25 +650,13 @@ public partial class DungeonRenderer : Node2D
         if (p.Y > 0 && _session != null)
         {
             var north = new GridPoint(p.X, p.Y - 1);
-            if (map.GroundAt(north) == TerrainType.Exit && (map.IsExitLocked || map.Depth >= _session.Region.MaxDepth))
+            if (map.GroundAt(north) == TerrainType.Exit && (map.IsExitLocked || _session.IsSpecialExit))
                 AddStaticTile(_upperWallLayer, _terrainSheet, SpriteKeys.ExitUnderhang, worldOrigin, GetCellBucket(north));
         }
 
-        // 可见陷阱标识
-        if (terrain == TerrainType.TrapVisible && _app.Textures.LoadTexture("res://assets/environment/common/terrain_features.png") is { } featTex)
-        {
-            var trapSprite = new Sprite2D
-            {
-                Texture = featTex,
-                Centered = false,
-                RegionEnabled = true,
-                RegionRect = new Rect2(0, 0, TileSizePx, TileSizePx),
-                Position = worldOrigin,
-                TextureFilter = TextureFilterEnum.Nearest
-            };
-            _groundLayer.AddChild(trapSprite);
-            bucket.Add(trapSprite);
-        }
+        if (terrain == TerrainType.TrapVisible)
+            AddStaticTile(_groundLayer, _app.Data.Database.Sprites[BaseVisualIds.TerrainFeatures],
+                SpriteKeys.Trap, worldOrigin, bucket);
     }
 
     private List<CanvasItem> GetCellBucket(GridPoint p)
@@ -750,9 +731,9 @@ public partial class DungeonRenderer : Node2D
 
                 if (!isOpenDoor)
                 {
-                    string spriteId = isSidewaysDoor ? ResolveSidewaysDoorSpriteId(f.ActiveSpriteId) : f.ActiveSpriteId;
+                    var (spriteId, frame) = f.ResolveVisual(_terrainSheet!);
                     if (_app.Data.Database.Sprites.TryGet(spriteId, out var sheet)
-                        && _app.Textures.GetNamedFrame(sheet, f.ActiveFrame) is { } frameTex)
+                        && _app.Textures.GetNamedFrame(sheet, frame) is { } frameTex)
                     {
                         var tf = SpriteTransformMath.Compute(sheet, sheet.FrameWidth, sheet.FrameHeight, TileSizePx);
                         var scale = new Vector2((float)tf.ScaleX, (float)tf.ScaleY);
@@ -848,9 +829,9 @@ public partial class DungeonRenderer : Node2D
                 ? new Color(1.35f, 0.52f, 0.42f, 1f)
                 : Colors.White;
 
-            var glowSpec = ItemVisualEffects.Resolve(inst);
-            node.Sprite.Material = glowSpec is { } spec ? ItemVisualEffects.GetGlowMaterial(spec) : null;
-            node.Glow = glowSpec;
+            var effects = ItemVisualEffects.Resolve(inst);
+            node.Sprite.Material = ItemVisualEffects.GetMaterial(effects);
+            node.Glow = effects.Glow;
             _itemNodes[gi.ItemInstanceId] = node;
 
             var rawTexture = ItemDisplayHelper.ResolveItemIcon(_app, inst);
@@ -950,7 +931,7 @@ public partial class DungeonRenderer : Node2D
             var offset = new Vector2((float)tf.OriginOffsetPxX, (float)tf.OriginOffsetPxY - DefaultPerspectiveRaise * TileSizePx);
             sprite.Position = offset;
             sprite.Scale = new Vector2((float)tf.ScaleX, (float)tf.ScaleY);
-            sprite.Texture = _app.Textures.GetNamedFrame(sheet, SpriteKeys.Idle);
+            sprite.Texture = _app.Textures.GetIdleFrame(sheet);
             root.Position = AnchorForActor(actor.Position, sheet);
 
             ColorRect? healthBg = null;
@@ -1492,8 +1473,11 @@ public partial class DungeonRenderer : Node2D
         vis.HealthBarFill.Size = new Vector2(fillW, 1f);
     }
 
+    /// <summary>英雄的每档护甲占用整行，按图集声明的完整列数跳过前面的护甲行。</summary>
+    /// <param name="vis">当前角色的渲染数据。</param>
+    /// <returns>相对首行的帧偏移。</returns>
     private static int ResolveHeroArmorFrameOffset(ActorVisual vis) =>
-        vis.Actor is Hero hero ? hero.ArmorTier * 21 : 0;
+        vis.Actor is Hero hero && vis.Sheet.FrameColumns is int columns ? hero.ArmorTier * columns : 0;
 
     private static bool visOrChargeAnimExists(ActorVisual vis) =>
         vis.Sheet.Animations.ContainsKey(SpriteKeys.PumpAttack);
@@ -1616,21 +1600,11 @@ public partial class DungeonRenderer : Node2D
     {
         var p = new GridPoint(x, y);
         if (!map.Contains(p) || !map.TryGetFacilityAt(p, out var f)) return null;
-        return IsDoorFacility(f) ? f : null;
+        return f.IsDoor ? f : null;
     }
 
-    private static bool IsDoorFacility(FacilityInstance f) =>
-        f.Def.Tags.Contains(DefTags.Door, StringComparer.OrdinalIgnoreCase)
-        || f.Def.Id.Contains(DefIdPatterns.Door, StringComparison.OrdinalIgnoreCase);
-
     private static bool IsSidewaysDoorCell(LevelMap map, GridPoint p) =>
-        GetDoorAt(map, p.X, p.Y) is { } door && (door.State.StartsWith(FacilityStates.SidewaysPrefix, StringComparison.Ordinal)
-            || IsWall(map, p.X, p.Y - 1) && IsWall(map, p.X, p.Y + 1));
-
-    private static string ResolveSidewaysDoorSpriteId(string normalSpriteId) =>
-        !normalSpriteId.Contains(DefIdPatterns.SidewaysDoorSegment, StringComparison.OrdinalIgnoreCase) && normalSpriteId.Contains(DefIdPatterns.DoorSegment, StringComparison.OrdinalIgnoreCase)
-            ? normalSpriteId.Replace(DefIdPatterns.DoorSegment, DefIdPatterns.SidewaysDoorSegment, StringComparison.OrdinalIgnoreCase)
-            : normalSpriteId;
+        map.TryGetFacilityAt(p, out var facility) && facility.IsSidewaysDoor;
 
     private void ClearLayers()
     {

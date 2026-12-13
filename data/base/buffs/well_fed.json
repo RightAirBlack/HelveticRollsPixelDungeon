@@ -7,7 +7,7 @@
   "tags": [
     "well_fed"
   ],
-  "icon_key": "well_fed",
+  "icon_key": "base:well_fed",
   "behaviors": [
     {
       "behavior_id": "well_fed",

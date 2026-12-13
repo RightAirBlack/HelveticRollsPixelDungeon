@@ -1,0 +1,10 @@
+[
+  {
+    "id": "base:enchanted_items",
+    "components": ["base:enchantment_glow", "base:swing_3d_smooth"]
+  },
+  {
+    "id": "base:steel_handgun",
+    "components": ["base:swing_3d_lively"]
+  }
+]

@@ -8,7 +8,7 @@
     "gold": 1
   },
   "sprite_sheet_id": "base:items_sheet",
-  "icon_key": "gold",
+  "icon_key": "base:gold",
   "stackable": true,
   "identified": true,
   "behaviors": [

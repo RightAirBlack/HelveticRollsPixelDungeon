@@ -98,10 +98,11 @@ public sealed class FullSewersRunIntegrationTests
         Assert.False(goo.IsAlive);
         Assert.False(run.Map.IsExitLocked);
 
-        // 击败 Goo 后走到第 5 层出口并下楼触发 Victory。
+        // 击败 Goo 后经出口进入监狱。
         AdvanceTo(run, run.Map.ExitPos);
         Assert.True(run.Execute(new DescendCommand()));
-        Assert.Equal(SessionState.Victory, run.State);
+        Assert.Equal(SessionState.Playing, run.State);
+        Assert.Equal(6, run.Map.Depth);
 
         // 2. 另起槽位 4 验证 Permadeath 死亡自动删档。
         using var doomed = DungeonScenario.Start(enemy: "marsupial_rat", spawn: new GridPoint(3, 4));

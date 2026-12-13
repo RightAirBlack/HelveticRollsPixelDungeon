@@ -9,7 +9,7 @@
     "steel": 2
   },
   "sprite_sheet_id": "base:items_sheet",
-  "icon_key": "frost_bomb",
+  "icon_key": "base:frost_bomb",
   "stackable": true,
   "identified": true,
   "behaviors": [

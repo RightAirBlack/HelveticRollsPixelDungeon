@@ -147,14 +147,8 @@ public partial class ModManagerController : Control
         var down = MakeButton(_app.Text("ui.mods.down"), () => Move(index, index + 1));
         down.Disabled = index == _mods.Count - 1;
         actions.AddChild(down);
-        var info = new TextureButton
-        {
-            TextureNormal = PixelUiFactory.GetIcon(UiIcon.Info, 2),
-            CustomMinimumSize = new Vector2(42, Math.Max(36, 16 * _scale)),
-            StretchMode = TextureButton.StretchModeEnum.KeepCentered,
-            TextureFilter = TextureFilterEnum.Nearest,
-            TooltipText = _app.Text("ui.mods.info")
-        };
+        var info = PixelUiFactory.CreateIconButton(UiIcon.Info, 2, new Vector2(42, Math.Max(36, 16 * _scale)));
+        info.TooltipText = _app.Text("ui.mods.info");
         info.Pressed += () => ShowInfo(mod);
         actions.AddChild(info);
         return panel;

@@ -8,7 +8,7 @@
     "steel": 2
   },
   "sprite_sheet_id": "base:items_sheet",
-  "icon_key": "greatsword",
+  "icon_key": "base:greatsword",
   "equip_slot": "Weapon",
   "tier": 5,
   "strength_requirement": 18,

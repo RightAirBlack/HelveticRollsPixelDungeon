@@ -89,9 +89,9 @@
     "grass_drop_chance": 0.18,
     "grass_table_id": "base:grass_drops",
     "trap_damage": 2,
-    "boss_bgm_id": "sewers_boss",
-    "water_texture": "res://assets/environment/sewers/water.png"
+    "boss_bgm_id": "base:sewers_boss"
   },
   "terrain_theme_id": "base:sewers_terrain",
-  "bgm_id": "sewers_1"
+  "bgm_id": "base:sewers_1",
+  "next_region_id": "base:prison"
 }

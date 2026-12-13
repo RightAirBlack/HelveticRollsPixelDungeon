@@ -10,7 +10,7 @@ namespace HelveticRollsPixelDungeon.Bootstrap;
 public sealed class ModTextureLoader
 {
     private readonly Dictionary<string, Texture2D> _textures = new(StringComparer.Ordinal);
-    private readonly Dictionary<(string Path, int Frame, int W, int H), AtlasTexture> _frames = [];
+    private readonly Dictionary<(string Path, Rect2I Region), AtlasTexture> _frames = [];
 
     public Texture2D? LoadTexture(string path)
     {
@@ -49,30 +49,45 @@ public sealed class ModTextureLoader
         var baseTex = LoadTexture(sheet.TexturePath);
         if (baseTex == null || sheet.FrameWidth <= 0 || sheet.FrameHeight <= 0) return null;
 
-        var key = (sheet.TexturePath, frameIndex, sheet.FrameWidth, sheet.FrameHeight);
-        if (_frames.TryGetValue(key, out var cached)) return cached;
-
-        int texWidth = baseTex.GetWidth();
-        int cols = Math.Max(1, texWidth / sheet.FrameWidth);
-        int col = frameIndex % cols;
-        int row = frameIndex / cols;
-        var atlas = new AtlasTexture
+        int cols = Math.Max(1, baseTex.GetWidth() / sheet.FrameWidth);
+        if (sheet.FrameColumns is int declared && (declared != cols || baseTex.GetWidth() < sheet.FrameWidth
+            || frameIndex < 0 || frameIndex / cols >= baseTex.GetHeight() / sheet.FrameHeight))
         {
-            Atlas = baseTex,
-            Region = new Rect2(col * sheet.FrameWidth, row * sheet.FrameHeight, sheet.FrameWidth, sheet.FrameHeight),
-            FilterClip = true
-        };
-        _frames[key] = atlas;
-        return atlas;
+            GD.PushWarning($"[Texture] Frame {frameIndex} on {sheet.Id} does not fit the texture grid ({declared} declared columns).");
+            return null;
+        }
+
+        return GetRegion(sheet.TexturePath, baseTex, new Rect2I(frameIndex % cols * sheet.FrameWidth,
+            frameIndex / cols * sheet.FrameHeight, sheet.FrameWidth, sheet.FrameHeight));
     }
 
+    private AtlasTexture? GetRegion(string path, Texture2D texture, Rect2I region)
+    {
+        if (region.Position.X < 0 || region.Position.Y < 0 || region.Position.X > texture.GetWidth() - region.Size.X
+            || region.Position.Y > texture.GetHeight() - region.Size.Y) return null;
+        var key = (path, region);
+        if (_frames.TryGetValue(key, out var cached)) return cached;
+        return _frames[key] = new AtlasTexture { Atlas = texture, Region = region, FilterClip = true };
+    }
+
+    /// <summary>网格帧与不规则像素矩形共用命名帧入口和缓存。</summary>
+    /// <param name="sheet">图集定义。</param>
+    /// <param name="frameName">完整帧名。</param>
+    /// <returns>未知帧或越界矩形返回空值。</returns>
     public AtlasTexture? GetNamedFrame(SpriteSheetDef sheet, string frameName)
     {
-        int index = sheet.Frames.TryGetValue(frameName, out int found)
-            ? found
-            : (sheet.Frames.TryGetValue(SpriteKeys.Default, out int fallback) ? fallback : 0);
-        return GetFrame(sheet, index);
+        if (sheet.Frames.TryGetValue(frameName, out int index)) return GetFrame(sheet, index);
+        return sheet.Regions.TryGetValue(frameName, out var rect) && LoadTexture(sheet.TexturePath) is { } texture
+            ? GetRegion(sheet.TexturePath, texture, new Rect2I(rect[0], rect[1], rect[2], rect[3])) : null;
     }
+
+    /// <summary>角色静态预览优先使用待机命名帧，纯动画图集取待机序列的首帧。</summary>
+    /// <param name="sheet">角色图集。</param>
+    /// <returns>待机纹理，缺少待机定义时返回空值。</returns>
+    public AtlasTexture? GetIdleFrame(SpriteSheetDef sheet) =>
+        GetNamedFrame(sheet, SpriteKeys.IdleFrame)
+        ?? (sheet.Animations.TryGetValue(SpriteKeys.Idle, out var idle) && idle.Frames.Count > 0
+            ? GetFrame(sheet, idle.Frames[0]) : null);
 
     private static ImageTexture? LoadExternalImageTexture(string physicalPath)
     {

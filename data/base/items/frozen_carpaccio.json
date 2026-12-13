@@ -9,7 +9,7 @@
     "icy": 1
   },
   "sprite_sheet_id": "base:items_sheet",
-  "icon_key": "frozen_carpaccio",
+  "icon_key": "base:frozen_carpaccio",
   "stackable": true,
   "identified": true,
   "tags": [

@@ -9,7 +9,7 @@
     "inorganic": 2
   },
   "sprite_sheet_id": "base:items_sheet",
-  "icon_key": "stone_flock",
+  "icon_key": "base:stone_flock",
   "stackable": true,
   "identified": true,
   "behaviors": [

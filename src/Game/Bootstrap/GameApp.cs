@@ -77,7 +77,9 @@ public sealed class GameApp : IDisposable
     {
         Textures.ClearCache();
         UI.RichTextSpriteResolver.ClearCache();
+        bool reloading = Data != null;
         Data = data;
+        if (reloading) Audio.AudioManager.Instance?.ReloadMusic();
         Diagnostics = diagnostics;
         foreach (var diag in Diagnostics)
             GD.PushWarning($"[DataDiagnostic] {diag.Code} {diag.Category}:{diag.EntityId}.{diag.Field} -> {diag.TargetId}");

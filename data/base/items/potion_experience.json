@@ -9,7 +9,7 @@
     "glass": 1
   },
   "sprite_sheet_id": "base:items_sheet",
-  "icon_key": "potion_experience",
+  "icon_key": "base:potion_experience",
   "stackable": true,
   "identifiable": true,
   "behaviors": [
@@ -19,5 +19,5 @@
       "params": {}
     }
   ],
-  "corner_icon_index": 91
+  "corner_icon_key": "base:potion_experience"
 }

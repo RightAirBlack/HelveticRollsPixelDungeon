@@ -5,16 +5,16 @@
   "blocks_movement": true,
   "blocks_vision": false,
   "is_interactable": false,
-  "sprite_id": "base:sewers_region_deco",
+  "sprite_id": "base:region_deco",
   "default_state": "intact",
-  "default_frame": "intact",
+  "default_frame": "base:intact",
   "tags": [
     "decoration"
   ],
   "states": {
     "alternate": {
-      "sprite_id": "base:sewers_region_deco_alt",
-      "frame": "alternate"
+      "sprite_id": "base:region_deco_alt",
+      "frame": "base:alternate"
     }
   }
 }

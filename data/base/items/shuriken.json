@@ -10,7 +10,7 @@
     "steel": 2
   },
   "sprite_sheet_id": "base:items_sheet",
-  "icon_key": "shuriken",
+  "icon_key": "base:shuriken",
   "tier": 2,
   "base_durability": 8,
   "stackable": true,

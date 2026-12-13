@@ -18,7 +18,7 @@ namespace HelveticRollsPixelDungeon.UI;
 /// - 左上 StatusPane（点击头像开 WndHero，点击 Buff 图标开 WndInfoBuff）；
 /// - 右上角显示楼层和版本号，日志与菜单按钮共用底板；
 /// - 顶部居中 BossHealthBar；
-/// - 底部 Toolbar（Wait/Search/4 快捷栏支持空槽直选绑定与右键解绑/Bag + 可翻转的拾取、楼梯与攻击标签）；
+/// - 底部 Toolbar（Wait/Search/4 快捷栏支持空槽直选绑定与右键解绑/Bag + 可翻转的拾取、楼梯、攻击与换手标签）；
 /// - 拾取物品在 HudLayer 播放从地面格飞入背包按钮的原版抛物线动画。
 /// </summary>
 public partial class DungeonSceneController : Control
@@ -52,6 +52,7 @@ public partial class DungeonSceneController : Control
     private Control _bossHpClip = null!;
     private Label _bossHpText = null!;
     private bool _bossEncounteredOnFloor;
+    private CenterContainer _examineAnchor = null!;
     private PanelContainer _examineBanner = null!;
     private Label _examineLabel = null!;
 
@@ -77,7 +78,7 @@ public partial class DungeonSceneController : Control
     private Button _searchBtn = null!;
     private Button _exploreBtn = null!;
     private Button _bagBtn = null!;
-    private Button _switchWeaponBtn = null!;
+    private ActionTag _switchWeaponTag = null!;
     private ActionTag _lootTag = null!;
     private ActionTag _attackTag = null!;
     private string? _attackTargetId;
@@ -207,6 +208,7 @@ public partial class DungeonSceneController : Control
         bool ready = CanUseTags();
         _lootTag.Update(ready, delta);
         _attackTag.Update(ready, delta);
+        _switchWeaponTag.Update(ready, delta);
 
         _turnClock?.UpdateState(_session.Scheduler.Time, _session.Hero.IsAlive && _input.IsBusy, (float)delta);
 
@@ -396,6 +398,25 @@ public partial class DungeonSceneController : Control
         cancelBtn.TooltipText = _app.Text("ui.cancel");
         cancelBtn.Pressed += CancelCellSelection;
         row.AddChild(cancelBtn);
+        if (GamePlatform.IsAndroid)
+        {
+            _examineLabel.AutowrapMode = TextServer.AutowrapMode.WordSmart;
+            // 宽度由提示条剩余空间决定，长文本换行后关闭按钮仍在标签组之外。
+            void FitPrompt()
+            {
+                var font = _examineLabel.GetThemeFont("font");
+                int fontSize = _examineLabel.GetThemeFontSize("font_size");
+                float textWidth = font.GetStringSize(_examineLabel.Text, fontSize: fontSize).X;
+                float margin = _examineBanner.GetThemeStylebox("panel").GetMinimumSize().X;
+                float available = parent.Size.X - margin - cancelBtn.GetCombinedMinimumSize().X - 12;
+                float width = Math.Clamp(MathF.Ceiling(textWidth), 1, Math.Max(1, available));
+                if (!Mathf.IsEqualApprox(_examineLabel.CustomMinimumSize.X, width))
+                    _examineLabel.CustomMinimumSize = new Vector2(width, 0);
+            }
+            parent.Resized += FitPrompt;
+            _examineLabel.MinimumSizeChanged += FitPrompt;
+            _examineBanner.VisibilityChanged += FitPrompt;
+        }
     }
 
     /// <summary>手机使用小状态栏切片，经验条按可用屏宽伸缩；桌面保留双行数值和固定宽度。</summary>
@@ -805,6 +826,13 @@ public partial class DungeonSceneController : Control
         contextHolder.AddThemeConstantOverride("separation", 0);
         _lootTag = new ActionTag(contextHolder, _uiScale, new Color("185898"), OnContextButtonPressed);
         _attackTag = new ActionTag(contextHolder, _uiScale, new Color("c03838"), AttackIndicatedEnemy);
+        _switchWeaponTag = new ActionTag(contextHolder, _uiScale, new Color("696969"), () =>
+        {
+            var inventory = _session.Hero.Inventory;
+            if (CanUseTags() && inventory.Equipped(EquipmentSlot.Weapon) != null
+                && inventory.Equipped(EquipmentSlot.SecondaryWeapon) != null && inventory.CanSwitchWeapon())
+                ExecuteSimpleCommand(new SwitchWeaponCommand());
+        });
         _aboveBar = aboveBar;
         _contextHolder = contextHolder;
         aboveBar.AddChild(_recentLogView);
@@ -833,6 +861,7 @@ public partial class DungeonSceneController : Control
         examineAnchor.OffsetTop = aboveToolbarOffset - Math.Max(48, 15 * _uiScale + 12);
         examineAnchor.OffsetBottom = aboveToolbarOffset;
         root.AddChild(examineAnchor);
+        _examineAnchor = examineAnchor;
         BuildExamineBanner(examineAnchor);
         if (GamePlatform.IsAndroid)
         {
@@ -903,7 +932,7 @@ public partial class DungeonSceneController : Control
 
         _exploreBtn = CreateToolbarIconButton(
             bgRect: new Rect2I(44, 0, 20, 26),
-            iconTex: PixelUiFactory.GetIcon(UiIcon.Arrow, actionScale),
+            iconId: UiIcon.Arrow,
             tooltip: _app.Text("ui.settings.input.action.auto_explore"),
             uiScale: actionScale,
             onPressed: () => _input.StartAutoExplore());
@@ -943,15 +972,6 @@ public partial class DungeonSceneController : Control
             uiScale: actionScale,
             onPressed: ToggleInventory);
         toolbarRow.AddChild(_bagBtn);
-
-        _switchWeaponBtn = CreateToolbarIconButton(
-            bgRect: new Rect2I(44, 0, 20, 26),
-            iconTex: PixelUiFactory.GetIcon(UiIcon.Repeat, _uiScale),
-            tooltip: _app.Text("ui.hud.switch_weapon"),
-            uiScale: _uiScale,
-            onPressed: () => ExecuteSimpleCommand(new SwitchWeaponCommand()));
-        _switchWeaponBtn.Visible = false;
-        toolbarRow.AddChild(_switchWeaponBtn);
     }
 
     private static Button CreateToolbarActionButton(Rect2I bgRect, Rect2I iconRect, int uiScale, Action onPressed)
@@ -976,7 +996,7 @@ public partial class DungeonSceneController : Control
         return btn;
     }
 
-    private static Button CreateToolbarIconButton(Rect2I bgRect, Texture2D? iconTex, string tooltip, int uiScale, Action onPressed)
+    private static Button CreateToolbarIconButton(Rect2I bgRect, UiIcon iconId, string tooltip, int uiScale, Action onPressed)
     {
         var btn = new Button
         {
@@ -989,7 +1009,7 @@ public partial class DungeonSceneController : Control
 
         var icon = new TextureRect
         {
-            Texture = iconTex,
+            Texture = PixelUiFactory.GetIcon(iconId, uiScale),
             StretchMode = TextureRect.StretchModeEnum.KeepCentered,
             TextureFilter = TextureFilterEnum.Nearest,
             MouseFilter = MouseFilterEnum.Ignore
@@ -1006,9 +1026,12 @@ public partial class DungeonSceneController : Control
         _toolbarRow.LayoutDirection = flip ? LayoutDirectionEnum.Rtl : LayoutDirectionEnum.Ltr;
         _lootTag.Flip(flip);
         _attackTag.Flip(flip);
+        _switchWeaponTag.Flip(flip);
         _aboveBar.OffsetLeft = flip ? 0 : 10;
         _aboveBar.OffsetRight = flip ? -10 : 0;
         _aboveBar.MoveChild(_contextHolder, flip ? 0 : 1);
+        // 检视时日志隐藏，剩下的动作标签仍需贴住原来的一侧。
+        _aboveBar.Alignment = flip ? BoxContainer.AlignmentMode.Begin : BoxContainer.AlignmentMode.End;
         if (!GamePlatform.IsAndroid)
         {
             _slotStrip.MoveChild(_pageButton, flip ? 0 : _quickSlots.Length);
@@ -1020,10 +1043,18 @@ public partial class DungeonSceneController : Control
         // 矮屏先为侧栏让出下方的背包位置，再按可用高度等比收缩，图标与命中区域一起变换。
         Vector2 view = _slotStrip.GetParent<Control>().Size;
         if (view.X <= 0 || view.Y <= 0) return;
+        // 为三个动作标签预留稳定位置。低倍率保留至少 96 个逻辑像素的触摸区，
+        // 横屏高倍率时按状态栏与底栏间的净高收缩，避免压住上方头像。
+        float available = view.Y + _aboveBar.OffsetBottom - 36 * _uiScale - 6;
+        int tagScale = Math.Clamp((int)(available / (3 * 24)), 1, Math.Max(4, _uiScale));
+        _lootTag.SetScale(tagScale);
+        _attackTag.SetScale(tagScale);
+        _switchWeaponTag.SetScale(tagScale);
         float top = (flip ? 35 : 28) * _uiScale;
         Vector2 size = new Vector2(22, 24 * _quickSlots.Length + 23) * _uiScale;
-        float factor = Math.Clamp((view.Y - top - 10) / size.Y, 0.1f, 1.25f);
-        if (view.X < 104 * ToolbarActionScale + size.X * factor + 24)
+        float preferred = Math.Max(1.25f, 4f / _uiScale);
+        float factor = Math.Clamp((view.Y - top - 10) / size.Y, 0.1f, preferred);
+        if (view.X < 84 * ToolbarActionScale + size.X * factor + 24)
             factor = Math.Clamp((view.Y + _toolbarRow.OffsetTop - top - 6) / size.Y, 0.1f, factor);
         float width = MathF.Ceiling(size.X * factor);
         _slotStrip.Size = size;
@@ -1033,10 +1064,13 @@ public partial class DungeonSceneController : Control
         _toolbarRow.OffsetLeft = flip && besideBag ? width + 14 : 10;
         _toolbarRow.OffsetRight = !flip && besideBag ? -width - 14 : -10;
         // 侧栏未伸入日志和情境按钮所在的区域时，让日志使用整行。
-        float logHeight = Math.Max(120, 2 * 24 * _uiScale);
+        float logHeight = Math.Max(120, 3 * 24 * tagScale);
         float inset = top + size.Y * factor > view.Y + _aboveBar.OffsetBottom - logHeight ? width + 14 : 0;
         _aboveBar.OffsetLeft = flip ? inset : 10;
         _aboveBar.OffsetRight = flip ? -10 : -inset;
+        float reserved = inset + 24 * tagScale + 6;
+        _examineAnchor.OffsetLeft = flip ? reserved : 10;
+        _examineAnchor.OffsetRight = flip ? -10 : -reserved;
     }
 
     /// <summary>使用工具栏的翻页专用切片，四个预览都落在切片内的 8×9 窗口中。</summary>
@@ -1495,7 +1529,7 @@ public partial class DungeonSceneController : Control
         var hero = _session.Hero;
         if (_lastAvatarTier == hero.ArmorTier) return;
         _lastAvatarTier = hero.ArmorTier;
-        _avatarRect.Texture = PixelUiFactory.GetHeroAvatar(PixelUiFactory.ResolveHeroSpritePath(hero.Def.Id), _lastAvatarTier, _uiScale);
+        _avatarRect.Texture = PixelUiFactory.GetHeroAvatar(PixelUiFactory.ResolveHeroSheet(hero.Def.Id), _lastAvatarTier, _uiScale);
     }
 
     private void RefreshHud()
@@ -1586,9 +1620,9 @@ public partial class DungeonSceneController : Control
                 Texture2D? rawTex = ItemDisplayHelper.ResolveItemIcon(_app, item);
                 LayoutQuickSlotIcon(slotUi, rawTex, _uiScale);
                 slotUi.ItemIcon.Modulate = Colors.White;
-                var glow = ItemVisualEffects.Resolve(item);
-                slotUi.Glow = glow;
-                slotUi.ItemIcon.Material = glow is { } spec ? ItemVisualEffects.GetGlowMaterial(spec) : null;
+                var effects = ItemVisualEffects.Resolve(item);
+                slotUi.Glow = effects.Glow;
+                slotUi.ItemIcon.Material = ItemVisualEffects.GetMaterial(effects);
 
                 bool isEq = hero.Inventory.EquippedSlotOf(item) != null;
                 BadgeEntry? topLeftBadge = null;
@@ -1664,11 +1698,6 @@ public partial class DungeonSceneController : Control
                     slotAction);
             }
         }
-
-        var secWep = hero.Inventory.Equipped(EquipmentSlot.SecondaryWeapon);
-        _switchWeaponBtn.Visible = secWep != null;
-        if (secWep != null)
-            _switchWeaponBtn.TooltipText = $"{_app.Text("ui.hud.switch_weapon")} ({ItemDisplayHelper.ResolveDisplayName(_app, secWep, includeCount: false)})";
 
         RefreshActionTags();
 
@@ -1900,11 +1929,13 @@ public partial class DungeonSceneController : Control
         var map = _session.Map;
         if (!hero.IsAlive || _session.State != SessionState.Playing)
         {
+            _switchWeaponTag.Hide();
             _attackTag.Hide();
             _lootTag.Hide();
             return;
         }
 
+        _switchWeaponTag.ShowWeapons(_app, hero.Inventory);
         var candidates = _session.Mobs.Where(_session.CanHeroAttack).ToArray();
         var target = candidates.FirstOrDefault(m => m.Id == _attackTargetId);
         if (target == null && candidates.Length > 0)
@@ -1928,7 +1959,7 @@ public partial class DungeonSceneController : Control
         }
 
         bool down = hero.Position == map.ExitPos && !map.IsExitLocked;
-        bool up = hero.Position == map.EntrancePos && map.Depth > _session.Region.MinDepth;
+        bool up = hero.Position == map.EntrancePos && _session.CanAscend;
         if (!down && !up)
         {
             _lootTag.Hide();

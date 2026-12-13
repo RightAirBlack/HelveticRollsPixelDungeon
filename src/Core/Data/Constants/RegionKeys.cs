@@ -22,5 +22,4 @@ public static class RegionKeys
     public const string PlacementStrategy = "placement_strategy";
     public const string TrapDamage = "trap_damage";
     public const string WaterDensity = "water_density";
-    public const string WaterTexture = "water_texture";
 }

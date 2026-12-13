@@ -1,0 +1,63 @@
+{
+  "id": "base:city",
+  "name_key": "regions.city.name",
+  "description_key": "regions.city.description",
+  "min_depth": 16,
+  "max_depth": 20,
+  "generation": {
+    "base_width": 50,
+    "base_height": 50,
+    "growth": 2,
+    "room_count": 32,
+    "density_scale": 0.35
+  },
+  "terrain_theme_id": "base:city_terrain",
+  "bgm_id": "base:city_1",
+  "loot_table_id": "base:deep_loot",
+  "spawn_table": [
+    {
+      "mob_id": "base:gnoll_scout",
+      "weight": 4,
+      "min_depth": 16,
+      "max_depth": 20
+    },
+    {
+      "mob_id": "base:sewer_crab",
+      "weight": 3,
+      "min_depth": 16,
+      "max_depth": 20
+    },
+    {
+      "mob_id": "base:swarm_of_flies",
+      "weight": 2,
+      "min_depth": 16,
+      "max_depth": 20
+    }
+  ],
+  "extra": {
+    "generator_id": "modular",
+    "layout_strategy": "prison",
+    "water_density": 0.05,
+    "grass_density": 0.07,
+    "chasm_density": 0,
+    "entrance_view_radius": 8,
+    "mob_counts": [
+      5,
+      5,
+      6,
+      6,
+      6
+    ],
+    "item_counts": [
+      3,
+      4,
+      4,
+      4,
+      4
+    ],
+    "grass_drop_chance": 0.18,
+    "grass_table_id": "base:deep_grass",
+    "trap_damage": 2
+  },
+  "next_region_id": "base:halls"
+}

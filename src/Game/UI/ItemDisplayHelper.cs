@@ -1,5 +1,6 @@
 using System.Text.Json;
 using Godot;
+using HelveticRollsPixelDungeon.Rendering;
 using HelveticRolls.Core.Data;
 using HelveticRolls.Core.Items;
 using HelveticRollsPixelDungeon.Bootstrap;
@@ -17,6 +18,19 @@ public static class ItemDisplayHelper
     public static readonly Color ColorBlessed = new(0.47f, 0.83f, 1f);
     public static readonly Color ColorDivine = new(1f, 0.90f, 0.40f);
     public static readonly Color ColorCursed = new(0.88f, 0.32f, 0.48f);
+
+    /// <summary>详情标题使用实例外观，每次绑定同时覆盖材质，防止复用时残留附魔。</summary>
+    /// <param name="icon">标题图标。</param>
+    /// <param name="app">当前数据与贴图服务。</param>
+    /// <param name="item">正在查看的物品。</param>
+    public static void BindInfoIcon(TextureRect icon, GameApp app, ItemInstance item)
+    {
+        var raw = ResolveItemIcon(app, item);
+        var trimmed = PixelUiFactory.GetTrimmedTexture(raw);
+        icon.Texture = trimmed ?? raw;
+        icon.Material = ItemVisualEffects.GetMaterial(ItemVisualEffects.Resolve(item, trimmed != null));
+        icon.Visible = icon.Texture != null;
+    }
 
     public static Texture2D? ResolveItemIcon(GameApp app, ItemInstance item)
     {
@@ -39,23 +53,32 @@ public static class ItemDisplayHelper
         return app.Textures.GetNamedFrame(sheet, def.IconKey ?? SpriteKeys.Default);
     }
 
-    public static int ResolveCornerIconIndex(ItemDef def) => def.CornerIconIndex ?? -1;
+    public static int ResolveCornerIconIndex(ItemDef def) =>
+        def.CornerIconKey is { } key
+        && GameApp.Instance.Data.Database.Sprites.TryGet(def.CornerSpriteSheetId ?? BaseVisualIds.ItemIconsSheet, out var sheet)
+        && sheet.HasFrame(key) ? sheet.Frames.GetValueOrDefault(key, int.MaxValue) : -1;
 
     public static int ResolveCornerIconIndex(string defId) =>
         GameApp.Instance.Data?.Database.Items.TryGet(defId, out var def) == true ? ResolveCornerIconIndex(def) : -1;
 
-    public static Texture2D? ResolveCornerIconTexture(string defId) =>
-        PixelUiFactory.GetTrimmedItemCornerIcon(ResolveCornerIconIndex(defId));
-
-    public static int ResolveCatalogHolderFrame(ItemDef def)
+    public static Texture2D? ResolveCornerIconTexture(string defId)
     {
-        if (ResolveCornerIconIndex(def) < 0) return -1;
+        var app = GameApp.Instance;
+        var db = app.Data.Database;
+        return db.Items.TryGet(defId, out var def) && def.CornerIconKey is { } key
+            && db.Sprites.TryGet(def.CornerSpriteSheetId ?? BaseVisualIds.ItemIconsSheet, out var sheet)
+            ? PixelUiFactory.GetTrimmedTexture(app.Textures.GetNamedFrame(sheet, key)) : null;
+    }
+
+    public static string? ResolveCatalogHolderFrame(ItemDef def)
+    {
+        if (ResolveCornerIconIndex(def) < 0) return null;
         return def.Category switch
         {
-            ItemCategories.Potion => PixelUiFactory.PotionHolderFrame,
-            ItemCategories.Scroll => PixelUiFactory.ScrollHolderFrame,
-            ItemCategories.Ring => PixelUiFactory.RingHolderFrame,
-            _ => -1
+            ItemCategories.Potion => SpriteKeys.HolderPotion,
+            ItemCategories.Scroll => SpriteKeys.HolderScroll,
+            ItemCategories.Ring => SpriteKeys.HolderRing,
+            _ => null
         };
     }
 

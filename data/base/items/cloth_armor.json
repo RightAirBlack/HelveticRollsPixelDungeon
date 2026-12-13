@@ -9,7 +9,7 @@
     "defense_max": 2
   },
   "sprite_sheet_id": "base:items_sheet",
-  "icon_key": "cloth_armor",
+  "icon_key": "base:cloth_armor",
   "subcategory": "armor",
   "aspects": {
     "fabric": 1

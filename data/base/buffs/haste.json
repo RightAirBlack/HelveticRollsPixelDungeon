@@ -7,7 +7,7 @@
   "tags": [
     "haste"
   ],
-  "icon_key": "haste",
+  "icon_key": "base:haste",
   "modifiers": [
     {
       "source_id": "base:haste",

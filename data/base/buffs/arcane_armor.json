@@ -7,7 +7,7 @@
   "tags": [
     "warded"
   ],
-  "icon_key": "arcane_armor",
+  "icon_key": "base:arcane_armor",
   "modifiers": [
     {
       "source_id": "base:arcane_armor",

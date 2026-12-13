@@ -9,7 +9,7 @@
     "silver": 2
   },
   "sprite_sheet_id": "base:items_sheet",
-  "icon_key": "sandals_of_nature",
+  "icon_key": "base:sandals_of_nature",
   "equip_slot": "Artifact",
   "base_charges": 3,
   "identified": true,

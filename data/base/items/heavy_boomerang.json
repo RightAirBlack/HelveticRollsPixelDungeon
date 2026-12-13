@@ -10,7 +10,7 @@
     "steel": 2
   },
   "sprite_sheet_id": "base:items_sheet",
-  "icon_key": "heavy_boomerang",
+  "icon_key": "base:heavy_boomerang",
   "tier": 4,
   "base_durability": 10,
   "stackable": true,

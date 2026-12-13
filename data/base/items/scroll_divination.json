@@ -9,7 +9,7 @@
     "paper": 2
   },
   "sprite_sheet_id": "base:items_sheet",
-  "icon_key": "scroll_divination",
+  "icon_key": "base:scroll_divination",
   "stackable": true,
   "identified": true,
   "behaviors": [
@@ -19,5 +19,5 @@
       "params": {}
     }
   ],
-  "corner_icon_index": 49
+  "corner_icon_key": "base:scroll_divination"
 }

@@ -88,7 +88,7 @@ public sealed class AssetAndLocalizationAuditTests
             ("scroll", 576, "kaunan sowilo laguz yngvi gyfu raido isaz mannaz naudhiz berkanan odal tiwaz"),
             ("ring", 448, "garnet ruby topaz emerald onyx opal tourmaline sapphire amethyst quartz agate diamond") })
         {
-            var keys = names.Split(' ').Select(n => category + "_" + n).ToArray();
+            var keys = names.Split(' ').Select(n => DataCategories.BasePrefix + category + "_" + n).ToArray();
             Assert.Equal(Enumerable.Range(first, 12), keys.Select(k => sheet.Frames[k]));
             foreach (string key in keys)
             {

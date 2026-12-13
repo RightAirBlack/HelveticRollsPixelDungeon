@@ -1,0 +1,112 @@
+[
+  {
+    "id": "base:halls_terrain",
+    "texture_path": "res://assets/environment/halls/terrain_tiles.png",
+    "water_texture": "res://assets/environment/halls/water.png",
+    "facility_sprites": {
+      "base:door_sideways_closed": "base:halls_door_sideways_closed",
+      "base:door_sideways_locked": "base:halls_door_sideways_locked",
+      "base:door_sideways_crystal": "base:halls_door_sideways_crystal",
+      "base:door_closed": "base:halls_door_closed",
+      "base:door_open": "base:halls_door_open",
+      "base:door_locked": "base:halls_door_locked",
+      "base:door_crystal": "base:halls_door_crystal",
+      "base:high_grass": "base:halls_high_grass",
+      "base:high_grass_alt": "base:halls_high_grass_alt",
+      "base:furrowed_grass": "base:halls_furrowed_grass",
+      "base:furrowed_grass_alt": "base:halls_furrowed_grass_alt",
+      "base:statue": "base:halls_statue",
+      "base:statue_sp": "base:halls_statue_sp",
+      "base:barricade": "base:halls_barricade",
+      "base:alchemy_pot": "base:halls_alchemy_pot",
+      "base:region_deco": "base:halls_region_deco",
+      "base:region_deco_alt": "base:halls_region_deco_alt"
+    },
+    "copy_from": "base:sewers_terrain"
+  },
+  {
+    "id": "base:halls_door_sideways_closed",
+    "copy_from": "base:door_sideways_closed",
+    "texture_path": "res://assets/environment/halls/facilities/door_sideways_closed.png"
+  },
+  {
+    "id": "base:halls_door_sideways_locked",
+    "copy_from": "base:door_sideways_locked",
+    "texture_path": "res://assets/environment/halls/facilities/door_sideways_locked.png"
+  },
+  {
+    "id": "base:halls_door_sideways_crystal",
+    "copy_from": "base:door_sideways_crystal",
+    "texture_path": "res://assets/environment/halls/facilities/door_sideways_crystal.png"
+  },
+  {
+    "id": "base:halls_door_closed",
+    "copy_from": "base:door_closed",
+    "texture_path": "res://assets/environment/halls/facilities/door_closed.png"
+  },
+  {
+    "id": "base:halls_door_open",
+    "copy_from": "base:door_open",
+    "texture_path": "res://assets/environment/halls/facilities/door_open.png"
+  },
+  {
+    "id": "base:halls_door_locked",
+    "copy_from": "base:door_locked",
+    "texture_path": "res://assets/environment/halls/facilities/door_locked.png"
+  },
+  {
+    "id": "base:halls_door_crystal",
+    "copy_from": "base:door_crystal",
+    "texture_path": "res://assets/environment/halls/facilities/door_crystal.png"
+  },
+  {
+    "id": "base:halls_high_grass",
+    "copy_from": "base:high_grass",
+    "texture_path": "res://assets/environment/halls/facilities/high_grass.png"
+  },
+  {
+    "id": "base:halls_high_grass_alt",
+    "copy_from": "base:high_grass_alt",
+    "texture_path": "res://assets/environment/halls/facilities/high_grass_alt.png"
+  },
+  {
+    "id": "base:halls_furrowed_grass",
+    "copy_from": "base:furrowed_grass",
+    "texture_path": "res://assets/environment/halls/facilities/furrowed_grass.png"
+  },
+  {
+    "id": "base:halls_furrowed_grass_alt",
+    "copy_from": "base:furrowed_grass_alt",
+    "texture_path": "res://assets/environment/halls/facilities/furrowed_grass_alt.png"
+  },
+  {
+    "id": "base:halls_statue",
+    "copy_from": "base:statue",
+    "texture_path": "res://assets/environment/halls/facilities/statue.png"
+  },
+  {
+    "id": "base:halls_statue_sp",
+    "copy_from": "base:statue_sp",
+    "texture_path": "res://assets/environment/halls/facilities/statue_sp.png"
+  },
+  {
+    "id": "base:halls_barricade",
+    "copy_from": "base:barricade",
+    "texture_path": "res://assets/environment/halls/facilities/barricade.png"
+  },
+  {
+    "id": "base:halls_alchemy_pot",
+    "copy_from": "base:alchemy_pot",
+    "texture_path": "res://assets/environment/halls/facilities/alchemy_pot.png"
+  },
+  {
+    "id": "base:halls_region_deco",
+    "copy_from": "base:region_deco",
+    "texture_path": "res://assets/environment/halls/facilities/region_deco.png"
+  },
+  {
+    "id": "base:halls_region_deco_alt",
+    "copy_from": "base:region_deco_alt",
+    "texture_path": "res://assets/environment/halls/facilities/region_deco_alt.png"
+  }
+]

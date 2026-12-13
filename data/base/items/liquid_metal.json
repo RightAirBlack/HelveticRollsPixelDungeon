@@ -10,7 +10,7 @@
     "inorganic": 2
   },
   "sprite_sheet_id": "base:items_sheet",
-  "icon_key": "liquid_metal",
+  "icon_key": "base:liquid_metal",
   "stackable": true,
   "identified": true,
   "behaviors": [

@@ -204,9 +204,9 @@ public partial class HeroSelectController : Control
             {
                 int index = i;
                 var hero = _heroes[i];
-                string path = PixelUiFactory.ResolveHeroSpritePath(hero.Id);
-                var icon = PixelUiFactory.GetSourceImage(path) is { } sheet && sheet.GetHeight() >= 105
-                    ? PixelUiFactory.GetScaledTexture(path, new Rect2I(0, 90, 12, 15), scale)
+                var path = PixelUiFactory.ResolveHeroSheet(hero.Id);
+                var icon = PixelUiFactory.GetSourceImage(path.TexturePath) is { } sheet && sheet.GetHeight() >= 7 * path.FrameHeight
+                    ? PixelUiFactory.GetHeroAvatar(path, 6, scale, fullSprite: true)
                     : GetHeroIdleTex(hero, scale);
                 var button = new Button
                 {
@@ -259,15 +259,8 @@ public partial class HeroSelectController : Control
 
     private static TextureButton CreateIconButton(UiIcon icon, int scale, Action onPressed)
     {
-        var button = new TextureButton
-        {
-            TextureNormal = PixelUiFactory.GetIcon(icon, scale),
-            CustomMinimumSize = Vector2.One * (21 * scale),
-            StretchMode = TextureButton.StretchModeEnum.KeepCentered,
-            TextureFilter = TextureFilterEnum.Nearest,
-            FocusMode = FocusModeEnum.None
-        };
-        button.Pressed += onPressed;
+        var button = PixelUiFactory.CreateIconButton(icon, scale, Vector2.One * (21 * scale), onPressed);
+        button.FocusMode = FocusModeEnum.None;
         return button;
     }
 
@@ -280,7 +273,7 @@ public partial class HeroSelectController : Control
 
     private Texture2D? GetHeroIdleTex(HeroDef hero, int scale)
     {
-        string path = PixelUiFactory.ResolveHeroSpritePath(hero.Id);
+        var path = PixelUiFactory.ResolveHeroSheet(hero.Id);
         return PixelUiFactory.GetHeroAvatar(path, armorTier: 0, scale: Math.Clamp(scale, 2, 3), fullSprite: true);
     }
 

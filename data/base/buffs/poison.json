@@ -7,7 +7,7 @@
   "tags": [
     "poisoned"
   ],
-  "icon_key": "poison",
+  "icon_key": "base:poison",
   "behaviors": [
     {
       "behavior_id": "poison_dot",

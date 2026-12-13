@@ -5,45 +5,45 @@
   "blocks_movement": true,
   "blocks_vision": true,
   "is_interactable": true,
-  "sprite_id": "base:sewers_door_closed",
+  "sprite_id": "base:door_closed",
   "default_state": "closed",
-  "default_frame": "closed",
+  "default_frame": "base:closed",
   "tags": [
     "door"
   ],
   "states": {
     "open": {
-      "sprite_id": "base:sewers_door_open",
-      "frame": "open",
+      "sprite_id": "base:door_open",
+      "frame": "base:open",
       "blocks_movement": false,
       "blocks_vision": false
     },
     "locked": {
-      "sprite_id": "base:sewers_door_locked",
-      "frame": "locked"
+      "sprite_id": "base:door_locked",
+      "frame": "base:locked"
     },
     "crystal": {
-      "sprite_id": "base:sewers_door_crystal",
-      "frame": "crystal",
+      "sprite_id": "base:door_crystal",
+      "frame": "base:crystal",
       "blocks_vision": false
     },
     "sideways_open": {
-      "sprite_id": "base:sewers_door_open",
-      "frame": "open",
+      "sprite_id": "base:door_open",
+      "frame": "base:open",
       "blocks_movement": false,
       "blocks_vision": false
     },
     "sideways_closed": {
-      "sprite_id": "base:sewers_door_sideways_closed",
-      "frame": "closed"
+      "sprite_id": "base:door_sideways_closed",
+      "frame": "base:closed"
     },
     "sideways_locked": {
-      "sprite_id": "base:sewers_door_sideways_locked",
-      "frame": "locked"
+      "sprite_id": "base:door_sideways_locked",
+      "frame": "base:locked"
     },
     "sideways_crystal": {
-      "sprite_id": "base:sewers_door_sideways_crystal",
-      "frame": "crystal",
+      "sprite_id": "base:door_sideways_crystal",
+      "frame": "base:crystal",
       "blocks_vision": false
     }
   }

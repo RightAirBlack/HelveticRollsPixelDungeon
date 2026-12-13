@@ -13,7 +13,7 @@
     "demonic": 1
   },
   "sprite_sheet_id": "base:items_sheet",
-  "icon_key": "steel_handgun",
+  "icon_key": "base:steel_handgun",
   "tier": 1,
   "strength_requirement": 8,
   "equip_slot": "SecondaryWeapon",

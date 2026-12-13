@@ -11,7 +11,7 @@
     "understrength_factor": 1.25
   },
   "sprite_sheet_id": "base:items_sheet",
-  "icon_key": "quarterstaff",
+  "icon_key": "base:quarterstaff",
   "subcategory": "melee",
   "aspects": {
     "wood": 2

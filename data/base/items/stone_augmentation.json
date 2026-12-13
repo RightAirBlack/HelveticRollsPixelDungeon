@@ -9,7 +9,7 @@
     "inorganic": 2
   },
   "sprite_sheet_id": "base:items_sheet",
-  "icon_key": "stone_augmentation",
+  "icon_key": "base:stone_augmentation",
   "stackable": true,
   "identified": true,
   "behaviors": [

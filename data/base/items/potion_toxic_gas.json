@@ -9,7 +9,7 @@
     "glass": 1
   },
   "sprite_sheet_id": "base:items_sheet",
-  "icon_key": "potion_toxic_gas",
+  "icon_key": "base:potion_toxic_gas",
   "stackable": true,
   "identifiable": true,
   "behaviors": [
@@ -51,5 +51,5 @@
       }
     }
   ],
-  "corner_icon_index": 85
+  "corner_icon_key": "base:potion_toxic_gas"
 }

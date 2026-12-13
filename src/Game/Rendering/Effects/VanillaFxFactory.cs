@@ -13,57 +13,11 @@ public sealed class VanillaFxFactory
 {
     private const float MissileSpeedPxPerSec = 240f;
 
-    private Texture2D? _effectsTex;
-    private Texture2D? _spellIconsTex;
-    private readonly Dictionary<string, AtlasTexture> _effectRegions = new(StringComparer.Ordinal);
-    private readonly Dictionary<int, AtlasTexture> _spellFrames = [];
+    private static AtlasTexture? GetEffectRegion(string key) =>
+        GameApp.Instance.Textures.GetNamedFrame(GameApp.Instance.Data.Database.Sprites[BaseVisualIds.Effects], key);
 
-    private static readonly Dictionary<string, Rect2> VanillaEffectRects = new(StringComparer.Ordinal)
-    {
-        ["ripple"] = new Rect2(0, 0, 16, 16),
-        ["lightning"] = new Rect2(16, 0, 16, 8),
-        ["wound"] = new Rect2(16, 8, 16, 8),
-        ["exclamation"] = new Rect2(0, 16, 6, 9),
-        ["chain"] = new Rect2(6, 16, 5, 6),
-        ["ethereal_chain"] = new Rect2(11, 16, 5, 6),
-        ["death_ray"] = new Rect2(16, 16, 16, 8),
-        ["light_ray"] = new Rect2(16, 23, 16, 8),
-        ["health_ray"] = new Rect2(16, 30, 16, 8)
-    };
-
-    private static readonly Dictionary<string, int> SpellIconIndices = new(StringComparer.Ordinal)
-    {
-        ["food"] = 0,
-        ["map"] = 1,
-        ["charge"] = 2,
-        ["berserk"] = 3,
-        ["ankh"] = 4,
-        ["haste"] = 5,
-        ["vision"] = 6,
-        ["purity"] = 7
-    };
-
-    private AtlasTexture? GetEffectRegion(string key)
-    {
-        if (_effectRegions.TryGetValue(key, out var cached)) return cached;
-        if (!VanillaEffectRects.TryGetValue(key, out var rect)) return null;
-        _effectsTex ??= GameApp.Instance.Textures.LoadTexture("res://assets/effects/effects.png");
-        if (_effectsTex == null) return null;
-        var atlas = new AtlasTexture { Atlas = _effectsTex, Region = rect };
-        _effectRegions[key] = atlas;
-        return atlas;
-    }
-
-    private AtlasTexture? GetSpellFrame(string key)
-    {
-        if (!SpellIconIndices.TryGetValue(key, out int idx)) return null;
-        if (_spellFrames.TryGetValue(idx, out var cached)) return cached;
-        _spellIconsTex ??= GameApp.Instance.Textures.LoadTexture("res://assets/effects/spell_icons.png");
-        if (_spellIconsTex == null) return null;
-        var atlas = new AtlasTexture { Atlas = _spellIconsTex, Region = new Rect2(idx * 16, 0, 16, 16) };
-        _spellFrames[idx] = atlas;
-        return atlas;
-    }
+    private static AtlasTexture? GetSpellFrame(string key) =>
+        GameApp.Instance.Textures.GetNamedFrame(GameApp.Instance.Data.Database.Sprites[BaseVisualIds.SpellIcons], key);
 
     public float SpawnMissileFlight(Node2D fxLayer, string itemDefId, Vector2 from, Vector2 to, Action? onArrived = null)
     {
@@ -209,9 +163,9 @@ public sealed class VanillaFxFactory
     {
         string regionKey = beamKind switch
         {
-            "death_ray" => "death_ray",
-            "health_ray" => "health_ray",
-            _ => "light_ray"
+            "death_ray" => SpriteKeys.FxDeathRay,
+            "health_ray" => SpriteKeys.FxHealthRay,
+            _ => SpriteKeys.FxLightRay
         };
         var tex = GetEffectRegion(regionKey);
         if (tex == null) return 0.16f;
@@ -245,7 +199,7 @@ public sealed class VanillaFxFactory
 
     public float SpawnLightning(Node2D fxLayer, PixelParticleSystem particles, IReadOnlyList<(Vector2 From, Vector2 To)> arcs)
     {
-        var tex = GetEffectRegion("lightning");
+        var tex = GetEffectRegion(SpriteKeys.FxLightning);
         if (tex == null || arcs.Count == 0) return 0.16f;
 
         var container = new Node2D { ZIndex = 14 };
@@ -292,7 +246,7 @@ public sealed class VanillaFxFactory
 
     public void SpawnBlastWave(Node2D fxLayer, PixelParticleSystem particles, Vector2 center, string kind)
     {
-        var ringTex = GetEffectRegion("ripple");
+        var ringTex = GetEffectRegion(SpriteKeys.FxRipple);
         Color tint = kind switch
         {
             "firebomb" => new Color(1f, 0.55f, 0.20f, 0.95f),
@@ -336,7 +290,7 @@ public sealed class VanillaFxFactory
 
     public float SpawnChains(Node2D fxLayer, Vector2 from, Vector2 to)
     {
-        var linkTex = GetEffectRegion("ethereal_chain") ?? GetEffectRegion("chain");
+        var linkTex = GetEffectRegion(SpriteKeys.FxEtherealChain) ?? GetEffectRegion(SpriteKeys.FxChain);
         if (linkTex == null) return 0.18f;
 
         Vector2 delta = to - from;
@@ -457,24 +411,34 @@ public sealed class VanillaFxFactory
         }));
     }
 
+    /// <summary>为地图事件生成以局部原点为中心的渐隐光束。</summary>
+    /// <param name="rays">射线数。</param>
+    /// <param name="radius">局部像素半径。</param>
+    /// <param name="color">中心颜色。</param>
+    /// <returns>由调用方挂载并控制旋转与生命周期的光芒节点。</returns>
+    private static Node2D CreateFlare(int rays, float radius, Color color)
+    {
+        int count = Math.Clamp(rays, 4, 24);
+        var holder = new Node2D();
+        var edge = new Color(color, 0f);
+        float halfWidth = radius * MathF.Tan(MathF.PI * 0.42f / count);
+        for (int i = 0; i < count; i++)
+        {
+            holder.AddChild(new Polygon2D
+            {
+                Polygon = [Vector2.Zero, new Vector2(radius, -halfWidth), new Vector2(radius, halfWidth)],
+                VertexColors = [color, edge, edge],
+                Rotation = i * MathF.Tau / count
+            });
+        }
+        return holder;
+    }
+
     public void SpawnWorldFlare(Node2D fxLayer, Vector2 center, int rays, float radius, float duration, Color color)
     {
-        int rayCount = Math.Clamp(rays, 4, 24);
-        var holder = new Node2D { Position = center, ZIndex = 13 };
-        for (int i = 0; i < rayCount; i++)
-        {
-            float angle = i * MathF.PI * 2f / rayCount;
-            var ray = new ColorRect
-            {
-                Color = new Color(color.R, color.G, color.B, 0.85f),
-                Size = new Vector2(radius, 2f),
-                Position = new Vector2(0f, -1f),
-                PivotOffset = new Vector2(0f, 1f),
-                Rotation = angle,
-                MouseFilter = Control.MouseFilterEnum.Ignore
-            };
-            holder.AddChild(ray);
-        }
+        var holder = CreateFlare(rays, radius, color);
+        holder.Position = center;
+        holder.ZIndex = 13;
         fxLayer.AddChild(holder);
 
         var tween = fxLayer.CreateTween();

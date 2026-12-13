@@ -9,7 +9,7 @@
     "paper": 2
   },
   "sprite_sheet_id": "base:items_sheet",
-  "icon_key": "scroll_mirror_image",
+  "icon_key": "base:scroll_mirror_image",
   "stackable": true,
   "identifiable": true,
   "behaviors": [
@@ -22,5 +22,5 @@
       }
     }
   ],
-  "corner_icon_index": 35
+  "corner_icon_key": "base:scroll_mirror_image"
 }

@@ -9,7 +9,7 @@
     "inorganic": 2
   },
   "sprite_sheet_id": "base:items_sheet",
-  "icon_key": "stone_detect_magic",
+  "icon_key": "base:stone_detect_magic",
   "stackable": true,
   "identified": true,
   "behaviors": [

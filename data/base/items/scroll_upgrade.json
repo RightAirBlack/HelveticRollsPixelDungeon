@@ -14,18 +14,13 @@
     }
   ],
   "sprite_sheet_id": "base:items_sheet",
-  "icon_key": "scroll_upgrade",
-  "extra": {
-    "glow_color": "#44FF88",
-    "glow_period": 1.0,
-    "glow_particle": "Energy"
-  },
+  "icon_key": "base:scroll_upgrade",
   "subcategory": "scroll",
   "default_action": "read",
   "aspects": {
     "paper": 2
   },
   "identifiable": true,
-  "corner_icon_index": 32,
+  "corner_icon_key": "base:scroll_upgrade",
   "target_filter": "upgradable"
 }

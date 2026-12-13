@@ -24,7 +24,7 @@ public sealed class RunIdentificationState
             {
                 if (item.Identified || item.Identifiable == false) { _known.Add(item.Id); continue; }
                 if (index % keys.Length == 0) random.Shuffle(keys);
-                _appearances.Add(item.Id, category + "_" + keys[index++ % keys.Length]);
+                _appearances.Add(item.Id, DataCategories.BasePrefix + category + "_" + keys[index++ % keys.Length]);
             }
         }
     }

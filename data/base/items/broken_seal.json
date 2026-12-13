@@ -8,7 +8,7 @@
     "steel": 1
   },
   "sprite_sheet_id": "base:items_sheet",
-  "icon_key": "broken_seal",
+  "icon_key": "base:broken_seal",
   "equip_slot": "Misc",
   "identified": true,
   "stat_bonuses": {

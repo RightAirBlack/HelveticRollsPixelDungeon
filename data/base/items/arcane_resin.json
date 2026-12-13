@@ -10,7 +10,7 @@
     "inorganic": 2
   },
   "sprite_sheet_id": "base:items_sheet",
-  "icon_key": "arcane_resin",
+  "icon_key": "base:arcane_resin",
   "stackable": true,
   "identified": true,
   "behaviors": [

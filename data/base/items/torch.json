@@ -9,7 +9,7 @@
     "wood": 2
   },
   "sprite_sheet_id": "base:items_sheet",
-  "icon_key": "torch",
+  "icon_key": "base:torch",
   "stackable": true,
   "identified": true,
   "behaviors": [

@@ -8,11 +8,11 @@
     "gold": 1
   },
   "sprite_sheet_id": "base:items_sheet",
-  "icon_key": "ring_might",
+  "icon_key": "base:ring_might",
   "equip_slot": "Ring",
   "identifiable": true,
   "stat_bonuses": {
     "base:strength": 2
   },
-  "corner_icon_index": 8
+  "corner_icon_key": "base:ring_might"
 }

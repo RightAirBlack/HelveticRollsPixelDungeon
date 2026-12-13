@@ -12,18 +12,13 @@
     }
   ],
   "sprite_sheet_id": "base:items_sheet",
-  "icon_key": "scroll_identify",
-  "extra": {
-    "glow_color": "#88CCFF",
-    "glow_period": 1.3,
-    "glow_particle": "Spark"
-  },
+  "icon_key": "base:scroll_identify",
   "subcategory": "scroll",
   "default_action": "read",
   "aspects": {
     "paper": 2
   },
   "identifiable": true,
-  "corner_icon_index": 33,
+  "corner_icon_key": "base:scroll_identify",
   "target_filter": "unidentified"
 }

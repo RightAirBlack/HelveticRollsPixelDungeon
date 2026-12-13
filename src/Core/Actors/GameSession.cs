@@ -46,6 +46,15 @@ public sealed partial class GameSession : IDisposable
     public CombatResolver Combat { get; }
     public Hero Hero { get; private set; } = null!;
     public RegionDef Region { get; private set; }
+    /// <summary>跨区回程优先返回已访问的楼层，开发者直达区域首层时按区域连接反查入口。</summary>
+    private RegionDef? PreviousRegion => Map.Depth > Region.MinDepth ? Region
+        : _floors.TryGetValue(Map.Depth - 1, out var previous) ? Database.Regions[previous.Map.RegionId]
+        : Database.Regions.FirstOrDefault(r => r.NextRegionId == Region.Id && r.MaxDepth == Map.Depth - 1);
+
+    public bool CanAscend => PreviousRegion != null;
+    public bool IsFinalFloor => Map.Depth == Region.MaxDepth && Region.NextRegionId == null;
+    public bool IsSpecialExit => Map.Depth == Region.BossDepth || IsFinalFloor;
+
     public bool IsDeveloperMode { get; }
     public bool IsInvincible { get; private set; }
     public LevelMap Map => _floor.Map;
@@ -247,11 +256,15 @@ public sealed partial class GameSession : IDisposable
                 Drop(item, Hero.Position);
                 return 1;
             case ThrowItemCommand toss: return Throw(toss);
-            case AscendCommand when Hero.Position == Map.EntrancePos && Map.Depth > Region.MinDepth:
-                return EnterFloor(Map.Depth - 1, descending: false) ? 1 : 0;
+            case AscendCommand when Hero.Position == Map.EntrancePos && PreviousRegion is { } previous:
+                return EnterFloor(Map.Depth - 1, descending: false, previous) ? 1 : 0;
             case DescendCommand when Hero.Position == Map.ExitPos && !Map.IsExitLocked:
-                if (Map.Depth == Region.MaxDepth) Finish(SessionState.Victory);
-                else if (!EnterFloor(Map.Depth + 1, descending: true)) return 0;
+                if (IsFinalFloor) Finish(SessionState.Victory);
+                else
+                {
+                    var next = Map.Depth < Region.MaxDepth ? Region : Database.Regions[Region.NextRegionId!];
+                    if (!EnterFloor(Map.Depth + 1, descending: true, next)) return 0;
+                }
                 return 1;
             default: return 0;
         }

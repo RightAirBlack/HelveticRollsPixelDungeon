@@ -15,13 +15,6 @@ namespace HelveticRollsPixelDungeon.UI;
 /// </summary>
 public partial class ItemSlotControl : Control
 {
-    public const int FrameSomething = 0;
-    public const int FrameWeaponHolder = 1;
-    public const int FrameArmorHolder = 2;
-    public const int FrameRingHolder = 5;
-    public const int FrameArtifactHolder = 6;
-    public const int FrameGunHolder = 18;
-    public const int FrameGold = 34;
 
     private static readonly Color BgNormal = new(0x47 / 255f, 0x47 / 255f, 0x47 / 255f, 0x99 / 255f);
     private static readonly Color BgEquipped = new(0x91 / 255f, 0x93 / 255f, 0x8C / 255f, 0x99 / 255f);
@@ -44,6 +37,7 @@ public partial class ItemSlotControl : Control
     private bool _pressedLeft;
     private bool _pressedRight;
 
+    public bool AllowSwing { get; init; }
     public ItemInstance? Item { get; private set; }
     public event Action<ItemInstance>? Clicked;
     public event Action<ItemInstance>? RightClicked;
@@ -96,7 +90,7 @@ public partial class ItemSlotControl : Control
         AddChild(_twinkleDot);
     }
 
-    public void BindPlaceholder(int placeholderFrame, string? tooltip = null)
+    public void BindPlaceholder(string placeholderFrame, string? tooltip = null)
     {
         Item = null;
         _enabled = false;
@@ -173,8 +167,9 @@ public partial class ItemSlotControl : Control
 
         var trimmed = PixelUiFactory.GetTrimmedTexture(itemTex);
         ApplyCenteredIcon(trimmed ?? itemTex);
-        _glowSpec = ItemVisualEffects.Resolve(item);
-        _iconRect.Material = _glowSpec is { } spec ? ItemVisualEffects.GetGlowMaterial(spec) : null;
+        var effects = ItemVisualEffects.Resolve(item, AllowSwing && trimmed != null);
+        _glowSpec = effects.Glow;
+        _iconRect.Material = ItemVisualEffects.GetMaterial(effects);
         _iconRect.Modulate = selectable ? Colors.White : new Color(1f, 1f, 1f, 0.30f);
 
         // 左上角：枪械弹匣或法杖/神器/露水袋充能
@@ -251,12 +246,15 @@ public partial class ItemSlotControl : Control
         bool hasDef = !string.IsNullOrEmpty(snap.DefId) && app.Data.Database.Items.TryGet(snap.DefId, out def);
         Texture2D? itemTex = hasDef
             ? ItemDisplayHelper.ResolveDefIcon(app, def!)
-            : PixelUiFactory.GetTrimmedItemSheetFrame(FrameSomething, 1);
+            : PixelUiFactory.GetTrimmedItemSheetFrame(SpriteKeys.Default, 1);
         var trimmed = PixelUiFactory.GetTrimmedTexture(itemTex);
         ApplyCenteredIcon(trimmed ?? itemTex);
-        _glowSpec = null;
-        _iconRect.Material = null;
-        _iconRect.Modulate = clickable ? Colors.White : new Color(1f, 1f, 1f, 0.30f);
+        var effects = AllowSwing && hasDef
+            ? ItemVisualEffects.Resolve(snap.DefId, snap.EnchantmentId, trimmed != null)
+            : default;
+        _glowSpec = effects.Glow;
+        _iconRect.Material = ItemVisualEffects.GetMaterial(effects);
+        _iconRect.Modulate = Colors.White;
 
         BadgeEntry? topLeftBadge = null;
         if (hasDef)
@@ -310,7 +308,9 @@ public partial class ItemSlotControl : Control
         Color? cornerTint = null,
         bool clickable = true,
         string? qtyBadge = null,
-        string? tooltip = null)
+        string? tooltip = null,
+        EnchantmentDef? enchantment = null,
+        string? itemId = null)
     {
         Item = null;
         _enabled = clickable;
@@ -320,8 +320,9 @@ public partial class ItemSlotControl : Control
 
         var trimmed = PixelUiFactory.GetTrimmedTexture(iconTex);
         ApplyCenteredIcon(trimmed ?? iconTex);
-        _glowSpec = null;
-        _iconRect.Material = null;
+        var effects = ItemVisualEffects.Preview(itemId, enchantment, AllowSwing && trimmed != null);
+        _glowSpec = effects.Glow;
+        _iconRect.Material = ItemVisualEffects.GetMaterial(effects);
         _iconRect.Modulate = iconTint;
 
         _badges.Clear();

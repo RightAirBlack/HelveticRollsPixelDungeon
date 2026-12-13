@@ -16,7 +16,7 @@
     }
   ],
   "sprite_sheet_id": "base:items_sheet",
-  "icon_key": "throwing_stone",
+  "icon_key": "base:throwing_stone",
   "subcategory": "thrown",
   "default_action": "throw",
   "aspects": {

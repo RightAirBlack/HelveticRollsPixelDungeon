@@ -10,7 +10,7 @@
     "steel": 2
   },
   "sprite_sheet_id": "base:items_sheet",
-  "icon_key": "tomahawk",
+  "icon_key": "base:tomahawk",
   "tier": 4,
   "base_durability": 10,
   "stackable": true,

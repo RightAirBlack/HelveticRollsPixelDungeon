@@ -9,7 +9,7 @@
     "fiery": 1
   },
   "sprite_sheet_id": "base:items_sheet",
-  "icon_key": "stewed_meat",
+  "icon_key": "base:stewed_meat",
   "stackable": true,
   "identified": true,
   "tags": [

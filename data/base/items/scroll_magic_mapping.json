@@ -9,7 +9,7 @@
     "paper": 2
   },
   "sprite_sheet_id": "base:items_sheet",
-  "icon_key": "scroll_magic_mapping",
+  "icon_key": "base:scroll_magic_mapping",
   "stackable": true,
   "identifiable": true,
   "behaviors": [
@@ -19,5 +19,5 @@
       "params": {}
     }
   ],
-  "corner_icon_index": 39
+  "corner_icon_key": "base:scroll_magic_mapping"
 }

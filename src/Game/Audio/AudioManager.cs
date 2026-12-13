@@ -16,6 +16,7 @@ public partial class AudioManager : Node
     private readonly List<AudioStreamPlayer> _sfxPool = [];
     private AudioStreamPlayer _bgmPlayer = null!;
     private string? _currentBgmId;
+
     private bool _bgmStartPending;
     private GameSession? _boundSession;
     private readonly List<IDisposable> _subscriptions = [];
@@ -26,6 +27,16 @@ public partial class AudioManager : Node
     private float _sfxVolume01;
     private float _turnFlightAudioDelay;
     private int _sessionGeneration;
+
+    /// <summary>数据包替换后重新解析正在播放的 ID，防止同名曲目仍引用旧包。</summary>
+    internal void ReloadMusic()
+    {
+        if (_currentBgmId is not { } id) return;
+        _currentBgmId = null;
+        foreach (var path in _cache.Keys.Where(path => path.EndsWith(".ogg", StringComparison.OrdinalIgnoreCase)).ToArray())
+            _cache.Remove(path);
+        PlayBgm(id, _musicGain);
+    }
 
     public override void _Ready()
     {
@@ -47,7 +58,7 @@ public partial class AudioManager : Node
     }
 
     /// <summary>菜单、存档和选角共享一首主题曲，场景往返时保留播放位置。</summary>
-    public void PlayMenuMusic() => PlayBgm("theme_1", 0.5f);
+    public void PlayMenuMusic() => PlayBgm(BaseVisualIds.MenuTheme, 0.5f);
 
     /// <summary>静音时暂停已有曲目，静音期间切换的曲目在恢复音量后才开始播放。</summary>
     private void SyncVolumes()
@@ -86,7 +97,8 @@ public partial class AudioManager : Node
             _currentBgmId = null;
             _bgmStartPending = false;
 
-            var stream = string.IsNullOrWhiteSpace(bgmId) ? null : LoadAudio($"res://assets/music/{bgmId}.ogg");
+            var stream = bgmId != null && GameApp.Instance.Data.Database.Music.TryGet(bgmId, out var track)
+                ? LoadAudio(track.Path) : null;
             if (stream == null)
             {
                 if (!string.IsNullOrWhiteSpace(bgmId))
@@ -268,8 +280,11 @@ public partial class AudioManager : Node
     private AudioStream? LoadAudio(string resPath)
     {
         if (_cache.TryGetValue(resPath, out var cached)) return cached;
-        if (!ResourceLoader.Exists(resPath)) return null;
-        var loaded = ResourceLoader.Load<AudioStream>(resPath);
+        AudioStream? loaded;
+        if (resPath.StartsWith("user://", StringComparison.Ordinal))
+            loaded = Godot.FileAccess.FileExists(resPath) ? AudioStreamOggVorbis.LoadFromFile(resPath) : null;
+        else
+            loaded = ResourceLoader.Exists(resPath) ? ResourceLoader.Load<AudioStream>(resPath) : null;
         if (loaded != null) _cache[resPath] = loaded;
         return loaded;
     }

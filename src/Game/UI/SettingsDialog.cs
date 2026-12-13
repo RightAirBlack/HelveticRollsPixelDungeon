@@ -135,17 +135,17 @@ public partial class SettingsDialog : Control
         _panel.AddThemeStyleboxOverride("panel",
             PixelUiFactory.GetChromeStyle(ChromeType.TabSet, chromeScale));
 
-        BuildTabButtons(scale, landscape, panelW);
+        BuildTabButtons(scale, panelW);
     }
 
-    private void BuildTabButtons(int scale, bool landscape, float panelW)
+    private void BuildTabButtons(int scale, float panelW)
     {
         foreach (Node child in _tabBar.GetChildren()) child.QueueFree();
         _tabButtons.Clear();
 
         var tabIcons = new[]
         {
-            landscape ? UiIcon.DisplayLand : UiIcon.DisplayPort,
+            UiIcon.Display,
             UiIcon.Prefs,
             UiIcon.Keyboard,
             UiIcon.Data,

@@ -344,8 +344,8 @@ public partial class RankingsDialog : Control
             shieldBox.AddChild(flare);
         }
 
-        int sheetFrame = rec.Win ? PixelUiFactory.AmuletItemFrame : PixelUiFactory.TombItemFrame;
-        if (PixelUiFactory.GetItemSheetFrame(sheetFrame, 2) is { } shieldTex)
+        string sheetFrame = rec.Win ? BaseItemIds.Amulet : SpriteKeys.Tomb;
+        if (PixelUiFactory.GetItemSprite(sheetFrame, 2) is { } shieldTex)
         {
             var shieldImg = new TextureRect
             {
@@ -554,7 +554,7 @@ public partial class RankingsDialog : Control
         header.AddThemeConstantOverride("separation", 8);
         root.AddChild(header);
 
-        _itemInfoSlot = new ItemSlotControl(38f, 2);
+        _itemInfoSlot = new ItemSlotControl(38f, 2) { AllowSwing = true };
         header.AddChild(_itemInfoSlot);
 
         _itemInfoFallbackIcon = new TextureRect
@@ -647,7 +647,7 @@ public partial class RankingsDialog : Control
         heroRow.AddThemeConstantOverride("separation", 8);
         _detailBody.AddChild(heroRow);
 
-        string sheetPath = PixelUiFactory.ResolveHeroSpritePath(rec.HeroId);
+        var sheetPath = PixelUiFactory.ResolveHeroSheet(rec.HeroId);
         if (PixelUiFactory.GetHeroAvatar(sheetPath, rec.ArmorTier, 2) is { } avatar)
         {
             heroRow.AddChild(new TextureRect
@@ -712,15 +712,7 @@ public partial class RankingsDialog : Control
         scoreVal.AddThemeFontSizeOverride("font_size", 14);
         scoreRow.AddChild(scoreVal);
 
-        var infoTex = PixelUiFactory.GetIcon(UiIcon.Info, 2);
-        var infoBtn = new TextureButton
-        {
-            TextureNormal = infoTex,
-            CustomMinimumSize = infoTex?.GetSize() ?? new Vector2(28f, 28f),
-            StretchMode = TextureButton.StretchModeEnum.KeepCentered,
-            TextureFilter = TextureFilterEnum.Nearest,
-            MouseDefaultCursorShape = CursorShape.PointingHand
-        };
+        var infoBtn = PixelUiFactory.CreateIconButton(UiIcon.Info, 2);
         infoBtn.Pressed += () => OpenScoreBreakdown(rec);
         scoreRow.AddChild(infoBtn);
 
@@ -872,7 +864,7 @@ public partial class RankingsDialog : Control
             var btn = new Button
             {
                 Text = _app.Text(badge.NameKey),
-                Icon = PixelUiFactory.GetIcon(UiIcon.Badges, Math.Clamp(chromeScale, 2, 3)),
+                Icon = PixelUiFactory.GetBadgeIcon(badge, Math.Clamp(chromeScale, 2, 3)),
                 Alignment = HorizontalAlignment.Left,
                 SizeFlagsHorizontal = SizeFlags.ExpandFill,
                 CustomMinimumSize = new Vector2(0f, 38f),
@@ -1054,7 +1046,7 @@ public partial class RankingsDialog : Control
     {
         _itemInfoSlot.Visible = false;
         _itemInfoFallbackIcon.Visible = true;
-        _itemInfoFallbackIcon.Texture = PixelUiFactory.GetIcon(UiIcon.Badges, 2);
+        _itemInfoFallbackIcon.Texture = PixelUiFactory.GetBadgeIcon(badge, 2);
         _itemInfoTitle.Text = _app.Text(badge.NameKey);
         _itemInfoTitle.AddThemeColorOverride("font_color", new Color(1f, 0.88f, 0.40f));
         _itemInfoBody.SetRichText($"${badge.DescriptionKey}");

@@ -7,7 +7,7 @@
   "tags": [
     "deferred"
   ],
-  "icon_key": "deferred_damage",
+  "icon_key": "base:deferred_damage",
   "behaviors": [
     {
       "behavior_id": "deferred_damage",

@@ -7,7 +7,7 @@
     "developer"
   ],
   "sprite_sheet_id": "base:items_sheet",
-  "icon_key": "dev_cell",
+  "icon_key": "base:dev_cell",
   "identified": true,
   "can_drop": false,
   "can_throw": false,

@@ -84,7 +84,7 @@ public sealed partial class GameSession
         string cat = item.Def.Category;
         if (cat == ItemCategories.Food)
         {
-            Events.Publish(new SpellSpriteEvent(Hero.Id, "food"));
+            Events.Publish(new SpellSpriteEvent(Hero.Id, SpriteKeys.SpellFood));
             Events.Publish(new ItemVisualActionEvent(Hero.Id, item.Def.Id, "eat", Hero.Position, "eat"));
         }
         else if (cat == ItemCategories.Potion)

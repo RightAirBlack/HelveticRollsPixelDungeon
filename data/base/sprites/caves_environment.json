@@ -1,0 +1,112 @@
+[
+  {
+    "id": "base:caves_terrain",
+    "texture_path": "res://assets/environment/caves/terrain_tiles.png",
+    "water_texture": "res://assets/environment/caves/water.png",
+    "facility_sprites": {
+      "base:door_sideways_closed": "base:caves_door_sideways_closed",
+      "base:door_sideways_locked": "base:caves_door_sideways_locked",
+      "base:door_sideways_crystal": "base:caves_door_sideways_crystal",
+      "base:door_closed": "base:caves_door_closed",
+      "base:door_open": "base:caves_door_open",
+      "base:door_locked": "base:caves_door_locked",
+      "base:door_crystal": "base:caves_door_crystal",
+      "base:high_grass": "base:caves_high_grass",
+      "base:high_grass_alt": "base:caves_high_grass_alt",
+      "base:furrowed_grass": "base:caves_furrowed_grass",
+      "base:furrowed_grass_alt": "base:caves_furrowed_grass_alt",
+      "base:statue": "base:caves_statue",
+      "base:statue_sp": "base:caves_statue_sp",
+      "base:barricade": "base:caves_barricade",
+      "base:alchemy_pot": "base:caves_alchemy_pot",
+      "base:region_deco": "base:caves_region_deco",
+      "base:region_deco_alt": "base:caves_region_deco_alt"
+    },
+    "copy_from": "base:sewers_terrain"
+  },
+  {
+    "id": "base:caves_door_sideways_closed",
+    "copy_from": "base:door_sideways_closed",
+    "texture_path": "res://assets/environment/caves/facilities/door_sideways_closed.png"
+  },
+  {
+    "id": "base:caves_door_sideways_locked",
+    "copy_from": "base:door_sideways_locked",
+    "texture_path": "res://assets/environment/caves/facilities/door_sideways_locked.png"
+  },
+  {
+    "id": "base:caves_door_sideways_crystal",
+    "copy_from": "base:door_sideways_crystal",
+    "texture_path": "res://assets/environment/caves/facilities/door_sideways_crystal.png"
+  },
+  {
+    "id": "base:caves_door_closed",
+    "copy_from": "base:door_closed",
+    "texture_path": "res://assets/environment/caves/facilities/door_closed.png"
+  },
+  {
+    "id": "base:caves_door_open",
+    "copy_from": "base:door_open",
+    "texture_path": "res://assets/environment/caves/facilities/door_open.png"
+  },
+  {
+    "id": "base:caves_door_locked",
+    "copy_from": "base:door_locked",
+    "texture_path": "res://assets/environment/caves/facilities/door_locked.png"
+  },
+  {
+    "id": "base:caves_door_crystal",
+    "copy_from": "base:door_crystal",
+    "texture_path": "res://assets/environment/caves/facilities/door_crystal.png"
+  },
+  {
+    "id": "base:caves_high_grass",
+    "copy_from": "base:high_grass",
+    "texture_path": "res://assets/environment/caves/facilities/high_grass.png"
+  },
+  {
+    "id": "base:caves_high_grass_alt",
+    "copy_from": "base:high_grass_alt",
+    "texture_path": "res://assets/environment/caves/facilities/high_grass_alt.png"
+  },
+  {
+    "id": "base:caves_furrowed_grass",
+    "copy_from": "base:furrowed_grass",
+    "texture_path": "res://assets/environment/caves/facilities/furrowed_grass.png"
+  },
+  {
+    "id": "base:caves_furrowed_grass_alt",
+    "copy_from": "base:furrowed_grass_alt",
+    "texture_path": "res://assets/environment/caves/facilities/furrowed_grass_alt.png"
+  },
+  {
+    "id": "base:caves_statue",
+    "copy_from": "base:statue",
+    "texture_path": "res://assets/environment/caves/facilities/statue.png"
+  },
+  {
+    "id": "base:caves_statue_sp",
+    "copy_from": "base:statue_sp",
+    "texture_path": "res://assets/environment/caves/facilities/statue_sp.png"
+  },
+  {
+    "id": "base:caves_barricade",
+    "copy_from": "base:barricade",
+    "texture_path": "res://assets/environment/caves/facilities/barricade.png"
+  },
+  {
+    "id": "base:caves_alchemy_pot",
+    "copy_from": "base:alchemy_pot",
+    "texture_path": "res://assets/environment/caves/facilities/alchemy_pot.png"
+  },
+  {
+    "id": "base:caves_region_deco",
+    "copy_from": "base:region_deco",
+    "texture_path": "res://assets/environment/caves/facilities/region_deco.png"
+  },
+  {
+    "id": "base:caves_region_deco_alt",
+    "copy_from": "base:region_deco_alt",
+    "texture_path": "res://assets/environment/caves/facilities/region_deco_alt.png"
+  }
+]

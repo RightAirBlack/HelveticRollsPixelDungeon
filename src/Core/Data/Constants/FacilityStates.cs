@@ -1,6 +1,6 @@
 namespace HelveticRolls.Core.Data;
 
-/// <summary>设施状态、帧名与侧向门的状态前缀。</summary>
+/// <summary>设施状态与侧向门的状态前缀。图集帧 ID 独立于状态名。</summary>
 public static class FacilityStates
 {
     public const string Closed = "closed";

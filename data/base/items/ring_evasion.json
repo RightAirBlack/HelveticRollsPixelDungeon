@@ -8,11 +8,11 @@
     "gold": 1
   },
   "sprite_sheet_id": "base:items_sheet",
-  "icon_key": "ring_evasion",
+  "icon_key": "base:ring_evasion",
   "equip_slot": "Ring",
   "identifiable": true,
   "stat_bonuses": {
     "base:evasion": 2
   },
-  "corner_icon_index": 4
+  "corner_icon_key": "base:ring_evasion"
 }

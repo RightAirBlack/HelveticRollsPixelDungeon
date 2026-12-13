@@ -9,7 +9,7 @@
     "inorganic": 2
   },
   "sprite_sheet_id": "base:items_sheet",
-  "icon_key": "stone_blink",
+  "icon_key": "base:stone_blink",
   "stackable": true,
   "identified": true,
   "behaviors": [
