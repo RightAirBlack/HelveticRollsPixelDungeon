@@ -116,6 +116,9 @@ public sealed record SavedMob
     public double TickRemainder { get; init; }
     public List<SavedItem> AttachedMissiles { get; init; } = [];
     public MobState State { get; init; }
+    public string? CurrentTargetId { get; init; }
+    public string? RecentlyAttackedById { get; init; }
+    public bool Alerted { get; init; }
     public GridPoint? WanderTarget { get; init; }
     public GridPoint? LastKnownHero { get; init; }
     public bool SeesHero { get; init; }

@@ -39,9 +39,23 @@ public abstract class Character : Actor
     public IReadOnlyList<Buff> Buffs => _buffs.AsReadOnly();
     internal double Stat(string id) => Stats.GetFinal(DataCategories.BasePrefix + id);
     internal bool HasTag(string tag) => _buffs.Any(b => b.Def.Tags.Contains(tag));
-    internal void RefreshVision() => _fieldOfView = this is Hero
-        ? ShadowcastFov.Compute(Map!, Position, HeroVisionRadius())
-        : ShadowcastFov.Scan(Map!, Position, (int)Stats.GetFinal(BaseStatIds.ViewDistance));
+    private (LevelMap Map, GridPoint Origin, int Radius, long Revision)? _lastScan;
+
+    /// <summary>英雄视野同步探索记录。怪物静止且遮挡未变时复用可见格，角色位置和隐身仍逐回合判定。</summary>
+    internal void RefreshVision()
+    {
+        var map = Map!;
+        if (this is Hero)
+        {
+            _fieldOfView = ShadowcastFov.Compute(map, Position, HeroVisionRadius());
+            return;
+        }
+        int radius = HasTag(DefTags.Blind) ? 1 : (int)Stats.GetFinal(BaseStatIds.ViewDistance);
+        var scan = (map, Position, radius, map.VisionRevision);
+        if (_lastScan == scan) return;
+        _fieldOfView = ShadowcastFov.Scan(map, Position, radius);
+        _lastScan = scan;
+    }
 
     private static bool AffectsVision(Buff buff) => buff.Def.Id is BaseBuffIds.Light or BaseBuffIds.Blindness
         || buff.Def.Tags.Any(t => t is DefTags.Illuminated or DefTags.Blind)
@@ -193,7 +207,11 @@ public abstract class Character : Actor
         Stats.SetBase(BaseStatIds.Hp, Hp - delta);
         IsAlive = Hp > 0;
         bool died = !IsAlive;
-        if (!died && this is Mob mob && source != null) mob.AlertOnDamage(source);
+        if (!died && this is Mob mob)
+        {
+            if (source != null) mob.AlertOnDamage(source);
+            else if (mob.State == MobState.Sleeping) mob.Alerted = true;
+        }
         Session.Events.Publish(new HealthChangedEvent(Id, -delta, cause));
         // Break frost encasement on physical hits and leave brief chill behind.
         if (delta > 0 && IsAlive && cause is "melee" or "throw" or "gun" or "blast" or "trap")

@@ -218,12 +218,6 @@
       "max_depth": 5
     },
     {
-      "item_id": "base:scroll_mirror_image",
-      "weight": 4,
-      "min_depth": 1,
-      "max_depth": 5
-    },
-    {
       "item_id": "base:scroll_recharging",
       "weight": 4,
       "min_depth": 1,

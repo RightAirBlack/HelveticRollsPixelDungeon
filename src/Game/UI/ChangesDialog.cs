@@ -665,7 +665,7 @@ public partial class ChangesDialog : Control
         {
             string spriteId = entry.IconKey;
             if (_app.Data.Database.Sprites.TryGet(spriteId, out var mobSheet))
-                return _app.Textures.GetIdleFrame(mobSheet);
+                return _app.MobSprites.Preview(mobSheet, trim: false);
         }
 
         if (entry.IconType == ChangelogIconTypes.Icon && PixelUiFactory.GetIcon(entry.IconKey, iconScale) is { } icon)

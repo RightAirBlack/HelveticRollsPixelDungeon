@@ -17,6 +17,7 @@ public class DungeonCombatTests
         game.Hero.Stats.SetBase("base:accuracy", 0);
         List<CombatEvent> blows = [];
         game.Events.Subscribe<CombatEvent>(e => { if (e.AttackerId == game.Hero.Id) blows.Add(e); });
+        rat.Beckon(game.Hero.Position);
         Assert.True(game.Execute(new WaitCommand()));
         Assert.Equal(TerrainType.OpenDoor, game.Map[rat.Position]);
         Assert.True(game.Execute(new MoveCommand(rat.Position - game.Hero.Position)));

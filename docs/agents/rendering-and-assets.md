@@ -15,6 +15,8 @@
 
 ## 精灵表与动画状态机
 
+- **怪物精灵**统一通过 `GameApp.MobSprites` 渲染。地图使用 `Frame` 解析动作帧，UI（含图鉴、检视、攻击按钮、开发者放置、更新日志和富文本）使用 `Preview` 获取共享待机纹理。常驻外观在 `MobSpriteRenderer.Frame` 处理，受击、死亡淡出和蓄力预警由地图驱动。UI 按整段待机帧的可见区域并集裁剪，直接绑定返回的纹理，避免截取单帧。
+
 - 贴图加载与按帧切分由 `src/Game/Bootstrap/ModTextureLoader.cs` 缓存；具体贴图坐标、转换工具和目录结构见 [`../assets_guide_for_codex.md`](../assets_guide_for_codex.md) 和 [`../asset_catalog.json`](../asset_catalog.json)。
 - **英雄精灵**（`data/base/sprites/warrior.json` 的 `base:warrior_sprite`）：`warrior.png` 为 `21×8` 帧网格（单帧 `12×15`），行偏移为 `tier * 21`（由 `hero.Inventory.Equipped(EquipmentSlot.Armor)` 决定）。
 - **状态机**：支持 `idle`、`run`、`attack`、`zap`、`operate`、`fly`、`read`、`die` 及 `base:goo_sprite` 的 `pumpAttack`。一次性动作播完后自动回退到 `run` 或 `idle`。

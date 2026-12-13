@@ -16,7 +16,7 @@ internal static class InfoSprites
     public static Texture2D? Mob(GameApp app, MobDef def)
     {
         if (def.SpriteSheetId is not { } id || !app.Data.Database.Sprites.TryGet(id, out var sheet)) return Trim(null);
-        return Trim(app.Textures.GetIdleFrame(sheet));
+        return app.MobSprites.Preview(sheet) ?? Trim(null);
     }
 
     public static Texture2D? Facility(GameApp app, FacilityInstance facility)

@@ -14,7 +14,7 @@ public partial class MainMenuController : Control
 
     private VBoxContainer _buttonsBox = null!;
     private readonly List<HBoxContainer> _buttonRows = [];
-    private readonly List<(Button Button, UiIcon Icon)> _menuButtons = [];
+    private readonly Dictionary<Button, (UiIcon Icon, HBoxContainer Row, TextureRect Image, Label Caption)> _menuButtons = [];
     private Button _playButton = null!;
     private Button _rankingsButton = null!;
     private Button _journalButton = null!;
@@ -158,7 +158,6 @@ public partial class MainMenuController : Control
 
         if (GamePlatform.IsDesktop)
         {
-            // Desktop uses top-right ExitButton; arrange 7 buttons as 1 full row + 3 dual rows.
             AddButtonRow(_playButton);
             AddButtonRow(_rankingsButton, _journalButton);
             AddButtonRow(_changesButton, _settingsButton);
@@ -222,16 +221,53 @@ public partial class MainMenuController : Control
 
     private Button CreateMenuButton(UiIcon icon)
     {
-        var btn = new Button
+        var btn = new Button();
+        var row = new HBoxContainer
         {
-            CustomMinimumSize = new Vector2(220f, 52f),
-            Icon = PixelUiFactory.GetIcon(icon, scale: 2),
-            IconAlignment = HorizontalAlignment.Left
+            Alignment = BoxContainer.AlignmentMode.Center,
+            MouseFilter = MouseFilterEnum.Ignore
         };
-        btn.AddThemeFontSizeOverride("font_size", 20);
-        PixelUiFactory.ApplyButtonChrome(btn, ChromeType.GreyButtonTr, scale: 3, padX: 14, padY: 10);
-        _menuButtons.Add((btn, icon));
+        btn.AddChild(row);
+        row.SetAnchorsAndOffsetsPreset(LayoutPreset.FullRect);
+        var image = new TextureRect
+        {
+            StretchMode = TextureRect.StretchModeEnum.KeepCentered,
+            TextureFilter = TextureFilterEnum.Nearest,
+            MouseFilter = MouseFilterEnum.Ignore
+        };
+        var caption = new Label
+        {
+            VerticalAlignment = VerticalAlignment.Center,
+            MouseFilter = MouseFilterEnum.Ignore
+        };
+        row.AddChild(image);
+        row.AddChild(caption);
+        btn.MouseEntered += () => caption.AddThemeColorOverride("font_color", btn.GetThemeColor("font_hover_color"));
+        btn.MouseExited += () => caption.RemoveThemeColorOverride("font_color");
+        _menuButtons.Add(btn, (icon, row, image, caption));
         return btn;
+    }
+
+    /// <summary>图标和标题作为一组居中，较长的译文只在超出按钮内宽时缩小。</summary>
+    /// <param name="button">标题页按钮。</param>
+    /// <param name="size">当前行分配给按钮的尺寸。</param>
+    /// <param name="iconScale">图标的整数像素倍率。</param>
+    /// <param name="fontSize">目标字号。</param>
+    private void LayoutMenuButton(Button button, Vector2 size, int iconScale, int fontSize)
+    {
+        var (icon, row, image, caption) = _menuButtons[button];
+        PixelUiFactory.ApplyButtonChrome(button, ChromeType.GreyButtonTr,
+            GamePlatform.IsAndroid ? iconScale : 3, padX: 14, padY: 10);
+        button.CustomMinimumSize = size;
+        image.Texture = PixelUiFactory.GetIcon(icon, iconScale);
+        int gap = 2 * iconScale;
+        row.AddThemeConstantOverride("separation", gap);
+        float textWidth = size.X - (image.Texture?.GetWidth() ?? 0) - gap - 4 * iconScale;
+        var font = caption.GetThemeFont("font");
+        while (fontSize > 12 && font.GetStringSize(caption.Text, HorizontalAlignment.Left, -1, fontSize).X > textWidth)
+            fontSize--;
+        caption.AddThemeFontSizeOverride("font_size", fontSize);
+        caption.AddThemeConstantOverride("outline_size", Math.Max(2, iconScale - 1));
     }
 
     private void LayoutTitleStage()
@@ -283,29 +319,29 @@ public partial class MainMenuController : Control
 
         int fontSize = Math.Clamp((int)MathF.Round(btnH * 0.42f), 14, 21);
         int menuIconScale = Math.Clamp((int)MathF.Floor((btnH - 12f) / 16f), 2, 3);
-        foreach (var (btn, icon) in _menuButtons)
-            btn.Icon = PixelUiFactory.GetIcon(icon, menuIconScale);
-
-        _buttonsBox.AddThemeConstantOverride("separation", vGap);
-        foreach (var row in _buttonRows)
-        {
-            row.AddThemeConstantOverride("separation", 8);
-            int cols = row.GetChildCount();
-            float cellW = MathF.Floor((areaW - 8f * Math.Max(0, cols - 1)) / Math.Max(1, cols));
-            foreach (Node child in row.GetChildren())
-            {
-                if (child is Button b)
-                {
-                    b.CustomMinimumSize = new Vector2(cellW, btnH);
-                    b.AddThemeFontSizeOverride("font_size", fontSize);
-                }
-            }
-        }
+        LayoutButtonRows(areaW, btnH, vGap, 8, menuIconScale, fontSize);
 
         float totalH = rowCount * btnH + (rowCount - 1) * vGap;
         float gridY = topRegion + MathF.Max(4f, (availH - totalH) * 0.42f);
         _buttonsBox.Position = new Vector2((viewSize.X - areaW) * 0.5f, gridY);
         _buttonsBox.Size = new Vector2(areaW, totalH);
+    }
+
+    private void LayoutButtonRows(float width, float height, int rowGap, int columnGap, int iconScale, int fontSize)
+    {
+        _buttonsBox.AddThemeConstantOverride("separation", rowGap);
+        foreach (var row in _buttonRows)
+        {
+            row.AddThemeConstantOverride("separation", columnGap);
+            int cols = row.GetChildCount();
+            if (cols == 0) continue;
+            float cellW = MathF.Floor((width - columnGap * (cols - 1)) / cols);
+            foreach (Node child in row.GetChildren())
+            {
+                if (child is Button b)
+                    LayoutMenuButton(b, new Vector2(cellW, height), iconScale, fontSize);
+            }
+        }
     }
 
 
@@ -323,30 +359,20 @@ public partial class MainMenuController : Control
         _portraitRankingsRow.Visible = !landscape;
 
         int rows = landscape ? 4 : 5;
-        float width = MathF.Min(view.X - 32, landscape ? MathF.Max(760, 240 * scale) : view.X * 0.92f);
-        float available = view.Y - top - 48;
-        int gap = (int)Math.Clamp(available / (rows * 9), 6, 18);
-        float height = MathF.Floor(MathF.Min((available - gap * (rows - 1)) / rows,
-            MathF.Max(64, scale * (landscape ? 24 : 28))));
-        int iconScale = Math.Clamp((int)((height - 16) / 16), 2, 5);
-        int fontSize = Math.Clamp((int)(height * 0.36f), 22, 42);
         _versionLabel.AddThemeFontSizeOverride("font_size", Math.Clamp(scale * 5, 16, 24));
-        _buttonsBox.AddThemeConstantOverride("separation", gap);
-        foreach (var (button, icon) in _menuButtons)
-        {
-            var row = (HBoxContainer)button.GetParent();
-            row.AddThemeConstantOverride("separation", gap);
-            float cell = row.GetChildCount() == 1 ? width : MathF.Floor((width - gap) / 2);
-            button.Icon = PixelUiFactory.GetIcon(icon, iconScale);
-            button.CustomMinimumSize = new Vector2(cell, height);
-            float textWidth = cell - (button.Icon?.GetWidth() ?? 0) - 40;
-            var font = button.GetThemeFont("font");
-            int fit = fontSize;
-            while (fit > 16 && font.GetStringSize(button.Text, HorizontalAlignment.Left, -1, fit).X > textWidth) fit--;
-            button.AddThemeFontSizeOverride("font_size", fit);
-        }
+        // 参考图以 20 像素为一行，列距 2、行距 4。先预留版本号和顶部间隔，再按短边约束缩放。
+        float available = view.Y - top - MathF.Max(48, _versionLabel.GetCombinedMinimumSize().Y + 20);
+        float designWidth = landscape ? 234 : 133;
+        float unit = MathF.Min(view.X / (designWidth + 2), available / (rows * 24));
+        int height = Math.Max(1, (int)MathF.Floor(20 * unit));
+        int rowGap = (int)MathF.Round(4 * unit);
+        int columnGap = (int)MathF.Round(2 * unit);
+        float width = MathF.Floor(landscape ? designWidth * unit : view.X - 2 * unit);
+        int iconScale = Math.Max(1, (int)MathF.Round(unit));
+        int fontSize = (int)MathF.Round(9 * unit);
+        LayoutButtonRows(width, height, rowGap, columnGap, iconScale, fontSize);
 
-        float total = rows * height + (rows - 1) * gap;
+        float total = rows * height + (rows - 1) * rowGap;
         _buttonsBox.Size = new Vector2(width, total);
         _buttonsBox.Position = new Vector2((view.X - width) * 0.5f, top + (available - total) * 0.5f).Round();
     }
@@ -389,16 +415,23 @@ public partial class MainMenuController : Control
     {
         bool hasAnySave = _app.Saves.ListSlots().Any(s => s.Exists && !s.IsCorrupted);
         _versionLabel.Text = _app.AppVersion;
-        _playButton.Text = hasAnySave ? _app.Text("ui.menu.continue") : _app.Text("ui.menu.start");
-        _rankingsButton.Text = _app.Text("ui.menu.rankings");
-        _journalButton.Text = _app.Text("ui.menu.journal");
-        _changesButton.Text = _app.Text("ui.menu.changes");
-        _settingsButton.Text = _app.Text("ui.menu.settings");
-        _modsButton.Text = _app.Text("ui.menu.mods");
-        _aboutButton.Text = _app.Text("ui.menu.about");
+        SetCaption(_playButton, hasAnySave ? "ui.menu.continue" : "ui.menu.start");
+        SetCaption(_rankingsButton, "ui.menu.rankings");
+        SetCaption(_journalButton, "ui.menu.journal");
+        SetCaption(_changesButton, "ui.title.changes");
+        SetCaption(_settingsButton, "ui.title.settings");
+        SetCaption(_modsButton, "ui.title.mods");
+        SetCaption(_aboutButton, "ui.menu.about");
         if (_quitButton != null)
-            _quitButton.Text = _app.Text("ui.menu.quit");
+            SetCaption(_quitButton, "ui.menu.quit");
         if (_rankingsDialog.Visible) _rankingsDialog.Refresh();
         if (_journalDialog.Visible) _journalDialog.Refresh();
+
+        void SetCaption(Button button, string key)
+        {
+            string text = _app.Text(key);
+            _menuButtons[button].Caption.Text = text;
+            button.AccessibilityName = text;
+        }
     }
 }

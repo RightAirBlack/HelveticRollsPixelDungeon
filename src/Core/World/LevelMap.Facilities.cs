@@ -192,13 +192,16 @@ public sealed partial class LevelMap
     }
 
     internal (GridPoint Origin, int Radius)? LastView { get; set; }
+    internal long VisionRevision { get; private set; }
     internal IReadOnlySet<GridPoint> CurrentView { get; set; } = new HashSet<GridPoint>();
 
     private void RefreshVisibility(GridPoint pos, bool wasOpaque)
     {
         // 门开启或草被踩平后，通行直接读取新状态。遮挡变化只重算已观察过的当前视野，
         // 保留 Explored 历史；生成阶段尚无观察者，不提前揭开迷雾。
-        if (LastView is {} view && wasOpaque != BlocksVision(pos))
+        if (wasOpaque == BlocksVision(pos)) return;
+        VisionRevision++;
+        if (LastView is {} view)
             ShadowcastFov.Compute(this, view.Origin, view.Radius);
     }
 }

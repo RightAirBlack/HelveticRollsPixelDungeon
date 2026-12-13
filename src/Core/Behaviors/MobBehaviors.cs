@@ -11,11 +11,10 @@ internal sealed class SleepingAi : IMobBehavior
     public bool TakeTurn(Mob mob, JsonElement p)
     {
         if (mob.State != MobState.Sleeping) return false;
-        if (!mob.Notices(1) && !mob.Alerted) return true;
+        if (!mob.Alerted && !mob.Buffs.Any(b => b.Def.IsNegative)
+            && !mob.Notices(p.TryGetNumber(BehaviorParameters.DistanceFactor, 1))) return true;
 
-        if (mob.VisibleTarget != null || mob.Alerted && mob.LastKnownTarget != null) mob.Notice();
-        else mob.State = MobState.Wandering;
-        mob.Alerted = false;
+        mob.Notice();
         mob.ActionCost = p.TryGetNumber(BehaviorParameters.WakeCost, 1);
         return true;
     }
@@ -29,8 +28,7 @@ internal sealed class PassiveAi : IMobBehavior
         if (mob.RecentlyAttackedBy is { IsAlive: true } attacker && p.ValueKind == JsonValueKind.Object
             && p.TryGetProperty(BehaviorParameters.WakeOnDamage, out var wake) && wake.GetBoolean())
         {
-            mob.State = MobState.Hunting;
-            mob.LastKnownTarget = attacker.Position;
+            mob.StartHunting(attacker, mob.LastKnownTarget ?? attacker.Position);
             return false;
         }
         return true;
@@ -41,50 +39,63 @@ internal sealed class FleeingAi : IMobBehavior
 {
     public bool TakeTurn(Mob mob, JsonElement p)
     {
-        bool afraid = mob.HasTag(DefTags.Terror) || mob.HasTag(DefTags.Terrified) || mob.HasTag(DefTags.Dread);
-        bool lowHp = mob.Hp <= mob.MaxHp * p.TryGetNumber(BehaviorParameters.FleeFraction, 0);
-        if (mob.State != MobState.Fleeing && !afraid && !(lowHp && mob.VisibleTarget != null))
-            return false;
+        if (mob.State == MobState.Passive) return false;
+        bool afraid = mob.Afraid;
+        double fraction = p.TryGetNumber(BehaviorParameters.FleeFraction, 0);
+        bool lowHp = fraction > 0 && mob.Hp <= mob.MaxHp * fraction;
+        if (!afraid && mob.State != MobState.Fleeing &&
+            !(mob.State == MobState.Hunting && lowHp && mob.VisibleTarget != null)) return false;
 
+        mob.State = MobState.Fleeing;
+        mob.ChargeRemaining = 0;
         var enemy = mob.VisibleTarget;
-        bool inSight = enemy != null;
         if (enemy != null) mob.LastKnownTarget = enemy.Position;
         if (mob.LastKnownTarget is not { } threat)
         {
-            if (mob.State == MobState.Fleeing) mob.State = MobState.Wandering;
-            return afraid;
+            if (!afraid) mob.LoseTarget();
+            return true;
         }
-        mob.State = MobState.Fleeing;
+
         int distance = Math.Max(1, (int)mob.Position.ChebyshevDistance(threat));
-        if (!inSight && 1 + mob.Session.Random.NextInt(distance) >= 6)
+        if (enemy == null && !afraid && (mob.CurrentTarget == null ||
+            1 + mob.Session.Random.NextInt(distance) >= p.TryGetInt(BehaviorParameters.EscapeDistance, 6)))
         {
-            mob.LastKnownTarget = null;
-            mob.State = MobState.Wandering;
+            mob.LoseTarget();
             return true;
         }
         if (mob.GetFurther(threat) || afraid) return true;
-        mob.State = inSight ? MobState.Hunting : MobState.Wandering;
+        if (enemy == null) mob.LoseTarget();
+        else mob.StartHunting(enemy, enemy.Position);
         return false;
     }
 }
 
 internal sealed class HuntingAi : IMobBehavior
 {
+    /// <summary>只向已知位置追击。遭遇阻挡时至多改选一次，避免多个不可达目标之间递归切换。</summary>
+    /// <param name="mob">正在追猎的怪物。</param>
+    /// <param name="p">本次追猎行为的参数。</param>
+    /// <returns>本行为是否消耗本次行动。</returns>
     public bool TakeTurn(Mob mob, JsonElement p)
     {
         if (mob.State != MobState.Hunting) return false;
-        if (mob.VisibleTarget is { } target)
+        for (int attempt = 0; attempt < 2; attempt++)
         {
-            mob.LastKnownTarget = target.Position;
-            if (mob.Position.ChebyshevDistance(target.Position) <= p.TryGetInt(BehaviorParameters.AttackRange, 1))
-                mob.ActionCost = mob.Session.Combat.Melee(mob, target);
-            else
-                mob.GetCloser(target.Position);
-            return true;
+            var target = mob.VisibleTarget;
+            if (target != null)
+            {
+                mob.LastKnownTarget = target.Position;
+                if (mob.CanReach(target, p.TryGetInt(BehaviorParameters.AttackRange, 1)))
+                {
+                    mob.ActionCost = mob.Session.Combat.Melee(mob, target);
+                    return true;
+                }
+            }
+            if (mob.LastKnownTarget is { } goal && mob.GetCloser(goal)) return true;
+            if (attempt == 0 && mob.TryRetarget()) continue;
+            if (target == null) mob.LoseTarget();
+            break;
         }
-        if (mob.LastKnownTarget is { } goal && mob.GetCloser(goal) && mob.Position != goal) return true;
-        mob.LastKnownTarget = null;
-        mob.State = MobState.Wandering;
         return true;
     }
 }
@@ -94,17 +105,14 @@ internal sealed class WanderingAi : IMobBehavior
     public bool TakeTurn(Mob mob, JsonElement p)
     {
         if (mob.State != MobState.Wandering) return false;
-        if (mob.Notices(0.5))
+        if (mob.Notices(p.TryGetNumber(BehaviorParameters.DistanceFactor, 0.5)))
         {
             mob.Notice();
-            mob.Alerted = false;
             return false;
         }
 
-        mob.Alerted = false;
-        if (mob.WanderTarget == mob.Position) mob.WanderTarget = null;
-        mob.WanderTarget ??= mob.ChooseWanderTarget();
-        if (mob.WanderTarget is { } goal && !mob.GetCloser(goal)) mob.WanderTarget = null;
+        if (mob.WanderTarget is not { } goal || !mob.GetCloser(goal))
+            mob.WanderTarget = mob.ChooseWanderTarget();
         return true;
     }
 }
@@ -124,39 +132,50 @@ internal sealed class WaterHealAi : IMobBehavior
     }
 }
 
-/// <summary>粘咕泵气蓄力重击模块：在近程范围触发两回合蓄力预警与范围重击。</summary>
+/// <summary>粘咕近身时概率蓄力，半血后更频繁。蓄力期间失去射线或超出范围立即取消并恢复追击。</summary>
 internal sealed class GooPumpChargeAi : IMobBehavior
 {
     public bool TakeTurn(Mob mob, JsonElement p)
     {
         var session = mob.Session;
-        var target = mob.CurrentTarget;
-        int radius = p.Int(BehaviorParameters.Radius);
-
-        if (mob.ChargeRemaining > 0)
+        var target = mob.VisibleTarget;
+        int radius = Math.Min(p.Int(BehaviorParameters.Radius), Math.Max(session.Map.Width, session.Map.Height));
+        if (mob.IsCharging)
         {
+            if (mob.State != MobState.Hunting || target == null || !mob.CanReach(target, radius))
+            {
+                mob.ChargeRemaining = 0;
+                if (mob.CurrentTarget is { } escaped)
+                    session.Events.Publish(new CombatEvent(mob.Id, escaped.Id, false, false, 0, "boss.evaded", "pumped_up"));
+                return false;
+            }
+            mob.LastKnownTarget = target.Position;
             if (--mob.ChargeRemaining == 0)
             {
-                bool hits = target != null && mob.CanSee(target) && mob.Position.ChebyshevDistance(target.Position) <= radius;
-                if (hits)
-                    session.Combat.Strike(mob, target!, session.Random.NextInt(p.Int(BehaviorParameters.Min), p.Int(BehaviorParameters.Max) + 1),
-                        "pumped_up", messageKey: "boss.stomp");
-                else if (target != null)
-                    session.Events.Publish(new CombatEvent(mob.Id, target.Id, false, false, 0, "boss.evaded", "pumped_up"));
-                mob.ChargeCooldown = p.Int(BehaviorParameters.Cooldown);
+                session.Combat.Strike(mob, target, session.Random.NextInt(p.Int(BehaviorParameters.Min), p.Int(BehaviorParameters.Max) + 1),
+                    "pumped_up", messageKey: "boss.stomp");
+                mob.ChargeCooldown = p.TryGetInt(BehaviorParameters.Cooldown, 0);
             }
             return true;
         }
 
-        if (mob.ChargeCooldown > 0) mob.ChargeCooldown--;
-        else if (mob.State == MobState.Hunting && target != null && mob.CanSee(target) && mob.Position.ChebyshevDistance(target.Position) <= radius)
+        if (mob.ChargeCooldown > 0)
         {
-            mob.ChargeRemaining = p.Int(BehaviorParameters.ChargeTurns);
-            session.Events.Publish(new BossChargeEvent(mob.Id, mob.Position, radius, mob.ChargeRemaining, "boss.charge"));
-            return true;
+            mob.ChargeCooldown--;
+            return false;
         }
+        if (mob.State != MobState.Hunting || target == null
+            || !mob.CanReach(target, p.TryGetInt(BehaviorParameters.StartRange, radius))) return false;
 
-        return false;
+        double chance = p.TryGetNumber(BehaviorParameters.Chance, 1);
+        if (mob.Hp <= mob.MaxHp * p.TryGetNumber(BehaviorParameters.LowHpFraction, 0.5))
+            chance = p.TryGetNumber(BehaviorParameters.LowHpChance, chance);
+        if (!session.Random.Chance(chance)) return false;
+
+        mob.LastKnownTarget = target.Position;
+        mob.ChargeRemaining = p.Int(BehaviorParameters.ChargeTurns);
+        session.Events.Publish(new BossChargeEvent(mob.Id, mob.Position, radius, mob.ChargeRemaining, "boss.charge"));
+        return true;
     }
 }
 

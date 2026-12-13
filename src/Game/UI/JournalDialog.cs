@@ -636,7 +636,7 @@ public partial class JournalDialog : Control
                 int kills = progress.KilledMobs.GetValueOrDefault(mob.Id);
                 Texture2D? tex = null;
                 if (!string.IsNullOrEmpty(mob.SpriteSheetId) && _app.Data.Database.Sprites.TryGet(mob.SpriteSheetId, out var sheet))
-                    tex = _app.Textures.GetIdleFrame(sheet);
+                    tex = _app.MobSprites.Preview(sheet);
                 var captured = mob;
                 var slot = new ItemSlotControl(slotSize, slotScale) { MouseFilter = MouseFilterEnum.Pass };
                 slot.BindCustomVisual(tex, null, cellBg, seen ? Colors.White : unseenIconTint, clickable: true);

@@ -198,6 +198,9 @@ public sealed partial class GameSession
             TickRemainder = m.TickRemainder,
             AttachedMissiles = [.. m.AttachedMissiles.Select(i => SaveItem(i))],
             State = m.State,
+            CurrentTargetId = m.CurrentTarget?.Id,
+            RecentlyAttackedById = m.RecentlyAttackedBy?.Id,
+            Alerted = m.Alerted,
             LastKnownHero = m.LastKnownTarget,
             WanderTarget = m.WanderTarget,
             SeesHero = m.SeesHero,
@@ -374,11 +377,10 @@ public sealed partial class GameSession
                     {
                         Time = sm.Time,
                         TickRemainder = sm.TickRemainder,
-                        State = sm.State == MobState.Passive && database.Mobs[sm.DefId].AiType == MobAiTypes.Hunting
-                            ? MobState.Hunting : sm.State,
+                        State = sm.State,
                         LastKnownTarget = sm.LastKnownHero,
                         WanderTarget = sm.WanderTarget,
-                        Alerted = sm.State == MobState.Sleeping && (sm.WanderTarget != null || sm.LastKnownHero != null),
+                        Alerted = sm.Alerted,
                         SeesHero = sm.SeesHero,
                         DoorAmbush = sm.DoorAmbush,
                         GivesRewards = sm.GivesRewards,
@@ -393,6 +395,14 @@ public sealed partial class GameSession
                     mob.AttachedMissiles.AddRange(sm.AttachedMissiles.Where(i => !database.Items[i.DefId].IsDeveloper)
                         .Select(i => session.RestoreItem(i, save.SaveVersion)));
                     floor.Mobs.Add(mob);
+                }
+                // 先放置整层角色再按实例 ID 还原仇恨，目标可能排在追击者之后。
+                var actors = floor.Mobs.Cast<Character>().Append(hero).ToDictionary(c => c.Id);
+                foreach (var sm in sf.Mobs)
+                {
+                    var mob = (Mob)actors[sm.Id];
+                    if (sm.CurrentTargetId is { } targetId) mob.CurrentTarget = actors.GetValueOrDefault(targetId);
+                    if (sm.RecentlyAttackedById is { } attackerId) mob.RecentlyAttackedBy = actors.GetValueOrDefault(attackerId);
                 }
                 if (sf.Blobs != null)
                 {

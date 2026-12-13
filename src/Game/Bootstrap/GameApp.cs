@@ -27,6 +27,7 @@ public sealed class GameApp : IDisposable
     public GodotDataFileProvider Files { get; private set; } = null!;
     public LoadedGameData Data { get; private set; } = null!;
     public ModTextureLoader Textures { get; } = new();
+    internal Rendering.MobSpriteRenderer MobSprites { get; }
     public SaveManager Saves { get; private set; } = null!;
     public JournalManager Journal { get; private set; } = null!;
     public RankingsManager Rankings { get; private set; } = null!;
@@ -43,6 +44,7 @@ public sealed class GameApp : IDisposable
 
     private GameApp()
     {
+        MobSprites = new(Textures);
         Settings = GameSettings.Load();
         Settings.ApplyDisplaySettings();
         ReloadAllData(Settings.Locale);
@@ -75,6 +77,7 @@ public sealed class GameApp : IDisposable
 
     private void InstallData(LoadedGameData data, IReadOnlyList<DataDiagnostic> diagnostics)
     {
+        MobSprites.Clear();
         Textures.ClearCache();
         UI.RichTextSpriteResolver.ClearCache();
         bool reloading = Data != null;
@@ -223,7 +226,11 @@ public sealed class GameApp : IDisposable
         }
     }
 
-    public void Dispose() => DisposeCurrentSession();
+    public void Dispose()
+    {
+        MobSprites.Clear();
+        DisposeCurrentSession();
+    }
 
     private void AttachSessionLifecycle(GameSession session, int slot, ImmutableList<SaveWarning> warnings)
     {

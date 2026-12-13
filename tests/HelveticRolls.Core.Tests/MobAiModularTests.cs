@@ -48,8 +48,8 @@ public class MobAiModularTests
                   "ai_type": "Sleeping",
                   "base_stats": { "base:max_hp": 20, "base:hp": 20, "base:attack_min": 1, "base:attack_max": 1 },
                   "behaviors": [
-                    { "behavior_id": "ai_sleeping", "trigger": "turn", "params": {} },
-                    { "behavior_id": "ai_flee_low_hp", "trigger": "turn", "params": { "flee_fraction": 0.5 } },
+                    { "behavior_id": "ai_sleeping", "trigger": "turn", "params": { "distance_factor": 0 } },
+                    { "behavior_id": "ai_flee_low_hp", "trigger": "turn", "params": { "flee_fraction": 0.5, "escape_distance": 1 } },
                     { "behavior_id": "ai_hunting", "trigger": "turn", "params": {} },
                     { "behavior_id": "ai_wandering", "trigger": "turn", "params": {} }
                   ]
@@ -62,10 +62,12 @@ public class MobAiModularTests
         Assert.Equal(MobState.Sleeping, rat.State);
         Assert.Equal(new GridPoint(9, 4), rat.Position);
 
-        // 打开门后进入视野 -> 唤醒并进入 Hunting 追击
+        // 开门唤醒占用一次行动，下一回合才开始移动。
         game.Map[new(8, 4)] = TerrainType.OpenDoor;
         Assert.True(game.Execute(new WaitCommand()));
         Assert.Equal(MobState.Hunting, rat.State);
+        Assert.Equal(new GridPoint(9, 4), rat.Position);
+        Assert.True(game.Execute(new WaitCommand()));
         Assert.True(rat.Position.X < 9);
 
         // 压低血量到 50% 以下且后方留有空位 -> 进入 Fleeing 并后退拉开距离
@@ -125,7 +127,7 @@ public class MobAiModularTests
 
         goo.Stats.SetBase("base:hp", goo.MaxHp - 2);
         Assert.True(game.Execute(new WaitCommand()));
-        Assert.Equal(goo.MaxHp, goo.Hp);
+        Assert.Equal(goo.MaxHp - 1, goo.Hp);
 
         Assert.True(game.Map.IsExitLocked);
         Assert.True(game.Execute(new MoveCommand(new(1, 0))));

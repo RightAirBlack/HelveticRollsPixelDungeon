@@ -15,6 +15,8 @@ public static class BehaviorParameters
     public const string Cooldown = "cooldown";
     public const string Count = "count";
     public const string Damage = "damage";
+    public const string DistanceFactor = "distance_factor";
+    public const string EscapeDistance = "escape_distance";
     public const string Decay = "decay";
     public const string Duration = "duration";
     public const string FleeFraction = "flee_fraction";
@@ -25,6 +27,8 @@ public static class BehaviorParameters
     public const string Initial = "initial";
     public const string Interval = "interval";
     public const string LevelHeal = "level_heal";
+    public const string LowHpChance = "low_hp_chance";
+    public const string LowHpFraction = "low_hp_fraction";
     public const string Max = "max";
     public const string Min = "min";
     public const string MinHp = "min_hp";
@@ -35,6 +39,7 @@ public static class BehaviorParameters
     public const string StarvingAt = "starving_at";
     public const string StarvingBuffId = "starving_buff_id";
     public const string StatId = "stat_id";
+    public const string StartRange = "start_range";
     public const string Volume = "volume";
     public const string WakeCost = "wake_cost";
     public const string WakeOnDamage = "wake_on_damage";

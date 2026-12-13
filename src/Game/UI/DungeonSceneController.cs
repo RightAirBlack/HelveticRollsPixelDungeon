@@ -2224,7 +2224,7 @@ public partial class DungeonSceneController : Control
         if (!IsInstanceValid(_pauseButtonsBox)) return;
         foreach (Node child in _pauseButtonsBox.GetChildren()) child.QueueFree();
 
-        int iconScale = Math.Max(1, _uiScale - 1);
+        int iconScale = _uiScale;
         int btnH = (int)MathF.Max(36f, 20f * _uiScale);
 
         var (settingsBtn, _) = PixelUiFactory.CreateStyledButton(

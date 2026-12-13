@@ -829,10 +829,7 @@ internal static class ItemBehaviors
         double accuracy = hero.Stats.GetFinal(BaseStatIds.Accuracy) * distanceFactor / Math.Pow(1.5, Math.Max(0, -strengthDifference));
         double evasion = mob.Stats.GetFinal(BaseStatIds.Evasion);
         bool surprise = session.Combat.CanSurprise(hero, mob);
-        mob.DoorAmbush = false;
-        mob.SeesHero = true;
-        mob.State = MobState.Hunting;
-        mob.LastKnownHero = hero.Position;
+        mob.AlertOnAttack(hero);
         if (!surprise && (accuracy + evasion <= 0 || !session.Random.Chance(accuracy / (accuracy + evasion))))
         {
             session.Events.Publish(new CombatEvent(hero.Id, mob.Id, false, false, 0, "combat.miss", "throw"));

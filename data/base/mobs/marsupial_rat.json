@@ -13,7 +13,7 @@
     "base:defense_max": 1,
     "base:move_speed": 1,
     "base:attack_speed": 1,
-    "base:view_distance": 7
+    "base:view_distance": 8
   },
   "ai_type": "Sleeping",
   "experience": 1,
@@ -23,25 +23,30 @@
       "behavior_id": "ai_fleeing",
       "trigger": "turn",
       "params": {
-        "flee_fraction": 0.12
+        "flee_fraction": 0
       }
     },
     {
       "behavior_id": "ai_sleeping",
       "trigger": "turn",
       "params": {
-        "wake_cost": 1.0
+        "wake_cost": 1.0,
+        "distance_factor": 1
       }
     },
     {
       "behavior_id": "ai_wandering",
       "trigger": "turn",
-      "params": {}
+      "params": {
+        "distance_factor": 0.5
+      }
     },
     {
       "behavior_id": "ai_hunting",
       "trigger": "turn",
-      "params": {}
+      "params": {
+        "attack_range": 1
+      }
     }
   ],
   "sprite_sheet_id": "base:rat_sprite"

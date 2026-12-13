@@ -1,6 +1,7 @@
 using HelveticRolls.Core.Actors;
 using HelveticRolls.Core.Commands;
 using HelveticRolls.Core.Common;
+using HelveticRolls.Core.Data;
 using HelveticRolls.Core.Events;
 using HelveticRolls.Core.World;
 
@@ -104,21 +105,26 @@ public class DungeonSessionTests
         game.Events.Subscribe<HealthChangedEvent>(healing.Add);
         game.Events.Subscribe<LevelUpEvent>(levels.Add);
         // 模拟已探索完前四层的战士；第五层保留正式 Goo 行为、掉落和战斗公式。
-        hero.Stats.SetBase("base:max_hp", 60);
-        hero.Stats.SetBase("base:hp", 60);
+        hero.Stats.SetBase(BaseStatIds.MaxHp, 200);
+        hero.Stats.SetBase(BaseStatIds.Hp, 200);
         hero.Stats.SetBase("base:attack_min", 9);
         hero.Stats.SetBase("base:attack_max", 12);
         Assert.True(game.Map.IsExitLocked);
+        // 近身后等待首次蓄力。两种路线都先退到两格，再分别利用柱角和距离脱离。
+        Assert.True(game.Execute(new MoveCommand(new(1, 0))));
+        goo.Stats.SetBase(BaseStatIds.Hp, goo.MaxHp - 2);
         Assert.True(game.Execute(new ThrowItemCommand(game.Item("throwing_stone").Id, goo.Position)));
+        for (int i = 0; i < 40 && charges.Count == 0; i++)
+            Assert.True(game.Execute(new WaitCommand()));
         Assert.Equal(2, Assert.Single(charges).Turns);
-        Assert.Contains(healing, e => e.ActorId == goo.Id && e.Delta > 0 && e.Cause == "water_heal");
-        Assert.True(game.Execute(new MoveCommand(pillar ? new(0, -1) : new(-1, 0))));
+        Assert.Contains(healing, e => e.ActorId == goo.Id && e.Delta == 1 && e.Cause == "water_heal");
+        Assert.True(game.Execute(new MoveCommand(new(-1, 0))));
         Assert.DoesNotContain(combat, e => e.AttackKind == "pumped_up");
-        Assert.True(game.Execute(pillar ? new MoveCommand(new(0, -1)) : new WaitCommand()));
+        Assert.True(game.Execute(new MoveCommand(pillar ? new(0, -1) : new(-1, 0))));
         Assert.False(Assert.Single(combat, e => e.AttackKind == "pumped_up").Hit);
         if (pillar)
         {
-            Assert.Equal(2, hero.Position.ChebyshevDistance(goo.Position));
+            Assert.Equal(2, hero.Position.ChebyshevDistance(charges[0].Center));
             Assert.True(game.Execute(new MoveCommand(new(0, 1))));
         }
         for (int i = 0; i < 60 && goo.IsAlive && hero.IsAlive; i++)

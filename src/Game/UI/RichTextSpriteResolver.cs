@@ -40,6 +40,12 @@ public static class RichTextSpriteResolver
         var key = (target, targetH, trim ?? false, target == DisplayTarget && PixelUiFactory.LandscapeDisplay);
         if (Cache.TryGetValue(key, out var cached) && GodotObject.IsInstanceValid(cached)) return cached;
 
+        if (target.StartsWith(Tags.MobPrefix, StringComparison.Ordinal))
+            return db.Mobs.TryGet(target[Tags.MobPrefix.Length..], out var mob)
+                && mob.SpriteSheetId is { } spriteId && db.Sprites.TryGet(spriteId, out var sheet)
+                ? GameApp.Instance.MobSprites.Preview(sheet, trim ?? false, targetH) ?? Failed(target)
+                : Failed(target);
+
         var raw = ResolveSource(target, db, textures);
         if (raw == null || !GodotObject.IsInstanceValid(raw)) return Failed(target);
         if (trim == true) raw = PixelUiFactory.GetTrimmedTexture(raw);
@@ -47,8 +53,8 @@ public static class RichTextSpriteResolver
 
         using var image = PixelUiFactory.ReadTextureImage(raw);
         if (image == null || image.IsEmpty()) return Failed(target);
-        var texture = ScaleFrame(image, targetH);
-        if (texture == null) return Failed(target);
+        ScaleFrame(image, targetH);
+        var texture = ImageTexture.CreateFromImage(image);
         Cache[key] = texture;
         return texture;
     }
@@ -56,15 +62,13 @@ public static class RichTextSpriteResolver
     /// <summary>小帧以最近邻保留像素边缘，大帧以 Lanczos 抗混叠。预采样不会改变整段文字的过滤模式。</summary>
     /// <param name="image">当前帧的独立像素副本。</param>
     /// <param name="targetH">行内显示高度。</param>
-    /// <returns>等比缩放后的纹理。</returns>
-    private static ImageTexture? ScaleFrame(Image image, int targetH)
+    internal static void ScaleFrame(Image image, int targetH)
     {
         int srcW = image.GetWidth(), srcH = image.GetHeight();
         int targetW = Math.Max(1, (int)MathF.Round(targetH * ((float)srcW / Math.Max(1, srcH))));
         var interpolation = Math.Max(srcW, srcH) <= 32 ? Image.Interpolation.Nearest : Image.Interpolation.Lanczos;
         if (srcW != targetW || srcH != targetH)
             image.Resize(targetW, targetH, interpolation);
-        return ImageTexture.CreateFromImage(image);
     }
 
     /// <summary>按前缀分派资源，保留定义 ID 的命名空间与大小写，图集只用首个斜线分隔帧名。</summary>
@@ -77,11 +81,6 @@ public static class RichTextSpriteResolver
         if (target.StartsWith(Tags.ItemPrefix, StringComparison.Ordinal))
             return db.Items.TryGet(target[Tags.ItemPrefix.Length..], out var item)
                 ? Frame(item.SpriteSheetId ?? BaseVisualIds.ItemsSheet, item.IconKey ?? SpriteKeys.Default) : null;
-
-        if (target.StartsWith(Tags.MobPrefix, StringComparison.Ordinal))
-            return db.Mobs.TryGet(target[Tags.MobPrefix.Length..], out var mob)
-                && mob.SpriteSheetId is { } spriteId && db.Sprites.TryGet(spriteId, out var mobSheet)
-                ? textures.GetIdleFrame(mobSheet) : null;
 
         if (target.StartsWith(Tags.BuffPrefix, StringComparison.Ordinal))
         {

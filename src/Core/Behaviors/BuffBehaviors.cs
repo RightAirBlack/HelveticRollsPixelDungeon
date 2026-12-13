@@ -32,20 +32,27 @@ internal sealed class EnforcedSleep : IBuffBehavior
     public void Tick(Character owner, Buff buff, JsonElement p) => owner.Postpone(buff.Remaining);
 }
 
+/// <summary>恐惧只切换状态。移动由怪物回合结算，避免 Buff 独立计时带来额外步数。</summary>
 internal sealed class Frighten : IBuffBehavior
 {
-    public void Apply(Character owner, Buff buff, JsonElement p) => owner.Postpone(buff.Remaining);
-    public void Tick(Character owner, Buff buff, JsonElement p) => Retreat(owner, buff.Remaining);
-
-    private static void Retreat(Character owner, int turns)
+    public void Apply(Character owner, Buff buff, JsonElement p)
     {
-        if (owner is not Mob mob) return;
-        var hero = mob.Session.Hero.Position;
-        var choices = mob.Position.Neighbors8().Where(q => mob.Session.CanStep(mob, q)
-            && q.ChebyshevDistance(hero) > mob.Position.ChebyshevDistance(hero)).OrderByDescending(q => q.EuclideanDistanceSquared(hero));
-        foreach (var q in choices.Take(1)) mob.Walk(q);
+        if (owner is not Mob { State: not MobState.Passive } mob) return;
         mob.State = MobState.Fleeing;
-        mob.Postpone(turns);
+        mob.ChargeRemaining = 0;
+        if (mob.Faction == Faction.Enemy)
+        {
+            mob.CurrentTarget = mob.Session.Hero;
+            mob.LastKnownTarget = mob.Session.Hero.Position;
+        }
+    }
+
+    public void Remove(Character owner, Buff buff, JsonElement p)
+    {
+        if (owner is not Mob { State: MobState.Fleeing, IsAlive: true } mob || mob.Afraid) return;
+        mob.RefreshVision();
+        if (mob.VisibleTarget is { } target) mob.StartHunting(target, target.Position);
+        else mob.LoseTarget();
     }
 }
 
@@ -66,23 +73,7 @@ internal sealed class Apparition : IBuffBehavior
 {
     public void Tick(Character owner, Buff buff, JsonElement p)
     {
-        if (buff.Remaining == 1)
-        {
-            owner.Damage(owner.Hp, buff.Def.Id);
-            return;
-        }
-        if (owner.Def.Id == BaseActorIds.MirrorImage)
-        {
-            var foe = owner.Session.Mobs.FirstOrDefault(m => !m.Def.Tags.Contains(DefTags.Summoned)
-                && m.Position.ChebyshevDistance(owner.Position) <= 1);
-            if (foe == null) return;
-
-            var heroWeapon = owner.Session.Hero.Inventory.Equipped(Items.EquipmentSlot.Weapon);
-            int min = heroWeapon != null ? (int)heroWeapon.Def.BaseValues.GetValueOrDefault(ItemValueKeys.AttackMin, 1) : 1;
-            int max = heroWeapon != null ? (int)heroWeapon.Def.BaseValues.GetValueOrDefault(ItemValueKeys.AttackMax, 4) : 4;
-            int raw = owner.Session.Random.NextInt(Math.Min(min, max), Math.Max(min, max) + 1) + (heroWeapon?.UpgradeLevel ?? 0);
-            owner.Session.Combat.Strike(owner, foe, raw, "melee", surprise: false, weapon: heroWeapon);
-        }
+        if (buff.Remaining == 1) owner.Damage(owner.Hp, buff.Def.Id);
     }
 }
 

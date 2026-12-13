@@ -15,6 +15,10 @@ public sealed record MobNoticedEnemyEvent(string MobId, GridPoint Position) : IG
 
 public sealed class Mob : Character
 {
+    private readonly int _attackRange;
+    private IReadOnlyList<GridPoint> _route = [];
+    private int _nextStep;
+    private GridPoint _routeGoal;
     public override MobDef Def { get; }
     public MobState State { get; internal set; }
     public MobAlignment Alignment => Faction switch
@@ -23,11 +27,11 @@ public sealed class Mob : Character
         Faction.Neutral => MobAlignment.Neutral,
         _ => MobAlignment.Enemy
     };
-    public Character? CurrentTarget { get; private set; }
+    public Character? CurrentTarget { get; internal set; }
     public GridPoint? LastKnownTarget { get; internal set; }
     public GridPoint? WanderTarget { get; internal set; }
-    public Character? RecentlyAttackedBy { get; private set; }
-    // Existing combat and save callers use the original name.
+    public Character? RecentlyAttackedBy { get; internal set; }
+    /// <summary>保留旧接口名称，实际记录当前敌人的最后已知位置。</summary>
     public GridPoint? LastKnownHero { get => LastKnownTarget; internal set => LastKnownTarget = value; }
     public bool SeesHero { get; internal set; }
     public bool Alerted { get; internal set; }
@@ -45,71 +49,201 @@ public sealed class Mob : Character
     {
         Def = def;
         State = Enum.Parse<MobState>(def.AiType ?? MobAiTypes.Sleeping, true);
+        var hunt = def.Behaviors.FirstOrDefault(b => b.BehaviorId == BehaviorIds.AiHunting
+            && b.Trigger is null or BehaviorTriggers.Turn);
+        _attackRange = hunt?.Params?.TryGetInt(BehaviorParameters.AttackRange, 1) ?? 1;
     }
 
     public override ActorActResult Act(TurnContext context)
     {
-        if (Session.TurnCancelled(this))
+        if (Session.TurnCancelled(this) || HasTag(DefTags.Paralysis) || HasTag(DefTags.Asleep))
         {
+            SeesHero = false;
             if (IsAlive) Spend(1);
             return ActorActResult.Acted;
         }
         RefreshVision();
-        var visibleEnemy = ChooseEnemy();
-        if (visibleEnemy != null || CurrentTarget is not { IsAlive: true } prior || prior.Map != Map || !Opposes(prior))
-            CurrentTarget = visibleEnemy;
-        SeesHero = CanSee(Session.Hero);
+        CurrentTarget = ChooseEnemy();
+        SeesHero = State is (MobState.Hunting or MobState.Fleeing or MobState.Passive) && CanSee(Session.Hero);
         DoorAmbush = false;
         ActionCost = 1;
         foreach (var (behavior, p) in Session.Behaviors.Bind<IMobBehavior>(Def.Behaviors, BehaviorTriggers.Turn))
             if (behavior.TakeTurn(this, p)) break;
-        Spend(ActionCost);
+        Alerted = false;
+        RecentlyAttackedBy = null;
+        Spend(Math.Max(0.001, ActionCost));
         return ActorActResult.Acted;
     }
 
     public bool CanSee(Character target) => target.IsAlive && target.Map == Map
         && FieldOfView.Contains(target.Position) && !target.HasTag(DefTags.Invisible);
 
-    private bool Opposes(Character other) => Faction == Faction.Neutral
-        ? other == RecentlyAttackedBy
-        : other.Faction != Faction.Neutral && Faction != other.Faction;
+    internal bool Afraid => HasTag(DefTags.Terror) || HasTag(DefTags.Terrified) || HasTag(DefTags.Dread);
 
-    public Character? ChooseEnemy() => Session.Mobs.Cast<Character>().Prepend(Session.Hero)
-        .Where(c => Opposes(c) && CanSee(c))
-        .MinBy(c => (Position.ChebyshevDistance(c.Position), c == RecentlyAttackedBy ? 0 : 1));
+    private bool Opposes(Character other) => Faction == Faction.Neutral
+        ? other == RecentlyAttackedBy || other == CurrentTarget
+        : other.Faction != Faction.Neutral && Faction != other.Faction
+          && !(Faction == Faction.Player && other is Mob { State: MobState.Passive });
+
+    private IEnumerable<Character> VisibleEnemies()
+    {
+        if (Opposes(Session.Hero) && CanSee(Session.Hero)) yield return Session.Hero;
+        foreach (var mob in Session.Mobs)
+            if (Opposes(mob) && CanSee(mob)) yield return mob;
+    }
+
+    /// <summary>追猎时保留原目标，只有无法立即攻击才考虑更近的可见袭击者。</summary>
+    /// <returns>当前敌人。失去视野后追踪只使用已知坐标。</returns>
+    public Character? ChooseEnemy()
+    {
+        if (State is (MobState.Hunting or MobState.Fleeing) && CurrentTarget is { IsAlive: true } prior
+            && prior.Map == Map && Opposes(prior))
+        {
+            if (State == MobState.Hunting && RecentlyAttackedBy is { } attacker && attacker != prior
+                && Opposes(attacker) && CanSee(attacker) && !(CanSee(prior) && CanReach(prior, _attackRange))
+                && (!CanSee(prior) || CanReach(attacker, _attackRange)
+                    || Position.ChebyshevDistance(attacker.Position) < Position.ChebyshevDistance(prior.Position)))
+                return attacker;
+            return prior;
+        }
+        return FindVisibleEnemy();
+    }
+
+    /// <summary>多目标共用一次距离场，优先能攻击的敌人，再比较走到相邻格的步数。同距保留先枚举的英雄。</summary>
+    /// <param name="except">本回合已尝试接近但受阻的敌人。</param>
+    /// <returns>最合适的可见敌人，没有时返回空。</returns>
+    private Character? FindVisibleEnemy(Character? except = null)
+    {
+        var map = Map!;
+        int[]? distances = null;
+        int Distance(Character enemy)
+        {
+            if (CanReach(enemy, _attackRange)) return 0;
+            distances ??= AStarPathfinder.BuildDistanceMap(map, [Position], q => q == Position ||
+                ((map.IsPassable(q) || map.CanOpenDoor(q)) && map.BlockingActorAt(q) == null));
+            int steps = int.MaxValue;
+            foreach (var q in enemy.Position.Neighbors8())
+                if (map.Contains(q)) steps = Math.Min(steps, distances[map.Index(q)]);
+            return steps;
+        }
+
+        Character? best = null;
+        int? bestDistance = null;
+        foreach (var candidate in VisibleEnemies())
+        {
+            if (candidate == except) continue;
+            if (best == null) { best = candidate; continue; }
+            bestDistance ??= Distance(best);
+            if (bestDistance == 0) break;
+            int distance = Distance(candidate);
+            if (distance >= bestDistance) continue;
+            best = candidate;
+            bestDistance = distance;
+        }
+        return best;
+    }
+
+    internal bool TryRetarget()
+    {
+        if (FindVisibleEnemy(CurrentTarget) is not { } next) return false;
+        CurrentTarget = next;
+        return true;
+    }
+
+    /// <summary>长距离近战与蓄力重击双向检查射线，避免在柱角因取整方向不同而穿墙命中。</summary>
+    /// <param name="enemy">已确认可见的目标。</param>
+    /// <param name="range">最大攻击距离。</param>
+    /// <returns>目标在攻击范围内且没有实体地形阻隔。</returns>
+    internal bool CanReach(Character enemy, int range)
+    {
+        long distance = Position.ChebyshevDistance(enemy.Position);
+        if (distance > range) return false;
+        if (distance == 1) return true;
+        const BallisticaFlags flags = BallisticaFlags.StopSolid | BallisticaFlags.StopTarget;
+        return new Ballistica(Map!, Position, enemy.Position, flags).CollisionPos == enemy.Position
+            && new Ballistica(Map!, enemy.Position, Position, flags).CollisionPos == Position;
+    }
 
     public void Beckon(GridPoint position)
     {
         if (State is not (MobState.Sleeping or MobState.Wandering)) return;
+        State = MobState.Wandering;
         WanderTarget = position;
         Alerted = true;
     }
 
+    /// <summary>攻击尝试消耗门口伏击机会。被动怪仅在实际受伤后由其行为决定是否反击。</summary>
+    /// <param name="attacker">发起攻击的角色。</param>
+    internal void AlertOnAttack(Character attacker)
+    {
+        if (attacker == Session.Hero)
+        {
+            DoorAmbush = false;
+            SeesHero = true;
+        }
+        if (State != MobState.Passive && Opposes(attacker)) AlertOnDamage(attacker);
+    }
+
+    /// <summary>记录袭击来源，保留被动和逃跑状态。追猎途中遭第三方攻击，等本怪行动时再决定是否换敌。</summary>
+    /// <param name="attacker">伤害来源。</param>
     public void AlertOnDamage(Character attacker)
     {
         if (attacker == this || attacker.Map != Map) return;
+        if (Faction != Faction.Neutral && !Opposes(attacker)) return;
         RecentlyAttackedBy = attacker;
-        if (State == MobState.Passive || !Opposes(attacker)) return;
-        LastKnownTarget = attacker.Position;
-        if (State == MobState.Sleeping) Alerted = true;
-        else if (State != MobState.Fleeing) State = MobState.Hunting;
-        CurrentTarget = attacker;
+        if (State == MobState.Passive)
+        {
+            LastKnownTarget = attacker.Position;
+            return;
+        }
+        if (State == MobState.Fleeing || State == MobState.Hunting && CurrentTarget is { IsAlive: true } current
+            && current != attacker && current.Map == Map) return;
+        StartHunting(attacker, attacker.Position);
+    }
+
+    internal void StartHunting(Character target, GridPoint position)
+    {
+        CurrentTarget = target;
+        LastKnownTarget = position;
+        WanderTarget = null;
+        State = MobState.Hunting;
+        Alerted = false;
+    }
+
+    internal void LoseTarget()
+    {
+        CurrentTarget = null;
+        LastKnownTarget = null;
+        WanderTarget = null;
+        State = MobState.Wandering;
+        SeesHero = false;
     }
 
     internal Character? VisibleTarget => CurrentTarget is { } target && CanSee(target) ? target : null;
 
+    /// <summary>睡眠按最容易察觉的可见敌人掷一次骰，游荡只判定选中的敌人。</summary>
+    /// <param name="distanceFactor">距离对察觉难度的权重。</param>
+    /// <returns>本回合是否成功察觉敌人。</returns>
     internal bool Notices(double distanceFactor)
     {
         if (VisibleTarget is not { } enemy) return false;
-        double stealth = Session.Database.Stats.TryGet(BaseStatIds.Stealth, out _) ? enemy.Stats.GetFinal(BaseStatIds.Stealth) : 0;
-        return Alerted || Session.Random.NextFloat() * (Position.ChebyshevDistance(enemy.Position) * distanceFactor + stealth) < 1;
+        if (Alerted) return true;
+        bool hasStealth = Session.Database.Stats.TryGet(BaseStatIds.Stealth, out _);
+        double Difficulty(Character c) => Position.ChebyshevDistance(c.Position) * distanceFactor
+            + (hasStealth ? c.Stats.GetFinal(BaseStatIds.Stealth) : 0);
+        double difficulty = Difficulty(enemy);
+        if (State == MobState.Sleeping)
+            foreach (var candidate in VisibleEnemies())
+                difficulty = Math.Min(difficulty, Difficulty(candidate));
+        return Session.Random.NextFloat() * difficulty < 1;
     }
 
     internal void Notice()
     {
-        if (VisibleTarget is { } target) LastKnownTarget = target.Position;
-        WanderTarget = null;
-        State = MobState.Hunting;
+        if (VisibleTarget is { } target) StartHunting(target, target.Position);
+        else if (LastKnownTarget != null) State = MobState.Hunting;
+        else State = MobState.Wandering;
+        SeesHero = CanSee(Session.Hero);
         Session.Events.Publish(new MobNoticedEnemyEvent(Id, Position));
     }
 
@@ -120,31 +254,47 @@ public sealed class Mob : Character
         return true;
     }
 
+    /// <summary>沿用上一步的路径，目标移动、被推离或下一格受阻时重算。仅在即将被挡住时搜索有界绕路。</summary>
+    /// <param name="goal">可见敌人的位置或最后掌握的坐标。</param>
+    /// <returns>本回合是否走出一步。</returns>
     internal bool GetCloser(GridPoint goal)
     {
         var map = Map!;
-        bool occupied = map.BlockingActorAt(goal) != null;
-        IReadOnlyList<GridPoint> Route(bool avoidActors) => occupied
-            ? AStarPathfinder.FindPathToAdjacent(map, Position, goal, new(AvoidActors: avoidActors))
-            : AStarPathfinder.FindPath(map, Position, goal, new(AvoidActors: avoidActors));
+        if (!map.Contains(goal) || Position == goal || HasTag(DefTags.Rooted) || HasTag(DefTags.Roots)) return false;
+        if (Position.ChebyshevDistance(goal) == 1)
+            return Session.CanStep(this, goal) && Walk(goal);
 
-        var direct = Route(false);
-        if (direct.Count == 0) return false;
-        if (direct.All(p => map.BlockingActorAt(p) == null))
-            return Walk(direct[0]);
-        var detour = Route(true);
-        var route = detour.Count > 0 && detour.Count <= 2 * direct.Count ? detour : direct;
-        return Walk(route[0]);
+        if (_routeGoal == goal && _nextStep > 0 && _nextStep < _route.Count
+            && _route[_nextStep - 1] == Position && Session.CanStep(this, _route[_nextStep]))
+            return Walk(_route[_nextStep++]);
+
+        bool occupied = map.BlockingActorAt(goal) != null;
+        IReadOnlyList<GridPoint> Route(PathOptions options) => occupied
+            ? AStarPathfinder.FindPathToAdjacent(map, Position, goal, options)
+            : AStarPathfinder.FindPath(map, Position, goal, options);
+
+        _routeGoal = goal;
+        _nextStep = 0;
+        _route = Route(new(AvoidActors: false));
+        if (_route.Count == 0) return false;
+        if (!Session.CanStep(this, _route[0]))
+            _route = Route(new(MaxSteps: 2 * _route.Count));
+        return _route.Count != 0 && Walk(_route[_nextStep++]);
     }
 
+    /// <summary>从可到达的空格中等概率选择游荡终点。</summary>
+    /// <returns>可达坐标，被困时为空。</returns>
     internal GridPoint? ChooseWanderTarget()
     {
         var map = Map!;
         var distances = AStarPathfinder.BuildDistanceMap(map, [Position], p => p == Position ||
             ((map.IsPassable(p) || map.CanOpenDoor(p)) && map.BlockingActorAt(p) == null));
-        var cells = Enumerable.Range(0, distances.Length).Where(i => distances[i] is > 0 and < int.MaxValue).ToArray();
-        if (cells.Length == 0) return null;
-        int index = cells[Session.Random.NextInt(cells.Length)];
+        // 复用距离数组前段存放候选下标，保持每次选点只消耗一次随机数。
+        int count = 0;
+        for (int i = 0; i < distances.Length; i++)
+            if (distances[i] is > 0 and < int.MaxValue) distances[count++] = i;
+        if (count == 0) return null;
+        int index = distances[Session.Random.NextInt(count)];
         return new(index % map.Width, index / map.Width);
     }
 

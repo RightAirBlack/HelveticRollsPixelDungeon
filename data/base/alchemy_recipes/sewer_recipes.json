@@ -237,16 +237,6 @@
     "output_count": 2
   },
   {
-    "id": "base:craft_stone_flock",
-    "category": "stone",
-    "ingredients": [
-      "base:scroll_mirror_image"
-    ],
-    "energy_cost": 0,
-    "output_item_id": "base:stone_flock",
-    "output_count": 2
-  },
-  {
     "id": "base:craft_stone_detect_magic",
     "category": "stone",
     "ingredients": [

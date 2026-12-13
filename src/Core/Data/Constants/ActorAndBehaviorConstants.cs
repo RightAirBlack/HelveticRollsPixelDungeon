@@ -9,6 +9,7 @@ public static class BuffPolicies
 /// <summary>怪物定义的初始 AI 状态。</summary>
 public static class MobAiTypes
 {
+    public const string Fleeing = "Fleeing";
     public const string Hunting = "Hunting";
     public const string Passive = "Passive";
     public const string Sleeping = "Sleeping";

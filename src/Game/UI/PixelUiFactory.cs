@@ -383,6 +383,14 @@ public static partial class PixelUiFactory
             : null;
     }
 
+    private static string TextureTrimKey(Texture2D tex) =>
+        $"trimmed_tex|{tex.GetRid().Id}|{tex.GetWidth()}x{tex.GetHeight()}";
+
+    /// <summary>已按动画整段裁剪的纹理必须保留原引用，避免通用图标槽再次截取当前帧。</summary>
+    /// <param name="texture">固定画布的动态纹理。</param>
+    internal static void RegisterTrimmedAnimation(ImageTexture texture) =>
+        TrimmedTextures[TextureTrimKey(texture)] = texture;
+
     /// <summary>
     /// 对任意物品纹理（包括 AtlasTexture）裁掉透明留白，返回原始 1x 有效像素纹理以保证在物品槽中统一整数放大且居中。
     /// 注意：Godot 4 中同一张 Atlas 切出的 AtlasTexture 会共享同一份底层 Atlas RID，因此必须将 Atlas RID + Region 共同作为缓存键。
@@ -401,7 +409,7 @@ public static partial class PixelUiFactory
         }
         else
         {
-            cacheKey = $"trimmed_tex|{tex.GetRid().Id}|{tex.GetWidth()}x{tex.GetHeight()}";
+            cacheKey = TextureTrimKey(tex);
         }
 
         if (TrimmedTextures.TryGetValue(cacheKey, out var cached) && GodotObject.IsInstanceValid(cached)) return cached;

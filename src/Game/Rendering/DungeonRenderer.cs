@@ -254,18 +254,13 @@ public partial class DungeonRenderer : Node2D
                 continue;
             }
 
-            if (vis.Anim == SpriteKeys.Die && idx >= anim.Frames.Count)
-            {
-                // 死亡动画定格在最后一帧，交由淡出补间移除节点。
-                int lastFrame = anim.Frames[^1] + ResolveHeroArmorFrameOffset(vis);
-                if (_app.Textures.GetFrame(vis.Sheet, lastFrame) is { } endTex)
-                    vis.Sprite.Texture = endTex;
-                continue;
-            }
-
-            int frame = anim.Frames[idx % anim.Frames.Count] + ResolveHeroArmorFrameOffset(vis);
-            if (_app.Textures.GetFrame(vis.Sheet, frame) is { } tex)
-                vis.Sprite.Texture = tex;
+            // 死亡动画停在末帧，淡出期间仍使用同一套外观。
+            int step = vis.Anim == SpriteKeys.Die ? Math.Min(idx, anim.Frames.Count - 1) : idx % anim.Frames.Count;
+            int frame = anim.Frames[step];
+            var tex = vis.Actor is Mob
+                ? _app.MobSprites.Frame(vis.Sheet, frame)
+                : _app.Textures.GetFrame(vis.Sheet, frame + ResolveHeroArmorFrameOffset(vis));
+            if (tex != null) vis.Sprite.Texture = tex;
         }
 
         // Boss 蓄力红色脉冲圈与粘咕邪能毒火粒子。
@@ -898,7 +893,7 @@ public partial class DungeonRenderer : Node2D
             var offset = new Vector2((float)tf.OriginOffsetPxX, (float)tf.OriginOffsetPxY - DefaultPerspectiveRaise * TileSizePx);
             sprite.Position = offset;
             sprite.Scale = new Vector2((float)tf.ScaleX, (float)tf.ScaleY);
-            sprite.Texture = _app.Textures.GetIdleFrame(sheet);
+            sprite.Texture = actor is Mob ? _app.MobSprites.Frame(sheet) : _app.Textures.GetIdleFrame(sheet);
             root.Position = AnchorForActor(actor.Position, sheet);
 
             ColorRect? healthBg = null;
@@ -1472,6 +1467,10 @@ public partial class DungeonRenderer : Node2D
             return;
         vis.Anim = animName;
         vis.AnimTimer = 0f;
+        // 仅提供命名待机帧的怪物没有动画可逐帧更新，动作结束时主动还原。
+        if (vis.Actor is Mob && animName == SpriteKeys.Idle
+            && (!vis.Sheet.Animations.TryGetValue(animName, out var idle) || idle.Frames.Count == 0))
+            vis.Sprite.Texture = _app.MobSprites.Frame(vis.Sheet);
     }
 
     private float GetAnimDuration(string actorId, string animName)

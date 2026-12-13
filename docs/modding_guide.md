@@ -245,14 +245,43 @@ Mod 可以在 `sprites/*.json` 中为已有格子添加自己的帧名，物品�
 | 物品使用 | `apply_buff_on_use` | `buff_id` | 施加指定 Buff |
 | 物品使用 | `increase_stat` | `stat_id`, `amount` | 永久增加指定属性 |
 | 投掷命中 | `throw_damage` | `min`, `max` | 投掷命中敌人造成伤害 |
-| 怪物 AI | `standard_ai` | `flee_fraction` | 通用巡逻/追猎/低血逃跑 |
-| 怪物 AI | `goo_boss_ai` | 见 `data/base/mobs/goo.json` | 粘咕蓄力预警、踩踏与水回血 |
+| 怪物 AI | `ai_sleeping` | `wake_cost`, `distance_factor` | 默认醒来耗时 1，距离系数 1。负面状态也能唤醒 |
+| 怪物 AI | `ai_wandering` | `distance_factor` | 默认距离系数 0.5，察觉敌人后继续执行后续行为 |
+| 怪物 AI | `ai_hunting` | `attack_range` | 默认近战 1 格，超过 1 格还需双向射线畅通 |
+| 怪物 AI | `ai_fleeing` 或 `ai_flee_low_hp` | `flee_fraction`, `escape_distance` | 默认仅受恐惧驱动。追猎时可按血量比例逃跑，失去视野后的脱离阈值默认 6 |
+| 怪物 AI | `ai_passive` | `wake_on_damage` | 默认不还击，设为 true 后受伤可进入追猎 |
+| 怪物 AI | `water_heal` | `water_heal` | 水中每次行动前回血，不占行动 |
+| 怪物 AI | `goo_pump_charge` | 见 `data/base/mobs/goo.json` | 近身概率蓄力，失去目标或超出范围会取消 |
 | 怪物受击/命中 | `chance_apply_buff_on_hit` | `chance`, `buff_id` | 命中概率附加 Buff |
-| 怪物受击/命中 | `split_on_hit` | `mob_id` 等 | 受物理伤害分裂 |
+| 怪物受击/命中 | `split_on_hit` | `min_hp`, `chance` | 受物理伤害后分裂出同种怪物 |
 | Buff 效果 | `ooze_dot` | `damage` | 渗液腐蚀，入水立即清除 |
 | Buff 效果 | `bleeding_dot` | `initial`, `decay` | 流血伤害逐回合递减 |
 | Buff 效果 | `starving_dot` | `interval`, `damage` | 饥饿掉血 |
 | Buff 效果 | `regeneration` | `interval`, `amount`, `blocked_by_tag` | 自然恢复生命 |
+
+### 怪物的初始状态和行动顺序
+
+`ai_type` 决定出生状态，可选 `Sleeping`（默认）、`Wandering`、`Hunting`、`Fleeing` 和 `Passive`。每次行动按数组顺序处理 `turn` 行为，直到有行为消耗行动。先放回血等维护行为，再放逃跑、睡眠和游荡，最后放特殊攻击和常规追猎。被动怪若需要反击，应在追猎前绑定 `ai_passive`，并开启 `wake_on_damage`。
+
+例如在 Mod 的 `mobs/rat.json` 中让老鼠更警觉，并在剩余生命不超过四分之一时逃跑。补丁会替换整个 `behaviors` 数组，修改带有特殊技能的怪物时也要保留相应绑定。
+
+```json
+{
+  "id": "base:marsupial_rat",
+  "merge_mode": "patch",
+  "ai_type": "Sleeping",
+  "behaviors": [
+    { "behavior_id": "ai_fleeing", "trigger": "turn", "params": { "flee_fraction": 0.25, "escape_distance": 6 } },
+    { "behavior_id": "ai_sleeping", "trigger": "turn", "params": { "distance_factor": 0.75, "wake_cost": 1 } },
+    { "behavior_id": "ai_wandering", "trigger": "turn", "params": { "distance_factor": 0.5 } },
+    { "behavior_id": "ai_hunting", "trigger": "turn", "params": { "attack_range": 1 } }
+  ]
+}
+```
+
+- 视野由 `base:view_distance` 决定。隐身目标不参与察觉判定。察觉难度为切比雪夫距离乘以非负的 `distance_factor`，再加目标的 `base:stealth`（默认 0）。难度不超过 1 时必定察觉，否则概率为难度的倒数。睡眠时取可见敌人中最低的难度。自然醒来消耗 `wake_cost`，最小值为 0.001。
+- 普通逃跑时若已看不到敌人，从 1 到最后已知位置的距离之间等概率抽取整数，达到 `escape_distance` 就脱离。设为 1 可立即脱离。恐惧持续期间被堵住也不会反击。
+- 粘咕的 `start_range` 控制起手距离，不能大于重击半径 `radius`。`charge_turns` 控制预警时长，`min` 和 `max` 给出重击伤害区间，`cooldown` 控制重击后的冷却。生命比例不超过 `low_hp_fraction` 时以 `low_hp_chance` 替代 `chance`。所有概率和比例均在 0 到 1 之间。
 
 ---
 

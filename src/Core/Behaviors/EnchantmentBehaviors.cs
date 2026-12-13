@@ -70,10 +70,7 @@ internal static class EnchantmentBehaviors
                     break;
                 case BehaviorIds.Annoying:
                     foreach (var mob in session.Mobs)
-                    {
-                        mob.State = MobState.Hunting;
-                        mob.LastKnownHero = session.Hero.Position;
-                    }
+                        if (mob.Faction == Faction.Enemy) mob.Beckon(session.Hero.Position);
                     break;
                 case BehaviorIds.Sacrificial: Buff(attacker, BaseBuffIds.Bleeding); break;
                 case BehaviorIds.Polarized: damage = session.Random.Chance(0.5) ? 0 : damage * 2; break;

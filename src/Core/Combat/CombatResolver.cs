@@ -33,14 +33,6 @@ public sealed class CombatResolver(GameSession session, IScriptHookDispatcher? s
             || !mob.SeesHero
             || (mob.FieldOfView.Count > 0 && !mob.FieldOfView.Contains(attacker.Position)));
 
-    private static void AlertTarget(Mob mob, GridPoint attackerPos)
-    {
-        mob.DoorAmbush = false;
-        mob.SeesHero = true;
-        mob.State = MobState.Hunting;
-        mob.LastKnownHero = attackerPos;
-    }
-
     internal double Melee(Character attacker, Character target)
     {
         var weapon = Gear(attacker, EquipmentSlot.Weapon);
@@ -63,7 +55,7 @@ public sealed class CombatResolver(GameSession session, IScriptHookDispatcher? s
         double cost = penalty / Math.Max(0.1, atkSpeed);
         bool surprise = CanSurprise(attacker, target);
         if (target is Mob alerted)
-            AlertTarget(alerted, attacker.Position);
+            alerted.AlertOnAttack(attacker);
 
         if (!surprise && (accuracy + evasion == 0 || !session.Random.Chance(accuracy / (accuracy + evasion))))
         {
@@ -86,7 +78,7 @@ public sealed class CombatResolver(GameSession session, IScriptHookDispatcher? s
         if (kind == "gun" && attacker.Position.ChebyshevDistance(target.Position) == 1) accuracy *= 1.75;
         double evasion = target.Stats.GetFinal(BaseStatIds.Evasion);
         if (target is Mob alerted)
-            AlertTarget(alerted, attacker.Position);
+            alerted.AlertOnAttack(attacker);
 
         if (!surprise && (accuracy + evasion == 0 || !session.Random.Chance(accuracy / (accuracy + evasion))))
         {
@@ -139,13 +131,10 @@ public sealed class CombatResolver(GameSession session, IScriptHookDispatcher? s
         session.Events.Publish(new CombatEvent(attacker.Id, target.Id, true, surprise, damage, key, kind));
         target.ApplyDamage(damage, kind, attacker);
         if (!target.IsAlive) return;
-        if (target is Mob mob)
+        if (target is Mob mob && damage > 0)
         {
-            mob.State = MobState.Hunting;
-            mob.LastKnownHero = attacker.Position;
-            if (damage > 0)
-                foreach (var (b, p) in session.Behaviors.Bind<IMobBehavior>(mob.Def.Behaviors, BehaviorTriggers.Damaged))
-                    b.OnDamaged(mob, attacker, p);
+            foreach (var (b, p) in session.Behaviors.Bind<IMobBehavior>(mob.Def.Behaviors, BehaviorTriggers.Damaged))
+                b.OnDamaged(mob, attacker, p);
         }
         if (attacker is Mob source)
             foreach (var (b, p) in session.Behaviors.Bind<IMobBehavior>(source.Def.Behaviors, BehaviorTriggers.Hit))

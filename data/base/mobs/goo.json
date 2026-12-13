@@ -13,7 +13,7 @@
     "base:defense_max": 3,
     "base:move_speed": 1,
     "base:attack_speed": 1,
-    "base:view_distance": 7
+    "base:view_distance": 8
   },
   "ai_type": "Sleeping",
   "tags": [
@@ -26,7 +26,7 @@
       "behavior_id": "water_heal",
       "trigger": "turn",
       "params": {
-        "water_heal": 2
+        "water_heal": 1
       }
     },
     {
@@ -40,7 +40,8 @@
       "behavior_id": "ai_sleeping",
       "trigger": "turn",
       "params": {
-        "wake_cost": 1.0
+        "wake_cost": 1.0,
+        "distance_factor": 1
       }
     },
     {
@@ -59,23 +60,31 @@
     {
       "behavior_id": "ai_wandering",
       "trigger": "turn",
-      "params": {}
+      "params": {
+        "distance_factor": 0.5
+      }
     },
     {
       "behavior_id": "goo_pump_charge",
       "trigger": "turn",
       "params": {
         "charge_turns": 2,
+        "start_range": 1,
+        "chance": 0.2,
+        "low_hp_fraction": 0.5,
+        "low_hp_chance": 0.5,
         "radius": 2,
         "min": 10,
         "max": 16,
-        "cooldown": 4
+        "cooldown": 0
       }
     },
     {
       "behavior_id": "ai_hunting",
       "trigger": "turn",
-      "params": {}
+      "params": {
+        "attack_range": 1
+      }
     }
   ],
   "sprite_sheet_id": "base:goo_sprite"

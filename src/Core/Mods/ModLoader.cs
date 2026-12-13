@@ -273,6 +273,7 @@ public sealed class ModLoader(IDataFileProvider files)
             if (category == DataCategories.Sprites)
                 NormalizeGridFrames(entry, pair.Key);
             var def = Decode<T>(entry.Json, $"{entry.Path} ({pair.Key})");
+            if (def is MobDef mob) MobAiValidation.Validate(mob, entry.Path);
             if (def is RichTextStyleDef { Color: { } color } && !RichTextFormatter.IsColor(color))
                 throw new InvalidDataException($"{entry.Path} ({pair.Key}): Expected a #RRGGBB color.");
             if (def is RichTextEmojiDef emoji)
