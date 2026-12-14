@@ -9,10 +9,13 @@ public partial class WndInfoSelection : WndInfo
     private ScrollContainer _scroll = null!;
     private VBoxContainer _body = null!;
     private Label _error = null!;
+    private Button _cancelBtn = null!;
+    private Button _confirmBtn = null!;
     private Action? _confirm;
     private float _heightLimit;
 
     protected override Color BackdropColor => new(0f, 0f, 0f, 0.35f);
+    protected override float LogicalWidth => 168f;
     protected override float? CompactWidth => null;
 
     protected override VBoxContainer BuildBody(VBoxContainer box)
@@ -33,16 +36,22 @@ public partial class WndInfoSelection : WndInfo
         actions.AddThemeConstantOverride("separation", 6);
         box.AddChild(actions);
         int scale = PixelUiFactory.GetEffectiveUiScale(GetViewportRect().Size);
-        actions.AddChild(PixelUiFactory.CreateStyledButton(_app.Text("ui.cancel"), null, ChromeType.GreyButton,
-            scale, Close).Button);
-        actions.AddChild(PixelUiFactory.CreateStyledButton(_app.Text("ui.confirm"), null, ChromeType.RedButton,
-            scale, () => _confirm?.Invoke()).Button);
+        _cancelBtn = PixelUiFactory.CreateStyledButton(_app.Text("ui.cancel"), null, ChromeType.GreyButton,
+            scale, Close).Button;
+        _confirmBtn = PixelUiFactory.CreateStyledButton(_app.Text("ui.confirm"), null, ChromeType.RedButton,
+            scale, () => _confirm?.Invoke()).Button;
+        actions.AddChild(_cancelBtn);
+        actions.AddChild(_confirmBtn);
     }
 
     protected override void ApplyLayout(AdaptiveWindowLayout layout)
     {
         base.ApplyLayout(layout);
-        _heightLimit = Math.Max(60, layout.MaxContentHeight - _iconRect.CustomMinimumSize.Y - 96);
+        var m = DungeonSceneController.ComputeDevUiMetrics(this);
+        DungeonSceneController.StyleDevButton(_cancelBtn, m, primary: false);
+        DungeonSceneController.StyleDevButton(_confirmBtn, m, primary: true);
+        _error.AddThemeFontSizeOverride("font_size", m.BodyFontSize);
+        _heightLimit = Math.Max(80f, layout.MaxContentHeight - _iconRect.CustomMinimumSize.Y - m.MinButtonHeight - 64f);
         FitBody();
     }
 

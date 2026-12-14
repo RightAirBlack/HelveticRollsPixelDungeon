@@ -10,7 +10,7 @@
 - Android 地图缩放 2–6 倍，默认 5 倍。界面可选自动（4 倍）或 2–6 倍。底部操作按钮、侧边快捷栏与动作标签统一使用同一整数倍率：5X 为 5 倍，其他档位比界面倍率大一级。空间不足时快捷栏等比缩小，标签按可用高度降级。翻页按钮使用工具栏 21×23 专用切片，四个窗口均预览另一页物品。
 - 手机战斗日志在底栏上方向上排列，字号为界面倍率的 6 倍，最低 18。按实际换行保留最近三行，最新一条始终完整显示。检视或瞄准提示出现时暂时隐藏日志。
 - 每个存档有两页共 8 格快捷栏。手机侧边竖排，桌面横排。田字按钮预览并切换到另一页，数字键 1–4 对应当前页。触摸或左键长按 0.45 秒、鼠标右键单击均可重绑。翻转指示器时镜像操作区和情境按钮，格内顺序不变。
-- 全局配置由 `src/Game/Bootstrap/GameSettings.cs` 持久化至 `user://settings.json`；种子格式统一由 `DungeonSeed` 处理为 `XXX-XXX-XXX`。
+- 全局配置由 `src/Game/Bootstrap/GameSettings.cs` 持久化至 `user://settings.json`；所有界面展示、开发者工具、日志与剪贴板复制的局种子全局必须经 `DungeonSeed.FormatAnySeed` 处理为 `XXX-XXX-XXX`，严禁直接显示数字 `long`。
 
 ## 像素 UI 组件与物品角标
 
@@ -20,6 +20,9 @@
 - **TabWindow 标准**：带底部页签的窗口（背包、局内日志、设置、排行榜详情、多页更新日志）统一使用 `TabSet` 底板，加 `PixelUiFactory.LayoutBottomTabs` 和 `CreateBottomTab`。边框用 2–3 倍的 `chromeScale`，页签倍率取 `PixelUiFactory.GetTabScale`：安卓用界面倍率（不低于边框），桌面与边框一致。页签压住窗口下边框 6 个边框像素，左右边距和页签间距各 1 个页签像素，等宽铺满。选中页签与窗口连成一体；未选中页签上移、裁去伸入窗口的部分，并半透明显示。小图标（10×10）的页签高 20，大图标高 25，文字页签高 20；图标按真实尺寸整数倍放大。窗口最大高度要按页签倍率预留页签伸出的部分。主菜单进入的日志使用 `GreyButtonTr` 场景页签，不受此标准约束。
 - 地牢右上角的楼层指示器仅展示层数，菜单下方显示版本号。局内日志依次为冒险日志、指南、炼金手册、图鉴和徽章，使用 `JournalTabKind` 定位页签。
 - 检视与投掷共用提示条，使用 `CreateCloseButton` 原始图标。弹窗遮罩通过 `BindBackdropDismiss` 接收完整点击，避免松开时重新触发底层按钮。
+- **新增 UI 样式与缩放统一标准**：
+  - **样式统一**：窗口、按钮、像素勾选框与全屏遮罩统一复用 `PixelUiFactory`（9-slice Chrome、`ApplyButtonChrome`、`CreatePixelCheckBox`、`BindBackdropDismiss`）与 `ThemeFactory`；所有 UI 物品图标（含附魔光波、闪点与预览）统一使用 `ItemSpriteControl`。
+  - **缩放与重排统一**：统一通过 `PixelUiFactory.LocalLayout` 或 `AdaptiveWindowHelper` 获取当前坐标系视口尺寸与 `uiScale`（桌面随界面倍率设置、Android 默认 4x），禁止写死 `scale = 2`、固定小字号或固定像素边长。面板宽度按逻辑宽度 × `uiScale` 与视口比例限幅，格子槽位对标背包（约 `20~24 × uiScale` 并随可用宽度防越界收缩），图标取不溢出的最大整数倍缩放，字号、内边距及最小触控高度同步随 `uiScale` 放大并监听 `SizeChanged` 实时重排（参考 `InventoryDialog`、`WndInfoSelection` 及 `DungeonSceneController.Developer.cs` 中的 `DevUiMetrics`）。
 
 - 同组按钮保持统一底板。独立纯图标使用 `PixelUiFactory.CreateIconButton`，直接以图标作为按钮纹理。详见 [UI、精灵与音乐审阅指南](../ui_resources_review.md)。
 - **`PixelUiFactory.cs`**：提供原版 9-slice Chrome 面板/按钮样式（强制 `ContentMargin >= TextureMargin`）、像素图标切分、`IsLandscape`、`ComputeAdaptiveWindowWidth`、`CreateExitButton`、`CreateFullscreenHeader`、`CreateOptionsModal`（顶层 `OptionsModalControl` + 无左图标纯文本选项按钮）及 `GetEffectiveUiScale`。

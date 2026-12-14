@@ -18,6 +18,11 @@
    - 编写标准但不冗余的注释：简单一眼能看懂的成员或语句不写注释；复杂逻辑、关键不变量、领域规则与非显而易见的方法必须加上简要**中文**注释以便 review——C# 使用标准 XML 文档注释（`/// <summary>`、`/// <param>`、`/// <returns>`），JS 脚本使用 JSDoc（`@param`、`@returns`）。
    - 错误与警告日志（`GD.PushError`/`GD.PushWarning`/`GD.PrintErr` 及异常消息）统一使用**英文**。
    - i18n（`data/base/i18n/zh_CN.json`、`en_US.json`）只放描述性游戏文本，不写提示词要求、内部枚举编号或冗余的 `*_hint` 说明。
+7. **UI 样式与缩放统一规范**：
+   - 所有新增或改动的 UI（弹窗、面板、网格、表单、按钮、勾选框、输入框与物品图标）必须统一复用项目像素 UI 体系（`PixelUiFactory`、`ThemeFactory`、`AdaptiveWindowHelper`、`WndInfo`、`ItemSpriteControl`），禁止混用裸默认控件样式或另起零散渲染路径。
+   - 所有面板宽高、网格槽位、图标倍率、字号、边框内边距及最小触控高度必须基于 `PixelUiFactory.LocalLayout` / `GetEffectiveUiScale` 随当前 UI 倍率与视口变化（含横竖屏切换）自适应，**严禁**硬编码固定 `scale`（如锁死 `2x`）、固定小字号或固定小像素边长导致桌面与移动端缩放割裂或移动端过小。
+8. **种子格式全局统一**：
+   - 所有向界面展示、写入日志或复制到剪贴板的局种子，全局必须经 `DungeonSeed.FormatAnySeed(seed)` 格式化为 `XXX-XXX-XXX`（录入解析统一走 `DungeonSeed.ConvertFromText`），**严禁**直接显示或复制原始 `long` 数值。
 
 ## 下发 Codex 任务时的强制约束清单
 
@@ -25,6 +30,8 @@
 1. **构建验证**：只运行 `dotnet build HelveticRollsPixelDungeon.sln --no-restore`，禁止新增单元测试、禁止运行 `dotnet test`、禁止启动 Godot。
 2. **Def 与常量**：统一使用 `*Def` / `IDefRegistry<T>`，严禁使用字符串字面量硬编码检测 Def 字段或 `base:*` ID，一律引用或补充 `src/Core/Data/Constants/` 静态常量类。
 3. **注释要求**：简单逻辑不写废话注释；复杂逻辑与非显而易见的方法补齐标准中文 XML 文档注释（`<summary>`/`<param>`/`<returns>`）或 JS JSDoc（`@param`/`@returns`）。
+4. **UI 样式与缩放统一**：新增或修改 UI 必须复用 `PixelUiFactory` / `AdaptiveWindowHelper` / `ItemSpriteControl` 统一像素样式，所有尺寸、字号、网格与触控高度须跟随 `LocalLayout` / `GetEffectiveUiScale` 响应式缩放，严禁写死固定缩放或小字号。
+5. **种子格式统一**：界面、日志与剪贴板中的局种子全局必须经 `DungeonSeed.FormatAnySeed` 格式化为 `XXX-XXX-XXX`，严禁直接输出数字 `long`。
 
 ## 目录总览
 

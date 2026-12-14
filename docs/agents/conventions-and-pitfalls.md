@@ -29,6 +29,7 @@
 
 - **`IsLandscape` 语义必须是逻辑或 `||` 而非 `&&`**：对照原版 `PixelScene.landscape()`（`SPDSettings.interfaceSize() > 0 || Game.width > Game.height`），统一使用 `PixelUiFactory.IsLandscape(viewSize)`。若误写成 `&&`，当玩家在桌面宽屏下把界面尺寸调为 `0`（紧凑）时，页面会退回竖屏布局，导致竖版大标题图遮挡并裁切底部按钮。双栏桌面布局（如 `ChangesDialog`、`AlchemyPotDialog`）应按逻辑宽高门槛（`logicalW >= 300f && logicalH >= 200f`）判断，而不是死卡 `InterfaceSize != 0`。
 - **九宫格边距与自适应宽度**：`StyleBoxTexture` 必须保证 `ContentMargin >= TextureMargin`，避免内容压住像素边框；禁止把需要自适应宽高的内容包进裸 `Control`（会阻断最小尺寸向上传递，导致弹窗无法随最宽文本展开）；横幅缩放须同时受限于视口宽度与高度（`Math.Min(scaleW, scaleH)`），多行按钮区按剩余可用高度动态收敛行高与间距。
+- **严禁硬编码固定缩放、字号或网格尺寸**：新增工具窗口、确认窗子面板或槽位网格时，不得写死 `Math.Clamp(_uiScale, 2, 2)`、`scale = 2`、`font_size = 13` 或固定小像素宽高，否则在 Android（`uiScale = 4`）和高缩放桌面下会出现上半部大、下半部小或按钮/格子过小难以点击的问题；须统一使用 `PixelUiFactory.LocalLayout` / `AdaptiveWindowHelper` 计算全套布局指标并在视口变化时重排。
 - **全屏页与弹窗关闭规范**：全屏页面（桌面端 `MainMenu`、`StartScene`、`HeroSelectScene`、`AboutDialog`、`RankingsDialog`、`ChangesDialog`、标题图鉴 `JournalDialog`、`AlchemyPotDialog`）右上角使用无边框 `Icons.EXIT` `(0,16,15,11)`，且桌面端 `MainMenu` 不再额外保留底部 Quit 按钮；普通居中弹窗不设右上角红底 X（`Icons.CLOSE` `(80,32,11,11)` 仅用于删档确认、清空炼金槽或关闭悬浮提示等销毁/清除操作），改由点击遮罩或 `Esc` 关闭；`PixelUiFactory.CreateOptionsModal` 的 Yes/No 及分支选项统一为纯文本 `RedButton`，不放左侧图标。
 
 ### Core 引擎与 .NET 8 陷阱
@@ -48,7 +49,7 @@
 ### 数据驱动、种子与存档
 
 - **先核对 JSON `behavior` 再写 Core 逻辑**：改造物品效果前务必检查 `data/base/items/*.json` 实际绑定的 `behavior`（防止旧占位绑定如误指向 `upgrade_equipment`、`divination`、`identify_item`、`base:haste` 等导致逻辑错位）。
-- **统一种子格式**：所有种子展示、录入与解析统一使用原版 26 进制 9 位大写格式 `XXX-XXX-XXX`（`DungeonSeed`，总空间 `5_429_503_678_976L`，随机生成跳过元音 `AEIOU`）。
+- **统一种子格式**：所有种子展示、开发者工具、日志、剪贴板复制与录入解析，全局必须经 `DungeonSeed.FormatAnySeed` / `ConvertFromText` 统一使用原版 26 进制 9 位大写格式 `XXX-XXX-XXX`（总空间 `5_429_503_678_976L`，随机生成跳过元音 `AEIOU`），严禁直接输出或复制原始 `long` 数值。
 - **存档格式** 统一使用版本 1。存取两端按当前结构读写完整快照，不迁移旧档或推算缺失字段。
 
 ### 历史遗留与日常 API

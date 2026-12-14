@@ -2,12 +2,13 @@ using HelveticRolls.Core.Common;
 using HelveticRolls.Core.Data;
 using HelveticRolls.Core.Events;
 using HelveticRolls.Core.Items;
+using HelveticRolls.Core.World;
 
 namespace HelveticRolls.Core.Actors;
 
 public enum DeveloperTool { Invincibility, Stats, Cell, Depth, ItemSpawner, MobSpawner, TerrainEditor }
 
-public sealed record DeveloperStats(int Hp, int MaxHp, int Strength, int Level, int Experience, int Gold, double Hunger);
+public sealed record DeveloperStats(int Hp, int MaxHp, int Strength, int Level, int Experience, int Gold, double Hunger, int AlchemyEnergy = 0);
 
 public sealed partial class GameSession
 {
@@ -59,7 +60,8 @@ public sealed partial class GameSession
 
     public DeveloperStats ReadDeveloperStats() => new(Hero.Hp, Hero.MaxHp,
         (int)Hero.Stats.GetBase(BaseStatIds.Strength), Hero.Level, Hero.Experience,
-        Hero.Inventory.Items.Where(IsGold).Sum(i => i.Quantity), Hero.Stats.GetBase(BaseStatIds.Hunger));
+        Hero.Inventory.Items.Where(IsGold).Sum(i => i.Quantity), Hero.Stats.GetBase(BaseStatIds.Hunger),
+        Hero.AlchemyEnergy);
 
     private static bool IsGold(ItemInstance item) => item.Def.Category == ItemCategories.Gold
         || item.Def.Id.EndsWith(DefIdPatterns.GoldSuffix, StringComparison.OrdinalIgnoreCase);
@@ -110,6 +112,7 @@ public sealed partial class GameSession
         stats.SetBase(BaseStatIds.Level, Math.Clamp(value.Level, 1, 999));
         stats.SetBase(BaseStatIds.Exp, Math.Clamp(value.Experience, 0, Math.Max(0, Hero.ExperienceToNextLevel - 1)));
         Hero.ChangeHunger(value.Hunger - stats.GetBase(BaseStatIds.Hunger));
+        Hero.AlchemyEnergy = Math.Clamp(value.AlchemyEnergy, 0, 99999);
         return true;
     }
 
@@ -181,6 +184,115 @@ public sealed partial class GameSession
         }
         Hero.RefreshVision();
         return count;
+    }
+
+    /// <summary>为英雄背包及已穿戴装备中有充能上限的非开发者物品补满充能。</summary>
+    /// <param name="id">工具实例编号。</param>
+    /// <returns>本次恢复充能的物品数量，校验失败返回 -1。</returns>
+    public int RechargeAllDeveloperItems(string id)
+    {
+        if (ResolveDeveloperTool(id) != DeveloperTool.Stats) return -1;
+        int count = 0;
+        var allItems = Hero.Inventory.Items.Concat(Hero.Inventory.AllEquipped.Values).Distinct();
+        foreach (var item in allItems)
+        {
+            if (item.Def.IsDeveloper || item.MaxCharges <= 0) continue;
+            if (item.Charges >= item.MaxCharges)
+            {
+                if (item.PartialCharge > 0) item.PartialCharge = 0;
+                continue;
+            }
+            item.Charges = item.MaxCharges;
+            item.PartialCharge = 0;
+            count++;
+        }
+        return count;
+    }
+
+    /// <summary>补足当前等级所需经验使英雄升一级并触发常规升级结算。</summary>
+    /// <param name="id">工具实例编号。</param>
+    /// <returns>校验通过并完成升级时返回真。</returns>
+    public bool LevelUpDeveloperHero(string id)
+    {
+        if (ResolveDeveloperTool(id) != DeveloperTool.Stats) return false;
+        int need = Math.Max(1, Hero.ExperienceToNextLevel - Hero.Experience);
+        Hero.GainExperience(need);
+        return true;
+    }
+
+    /// <summary>移除英雄身上全部负面状态效果。</summary>
+    /// <param name="id">工具实例编号。</param>
+    /// <returns>被移除的负面状态数量，校验失败返回 -1。</returns>
+    public int ClearNegativeDeveloperBuffs(string id)
+    {
+        if (ResolveDeveloperTool(id) != DeveloperTool.Stats) return -1;
+        int count = 0;
+        foreach (var buff in Hero.Buffs.Where(b => b.Def.IsNegative).ToArray())
+        {
+            Hero.RemoveBuff(buff);
+            count++;
+        }
+        return count;
+    }
+
+    /// <summary>显露当前楼层所有的隐藏门与隐藏陷阱。</summary>
+    /// <param name="id">工具实例编号。</param>
+    /// <returns>本次显露的隐藏格数量，校验失败返回 -1。</returns>
+    public int RevealDeveloperSecrets(string id)
+    {
+        if (ResolveDeveloperTool(id) != DeveloperTool.Stats) return -1;
+        int count = 0;
+        for (int y = 0; y < Map.Height; y++)
+        {
+            for (int x = 0; x < Map.Width; x++)
+            {
+                var p = new GridPoint(x, y);
+                if (Map[p] == TerrainType.SecretDoor)
+                {
+                    Map[p] = TerrainType.ClosedDoor;
+                    count++;
+                }
+                else if (Map[p] == TerrainType.TrapHidden)
+                {
+                    Map[p] = TerrainType.TrapVisible;
+                    count++;
+                }
+            }
+        }
+        Hero.RefreshVision();
+        return count;
+    }
+
+    /// <summary>解锁当前楼层被锁定的出口楼梯。</summary>
+    /// <param name="id">工具实例编号。</param>
+    /// <returns>原本处于锁定状态且成功解锁时返回真。</returns>
+    public bool UnlockDeveloperExit(string id)
+    {
+        if (ResolveDeveloperTool(id) != DeveloperTool.Stats || !Map.IsExitLocked) return false;
+        Map.IsExitLocked = false;
+        Hero.RefreshVision();
+        return true;
+    }
+
+    /// <summary>沿用当前种子重新生成并进入本层，清空旧层怪物、地面物品与迷雾。</summary>
+    /// <param name="id">工具实例编号。</param>
+    /// <returns>重新生成并落位成功时返回真。</returns>
+    public bool ResetDeveloperFloor(string id)
+    {
+        if (ResolveDeveloperTool(id) != DeveloperTool.Stats) return false;
+        int depth = Map.Depth;
+        var region = Region;
+        var oldFloor = _floor;
+        _floors.Remove(depth);
+        if (!EnterFloor(depth, descending: true, region))
+        {
+            _floors[depth] = oldFloor;
+            return false;
+        }
+        foreach (var gi in oldFloor.Map.GroundItems)
+            _ground.Remove(gi.ItemInstanceId);
+        _heroJustMoved = false;
+        return true;
     }
 
     /// <summary>为英雄施加指定状态效果（留空或 0 使用默认时长，负值表示永久）。</summary>
