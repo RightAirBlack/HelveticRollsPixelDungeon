@@ -17,10 +17,15 @@ public sealed partial class GameSession
 
     internal void RollLoot(string table, GridPoint position)
     {
+        foreach (var item in CreateLoot(table)) Drop(item, position);
+    }
+
+    private IEnumerable<ItemInstance> CreateLoot(string table)
+    {
         foreach (var (item, count) in LootRoller.Roll(Database, table, Map.Depth, Random))
         {
-            if (item.Stackable) Drop(CreateItem(item.Id, count), position);
-            else for (int i = 0; i < count; i++) Drop(CreateItem(item.Id), position);
+            if (item.Stackable) yield return CreateItem(item.Id, count);
+            else for (int i = 0; i < count; i++) yield return CreateItem(item.Id);
         }
     }
 
@@ -39,6 +44,7 @@ public sealed partial class GameSession
         if (floorItem == null) return 0;
         var item = _ground[floorItem.ItemInstanceId];
         int collected = item.Def.Id == BaseItemIds.Dewdrop ? CollectDew(item.Quantity) : 0;
+        if (Map.CollectKey(item.Def.Id, item.Quantity)) collected = item.Quantity;
         bool isGold = item.Def.Id == BaseItemIds.Gold || item.Def.Category == ItemCategories.Gold;
         if (collected < item.Quantity)
         {
@@ -125,6 +131,7 @@ public sealed partial class GameSession
         if (enemy is { IsAlive: false }) enemy = null;
 
         if (ItemUseCancelled(item, enemy)) return 0;
+        if (item.IsMissile) enemy ??= RevealMimic(position);
 
         bool isBomb = item.Def.Category == ItemCategories.Bomb || item.Def.Id is BaseItemIds.Bomb or BaseItemIds.Firebomb or BaseItemIds.FrostBomb;
         bool shatters = !isBomb && (item.Def.Category == ItemCategories.Potion

@@ -110,12 +110,15 @@ public sealed class CombatResolver(GameSession session, IScriptHookDispatcher? s
         return session.Random.NextInt(min, max + 1) + (gear?.UpgradeLevel ?? 0);
     }
 
+    internal int RollDefense(Character target) =>
+        Roll(target, Gear(target, EquipmentSlot.Armor), ItemValueKeys.DefenseMin, ItemValueKeys.DefenseMax);
+
     internal void Strike(Character attacker, Character target, int raw, string kind, bool surprise = false, string? messageKey = null, ItemInstance? weapon = null)
     {
         // 武器在闭区间抽样后加强化和超额力量奖励。防具独立抽取减伤，再叠加强化，
         // 最终伤害下限为零。仅有实际物理伤害才会触发分裂；命中附加效果单独派发。
         var armor = Gear(target, EquipmentSlot.Armor);
-        int defense = Roll(target, armor, ItemValueKeys.DefenseMin, ItemValueKeys.DefenseMax);
+        int defense = RollDefense(target);
         if (armor?.Augment == "defense") defense = (int)Math.Round(defense * 1.35);
         else if (armor?.Augment == "evasion") defense = (int)Math.Round(defense * 0.70);
         if (attacker.Buffs.Any(b => b.Def.Id == BaseBuffIds.Weakness))

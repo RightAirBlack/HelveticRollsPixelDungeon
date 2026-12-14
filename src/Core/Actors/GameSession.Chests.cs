@@ -1,0 +1,137 @@
+using HelveticRolls.Core.Common;
+using HelveticRolls.Core.Data;
+using HelveticRolls.Core.Events;
+using HelveticRolls.Core.Items;
+using HelveticRolls.Core.World;
+
+namespace HelveticRolls.Core.Actors;
+
+public sealed partial class GameSession
+{
+    public bool HasEarlierKeys => _floors.Any(pair => pair.Key < Map.Depth && pair.Value.Map.HasKeys);
+
+    internal void DropExitKey(GridPoint position) => Drop(CreateItem(BaseItemIds.SkeletonKey), position);
+
+    private int UnlockExit()
+    {
+        if (Map.SkeletonKeys == 0) return 0;
+        Map.SkeletonKeys--;
+        Map.IsExitLocked = false;
+        Events.Publish(new LockOpenedEvent(Map.ExitPos));
+        return 1;
+    }
+
+    /// <summary>只在普通房抽拟态。箱子四周保留绕行空间，金钥匙从本次掉落以外的普通空格取位。</summary>
+    /// <param name="cells">已打乱且排除了特殊房和解谜物资的投放点。</param>
+    /// <param name="count">本层原定掉落份数。</param>
+    /// <param name="table">普通掉落表。</param>
+    private void PlaceFloorLoot(List<GridPoint> cells, int count, string table)
+    {
+        cells.RemoveAll(p => Map.HasFacilityAt(p) || Map.BlockingActorAt(p) != null);
+        for (int i = 0; i < count && cells.Count > 0; i++)
+        {
+            var items = CreateLoot(table).ToList();
+            if (items.Count == 0) continue;
+            var def = items[0].Def;
+            int roll = Random.NextInt(20);
+            bool mimic = roll == 0 && Map.Depth > 1;
+            bool locked = !mimic && cells.Count > count - i && (def.Category == ItemCategories.Artifact
+                ? Random.Chance(0.5) : def.CanUpgrade && Random.Chance(0.25));
+            // 先抽容器再选位置，边墙和门口附近的空地不会稀释生成率。
+            int index = roll < 5 || locked
+                ? cells.FindIndex(p => p.Neighbors8().All(n => Map.Contains(n) && Map.IsPassable(n) && !Map[n].IsTrap()))
+                : -1;
+            var pos = cells[Math.Max(index, 0)];
+            cells.RemoveAt(Math.Max(index, 0));
+            if (index >= 0)
+            {
+                bool golden = locked && Map.Depth > 1 && Random.Chance(0.1);
+                string? monster = golden ? BaseActorIds.GoldenMimic : mimic ? BaseActorIds.Mimic : null;
+                if (monster != null) items.AddRange(CreateLoot(table));
+                PlaceChest(pos, items, locked ? FacilityStates.Locked : FacilityStates.Closed, monster);
+                if (locked && !golden)
+                {
+                    Drop(CreateItem(BaseItemIds.GoldenKey), cells[^1]);
+                    cells.RemoveAt(cells.Count - 1);
+                }
+            }
+            else foreach (var item in items) Drop(item, pos);
+        }
+    }
+
+    /// <summary>特殊房直接指定容器，不进入普通掉落的拟态抽签。水晶箱先按类别确定实物，检视只透露类别。</summary>
+    private void PlaceRoomLoot(RoomDrop drop)
+    {
+        List<ItemInstance> items;
+        if (drop.PrizeCategory != null)
+        {
+            var pool = Database.Items.Where(d => d.Category == drop.PrizeCategory && !d.IsDeveloper)
+                .OrderBy(d => d.Id, StringComparer.Ordinal).ToArray();
+            items = [CreateItem(pool[Random.NextInt(pool.Length)].Id)];
+        }
+        else if (drop.Item != null) items = [CreateItem(drop.Item)];
+        else if (Region.LootTableId is {} table) items = CreateLoot(table).ToList();
+        else return;
+
+        if (drop.ChestState != null) PlaceChest(drop.Position, items, drop.ChestState);
+        else foreach (var item in items) Drop(item, drop.Position);
+    }
+
+    private void PlaceChest(GridPoint pos, List<ItemInstance> items, string state, string? mimic = null)
+    {
+        var chest = new FacilityInstance($"chest-{Map.Depth}-{pos.X}-{pos.Y}", Database.Facilities[BaseFacilityIds.Chest], pos, state)
+        {
+            Contents = items,
+            MimicId = mimic
+        };
+        if (!Map.AddFacility(chest)) throw new InvalidOperationException("Chest placement cell is occupied.");
+    }
+
+    /// <summary>拟态先于锁判定。真箱只有成功开锁才扣钥匙，物品在箱子移除后原地落下。</summary>
+    private int OpenChest(FacilityInstance chest, bool confirmed = false)
+    {
+        if (chest.MimicId != null)
+            return RevealMimic(chest.Position, ambush: true) != null ? 1 : 0;
+        switch (chest.State)
+        {
+            case FacilityStates.Locked when Map.GoldenKeys > 0: Map.GoldenKeys--; break;
+            case FacilityStates.Crystal when confirmed && Map.CrystalKeys > 0: Map.CrystalKeys--; break;
+            case FacilityStates.Closed: break;
+            default: return 0;
+        }
+        Map.RemoveFacility(chest.Position);
+        if (chest.Contents != null)
+            foreach (var item in chest.Contents) Drop(item, chest.Position);
+        Events.Publish(new LockOpenedEvent(chest.Position, IsChest: true));
+        return 1;
+    }
+
+    /// <summary>将伪装设施替换成追猎者。手动开箱的必中突袭占用怪物本次行动，远程揭露没有突袭。</summary>
+    /// <param name="pos">实际命中格。</param>
+    /// <param name="ambush">是否徒手打开。</param>
+    /// <returns>揭露后的怪物，普通箱或空地返回空。</returns>
+    private Mob? RevealMimic(GridPoint pos, bool ambush = false)
+    {
+        if (Map.ChestAt(pos) is not { MimicId: {} id } chest || Map.BlockingActorAt(pos) != null) return null;
+        Map.RemoveFacility(pos);
+        var mob = SpawnMob(id, pos);
+        mob.CarriedLoot = chest.Contents;
+        int level = id == BaseActorIds.GoldenMimic ? (int)Math.Round(Map.Depth * 1.33) : Map.Depth;
+        var stats = mob.Stats;
+        stats.SetBase(BaseStatIds.MaxHp, mob.MaxHp * (1 + level));
+        stats.SetBase(BaseStatIds.Hp, mob.MaxHp);
+        stats.SetBase(BaseStatIds.Accuracy, stats.GetBase(BaseStatIds.Accuracy) + level);
+        stats.SetBase(BaseStatIds.Evasion, stats.GetBase(BaseStatIds.Evasion) + level / 2);
+        stats.SetBase(BaseStatIds.AttackMin, stats.GetBase(BaseStatIds.AttackMin) + level);
+        stats.SetBase(BaseStatIds.AttackMax, stats.GetBase(BaseStatIds.AttackMax) + 2 * level);
+        mob.StartHunting(Hero, Hero.Position);
+        Events.Publish(new MimicRevealedEvent(pos));
+        if (ambush)
+        {
+            mob.Spend(1);
+            if (!Hero.HasTag(DefTags.Invisible))
+                Combat.Strike(mob, Hero, (int)stats.GetFinal(BaseStatIds.AttackMax), "melee", surprise: true);
+        }
+        return mob;
+    }
+}

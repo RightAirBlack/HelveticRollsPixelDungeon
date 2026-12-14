@@ -70,6 +70,7 @@ public sealed partial class GameSession
         if (normalizedEnchant != null && !GetCompatibleEnchantments(def).Any(e => e.Id == normalizedEnchant))
             return false;
 
+        if (Map.CollectKey(defId, count)) return true;
         var item = CreateItem(defId, count);
         item.UpgradeLevel = level;
         if (CanChooseIdentification(def) && identified && def.Category is ItemCategories.Potion or ItemCategories.Scroll)

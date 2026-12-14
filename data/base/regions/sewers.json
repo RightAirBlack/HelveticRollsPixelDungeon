@@ -7,12 +7,18 @@
   "boss_depth": 5,
   "boss_mob_id": "base:goo",
   "generation": {
-    "base_width": 48,
-    "base_height": 48,
+    "base_width": 52,
+    "base_height": 52,
     "growth": 2,
     "min_channels": 2,
     "max_channels": 4,
-    "density_scale": 0.35
+    "density_scale": 0.35,
+    "room_schedule": {
+      "well_chance": 0.65,
+      "second_room_chance": 0.8,
+      "abyss_chance": 0.07142857142857142,
+      "fissure_room_chance": 0.24
+    }
   },
   "map_size": {
     "min_width": 32,
@@ -23,7 +29,6 @@
   "room_template_weights": {
     "water": 3,
     "grass": 3,
-    "treasure": 1,
     "plain": 4
   },
   "loot_table_id": "base:sewer_loot",
@@ -68,7 +73,6 @@
     "min_rooms": 6,
     "max_rooms": 9,
     "large_room_count": 2,
-    "chasm_density": 0.10,
     "water_density": 0.36,
     "grass_density": 0.12,
     "entrance_view_radius": 8,

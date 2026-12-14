@@ -119,13 +119,14 @@ public sealed partial class LevelMap
     {
         if (actor.Map != this || !Contains(p)) return false;
         if (p == actor.Position) return true;
-        if (!CanOccupy(actor, p)) return false;
+        if (!CanOccupy(actor, p) || RoomLocks.Any(l => l.Interior.Contains(p) && !l.Interior.Contains(actor.Position))) return false;
         RemoveActor(actor);
         return TryPlaceActor(actor, p);
     }
 
     private bool CanOccupy(Actor actor, GridPoint p) => Contains(p)
-        && (!actor.BlocksMovement || IsPassable(p) && BlockingActorAt(p) == null);
+        && (!actor.BlocksMovement || (IsPassable(p) || this[p] == TerrainType.Chasm
+            && actor is Character { IsLevitating: true }) && BlockingActorAt(p) == null);
 
     public bool RemoveActor(Actor actor)
     {

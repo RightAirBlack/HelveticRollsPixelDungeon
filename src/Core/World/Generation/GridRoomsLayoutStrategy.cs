@@ -27,6 +27,7 @@ public sealed class GridRoomsLayoutStrategy : ILayoutStrategy
             var ordered = map.Rooms.OrderBy(AlongDrain).ToList();
             context.EntranceRoom = ordered[0];
             context.ExitRoom = ordered[^1];
+            return;
         }
         LevelFeatures.CarveFissures(context);
     }

@@ -1,5 +1,6 @@
 using HelveticRolls.Core.Common;
 using HelveticRolls.Core.Data;
+using HelveticRolls.Core.Items;
 
 namespace HelveticRolls.Core.World;
 
@@ -20,6 +21,11 @@ public sealed class FacilityInstance
     public FacilityDef Def { get; }
     public GridPoint Position { get; }
     public string State { get; internal set; }
+    public bool IsChest => Def.Id == BaseFacilityIds.Chest;
+    public string? MimicId { get; internal init; }
+    internal List<ItemInstance>? Contents { get; init; }
+    public string? CrystalCategory => IsChest && State == FacilityStates.Crystal
+        ? Contents?.FirstOrDefault()?.Def.Category : null;
     public Dictionary<string, object?> CustomState { get; } = new(StringComparer.Ordinal);
     internal LevelMap? Map { get; set; }
     private FacilityStateDef? Overrides => Def.States.GetValueOrDefault(State);

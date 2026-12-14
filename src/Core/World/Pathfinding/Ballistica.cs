@@ -129,7 +129,8 @@ public sealed class Ballistica
             var cell = new GridPoint(cx, cy);
             var terrain = map[cell];
             bool isSoftSolid = terrain is TerrainType.ClosedDoor or TerrainType.HighGrass or TerrainType.Barricade;
-            bool isHardSolid = !map.IsPassable(cell) && terrain != TerrainType.Chasm && !isSoftSolid;
+            var chest = map.ChestAt(cell);
+            bool isHardSolid = !map.IsPassable(cell) && terrain != TerrainType.Chasm && !isSoftSolid && chest == null;
 
             if (stopSolid && (isHardSolid || (!ignoreSoft && terrain == TerrainType.ClosedDoor) || terrain == TerrainType.Barricade))
             {
@@ -149,7 +150,7 @@ public sealed class Ballistica
 
             if (!hitFound)
             {
-                if ((stopChars && map.BlockingActorAt(cell) != null) || (stopTarget && cell == to))
+                if ((stopChars && (map.BlockingActorAt(cell) != null || chest?.MimicId != null)) || (stopTarget && cell == to))
                 {
                     CollisionPos = cell;
                     Dist = _path.Count - 1;

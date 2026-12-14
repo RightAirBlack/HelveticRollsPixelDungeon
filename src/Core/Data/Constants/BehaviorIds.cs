@@ -92,6 +92,7 @@ public static class BehaviorIds
     public const string ThrowDamage = "throw_damage";
     public const string Transmute = "transmute";
     public const string UnlockExitOnDeath = "unlock_exit_on_death";
+    public const string DropExitKey = "drop_exit_key";
     public const string UpgradeEquipment = "upgrade_equipment";
     public const string Vampiric = "vampiric";
     public const string Viscosity = "viscosity";

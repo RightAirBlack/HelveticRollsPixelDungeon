@@ -2,41 +2,23 @@ using HelveticRolls.Core.Common;
 
 namespace HelveticRolls.Core.World.Generation;
 
-/// <summary>四个泵区分别布置局部排水渠或干式检修道。跨区连接分为泵房和小房间两层。</summary>
-internal sealed class SewerTopology : IRegionalTopology
+/// <summary>监狱和洞穴布局重试耗尽时使用的固定保底图。</summary>
+internal static class RegionalFallback
 {
     private readonly record struct Sector(GridRect Pump, GridRect AlongX, GridRect AlongY);
 
-    public void Build(RegionalFloor floor) => BuildNetwork(floor, false);
-
-    internal static void BuildFallback(RegionalFloor floor) => BuildNetwork(floor, true);
-
-    /// <summary>每个泵区至少保留 22 格，确保最宽的渠两侧仍能放下房间、门框和跨区转角。</summary>
-    /// <param name="floor">本次生成的地图与随机流。</param>
-    /// <param name="fixedPlan">保底时固定分区、房间和连接方式。</param>
-    private static void BuildNetwork(RegionalFloor floor, bool fixedPlan)
+    internal static void BuildFallback(RegionalFloor floor)
     {
         var map = floor.Map;
-        var rng = floor.Random;
-        int Split(int length) => fixedPlan ? length / 2 :
-            rng.NextInt(Math.Max(22, length / 2 - 3), Math.Min(length - 22, length / 2 + 3) + 1);
-        int splitX = Split(map.Width), splitY = Split(map.Height);
-        List<int> order = [0, 1, 2, 3];
-        if (!fixedPlan) rng.Shuffle(order);
-        int min = Math.Clamp(floor.Options.MinChannels, 1, 4);
-        int max = Math.Clamp(floor.Options.MaxChannels, min, 4);
-        int channels = fixedPlan ? 2 : rng.NextInt(min, max + 1);
+        int splitX = map.Width / 2, splitY = map.Height / 2;
         Sector[] sectors = new Sector[4];
         for (int i = 0; i < sectors.Length; i++)
         {
             bool right = (i & 1) != 0, bottom = i >= 2;
             sectors[i] = BuildSector(floor, right ? map.Width - splitX : splitX,
-                bottom ? map.Height - splitY : splitY, right, bottom, order.IndexOf(i) < channels, fixedPlan);
+                bottom ? map.Height - splitY : splitY, right, bottom, i < 2);
         }
 
-        // 四对小房间始终互通。泵房至少连成一棵树，剩余一边按种子闭环。
-        bool closeRing = fixedPlan || (floor.Options.Loops is int loops ? loops > 0 : rng.Chance(0.65));
-        int omit = closeRing ? -1 : rng.NextInt(4);
         for (int i = 0; i < 4; i++)
         {
             bool horizontal = i < 2;
@@ -44,7 +26,7 @@ internal sealed class SewerTopology : IRegionalTopology
             var b = sectors[horizontal ? i * 2 + 1 : i];
             Join(map, horizontal ? a.AlongX : a.AlongY, horizontal ? b.AlongX : b.AlongY,
                 horizontal, horizontal ? splitX : splitY);
-            if (i != omit) Join(map, a.Pump, b.Pump, horizontal, horizontal ? splitX : splitY);
+            Join(map, a.Pump, b.Pump, horizontal, horizontal ? splitX : splitY);
         }
     }
 
@@ -55,28 +37,20 @@ internal sealed class SewerTopology : IRegionalTopology
     /// <param name="right">是否从右侧向内排房。</param>
     /// <param name="bottom">是否从下方向内排房。</param>
     /// <param name="wet">是否有主渠。</param>
-    /// <param name="fixedPlan">是否采用固定保底几何。</param>
     /// <returns>需要跨区连接的三个普通房间。</returns>
     private static Sector BuildSector(RegionalFloor floor, int width, int height,
-        bool right, bool bottom, bool wet, bool fixedPlan)
+        bool right, bool bottom, bool wet)
     {
         var map = floor.Map;
-        var rng = floor.Random;
-        bool vertical = fixedPlan ? right : rng.Chance(0.5);
+        bool vertical = right;
         if (vertical) (width, height) = (height, width);
-        int Pick(int low, int high) => fixedPlan ? low : rng.NextInt(low, high + 1);
-        int lane = wet ? Math.Clamp(floor.Options.CorridorWidth ?? Pick(3, 5), 3, 5) : 1;
-        int pumpWidth = Pick(8, Math.Min(11, width - 10));
-        int pumpHeight = Pick(8, Math.Min(10, height - lane - 9));
-        int x = width - 2 - pumpWidth, y = height - 2 - pumpHeight;
-        int outerWidth = Pick(4, Math.Min(7, x - 4));
-        int outerHeight = Pick(4, Math.Min(7, y - lane - 3));
-        int smallWidth = Pick(4, 7), smallHeight = Pick(4, 7);
-        GridRect special = new(Pick(1, x - outerWidth - 3), Pick(1, y - outerHeight - lane - 2),
-            outerWidth, outerHeight);
+        int lane = wet ? Math.Clamp(floor.Options.CorridorWidth ?? 3, 3, 5) : 1;
+        int x = width - 10, y = height - 10;
+        const int smallWidth = 4, smallHeight = 4, outerWidth = 4, outerHeight = 4;
+        GridRect special = new(1, 1, outerWidth, outerHeight);
         GridRect upper = new(width - 2 - smallWidth, special.Y, smallWidth, outerHeight);
         GridRect lower = new(special.X, height - 2 - smallHeight, outerWidth, smallHeight);
-        GridRect pump = new(x, y, pumpWidth, pumpHeight);
+        GridRect pump = new(x, y, 8, 8);
         foreach (var room in new[] { special, upper, lower, pump }) floor.Fill(World(room));
         floor.AddRoom(World(pump), RoomRole.Hall);
         floor.AddRoom(World(upper), RoomRole.Service);
@@ -84,7 +58,7 @@ internal sealed class SewerTopology : IRegionalTopology
 
         if (wet)
         {
-            int bank = Pick((int)special.BottomExclusive + 1, y - lane - 1);
+            int bank = (int)special.BottomExclusive + 1;
             for (int j = 0; j < lane; j++)
             for (int i = special.Center.X - 1; i <= upper.Center.X + 1; i++)
                 map[At(i, bank + j)] = j == 0 || j == lane - 1 ? TerrainType.Floor : TerrainType.Water;
@@ -93,7 +67,6 @@ internal sealed class SewerTopology : IRegionalTopology
             ToBank(upper, bank, 1);
             ToBank(lower, bank + lane - 1, -1);
             ToBank(pump, bank + lane - 1, -1);
-            if (!fixedPlan && rng.Chance(0.5)) Across(lower, pump);
         }
         else
         {

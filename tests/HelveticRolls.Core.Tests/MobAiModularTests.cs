@@ -1,6 +1,7 @@
 using HelveticRolls.Core.Actors;
 using HelveticRolls.Core.Commands;
 using HelveticRolls.Core.Common;
+using HelveticRolls.Core.Data;
 using HelveticRolls.Core.Events;
 using HelveticRolls.Core.World;
 
@@ -118,7 +119,7 @@ public class MobAiModularTests
     }
 
     [Fact]
-    public void BossModulesHealChargeAndUnlockExitWhenAssembledViaJson()
+    public void BossModulesHealChargeAndDropExitKeyWhenAssembledViaJson()
     {
         var game = DungeonScenario.Start(boss: true, layout: map => map[new(4, 4)] = TerrainType.Water);
         var goo = Assert.Single(game.Mobs);
@@ -136,7 +137,9 @@ public class MobAiModularTests
         game.Hero.Stats.SetBase("base:attack_max", 999);
         Assert.True(game.Execute(new MeleeAttackCommand(goo.Position)));
         Assert.False(goo.IsAlive);
-        Assert.False(game.Map.IsExitLocked);
+        Assert.True(game.Map.IsExitLocked);
+        Assert.Contains(game.Map.GroundItems, g => g.Position == goo.Position &&
+            game.GroundItem(g.ItemInstanceId).Def.Id == BaseItemIds.SkeletonKey);
         Assert.Single(cleared);
     }
 }

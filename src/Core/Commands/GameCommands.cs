@@ -8,6 +8,7 @@ public interface IGameCommand { }
 
 /// <summary>Direction 是相对当前格的位移；交互与投掷的 Target 则是绝对格坐标。</summary>
 public sealed record MoveCommand(GridPoint Direction) : IGameCommand;
+public sealed record ConfirmStepCommand(GridPoint Target) : IGameCommand;
 public sealed record WaitCommand : IGameCommand;
 public sealed record SearchCommand : IGameCommand;
 public sealed record InteractCommand(GridPoint Target) : IGameCommand;

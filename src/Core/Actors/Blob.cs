@@ -201,6 +201,7 @@ public class Blob : Actor
     private void BurnTerrainCell(GridPoint p)
     {
         if (Level == null) return;
+        if (Level.LockAt(p) != null) return;
         if (Level.TryGetFacilityAt(p, out var fac) && fac.Def.Tags.Contains(DefTags.Door))
         {
             if (fac.Def.States.ContainsKey(FacilityStates.Open))

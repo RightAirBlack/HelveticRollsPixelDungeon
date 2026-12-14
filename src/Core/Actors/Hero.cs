@@ -117,7 +117,7 @@ public sealed class Hero : Character
     internal void CleanseNegativeBuffs()
     {
         string hungry = HungryBuffId, starving = StarvingBuffId;
-        foreach (var buff in Buffs.Where(b => b.Def.IsNegative && b.Def.Id != hungry && b.Def.Id != starving).ToArray())
+        foreach (var buff in Buffs.Where(b => b.Def.IsNegative && b.Def.Id != hungry && b.Def.Id != starving && b.Def.Id != BaseBuffIds.Wading).ToArray())
             RemoveBuff(buff);
     }
 

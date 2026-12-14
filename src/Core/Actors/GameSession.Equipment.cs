@@ -79,6 +79,7 @@ public sealed partial class GameSession
         var flags = gun ? BallisticaFlags.Projectile : BallisticaFlags.MagicBolt;
         var (end, enemy) = Trace(target, flags);
         if (ItemUseCancelled(item, enemy)) return 0;
+        enemy ??= RevealMimic(end);
 
         if (gun)
         {

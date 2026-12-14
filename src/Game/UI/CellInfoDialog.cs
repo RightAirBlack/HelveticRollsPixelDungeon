@@ -78,20 +78,65 @@ public partial class CellInfoDialog : WndInfo
             ? "$ui.bag.unidentified_desc" : $"${item.Def.DescriptionKey}");
     }
 
-    public void OpenFacility(FacilityInstance facility)
+    public void OpenFacility(FacilityInstance facility, LevelMap map)
     {
         SetIcon(InfoSprites.Facility(_app, facility));
         _titleLabel.Text = _app.Text(facility.Def.NameKey);
         _hpBarWrap.Visible = false;
-        ShowDescription($"${facility.Def.DescriptionKey}");
+        if (facility.IsChest)
+        {
+            string type = facility.State switch
+            {
+                FacilityStates.Locked => "facilities.locked_chest",
+                FacilityStates.Crystal => "facilities.crystal_chest",
+                _ => "facilities.chest"
+            };
+            _titleLabel.Text = _app.Text(type + ".name");
+            string text = "$" + type + ".description";
+            if (facility.MimicId != null) text += "\n\n$ui.room.mimic_motion";
+            text += facility.CrystalCategory switch
+            {
+                ItemCategories.Wand => "\n\n$ui.room.see_wand",
+                ItemCategories.Artifact => "\n\n$ui.room.see_artifact",
+                ItemCategories.Ring => "\n\n$ui.room.see_ring",
+                _ => ""
+            };
+            ShowDescription(text);
+            return;
+        }
+        string description = map.LockAt(facility.Position)?.Kind switch
+        {
+            RoomLockKind.Iron => map.IronKeys > 0 ? "ui.room.has_iron" : "ui.room.need_iron",
+            RoomLockKind.Crystal => map.CrystalKeys > 0 ? "ui.room.has_crystal" : "ui.room.need_crystal",
+            RoomLockKind.Inside => "ui.room.pit_door",
+            _ => facility.Def.DescriptionKey
+        };
+        ShowDescription($"${description}");
     }
 
     public void OpenTerrain(TerrainType terrain, LevelMap map, GridPoint cell)
     {
+        if (map.TrapAt(cell) is {} kind)
+        {
+            bool spent = terrain != TerrainType.TrapVisible;
+            SetIcon(_app.Textures.GetNamedFrame(_app.Data.Database.Sprites[BaseVisualIds.TerrainFeatures],
+                InfoSprites.TrapFrame(kind, spent)));
+            string key = kind switch
+            {
+                RoomTrap.Gripping => "traps.gripping",
+                RoomTrap.Teleport => "traps.teleport",
+                _ => "traps.flock"
+            };
+            _titleLabel.Text = _app.Text(key + ".name");
+            _hpBarWrap.Visible = false;
+            ShowDescription(spent ? "$traps.spent" : "$" + key + ".description");
+            return;
+        }
         SetIcon(InfoSprites.Terrain(_app, terrain, map.IsExitLocked));
         _titleLabel.Text = _app.Text(DeveloperUi.TerrainName(terrain));
         _hpBarWrap.Visible = false;
-        string body = "$" + DeveloperUi.TerrainDescription(terrain);
+        string body = terrain == TerrainType.Chasm && map.Well?.Contains(cell) == true
+            ? "$ui.room.shaft" : "$" + DeveloperUi.TerrainDescription(terrain);
         if (terrain == TerrainType.Exit && map.IsExitLocked)
             body += "$ui.examine.terrain.exit_locked";
         ShowDescription(body);

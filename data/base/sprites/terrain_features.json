@@ -4,8 +4,14 @@
     "texture_path": "res://assets/environment/common/terrain_features.png",
     "frame_width": 16,
     "frame_height": 16,
+    "pivot": [0, 0],
     "frames": {
-      "base:trap": [0, 0]
+      "base:trap": [7, 5],
+      "base:gripping_trap": [7, 0],
+      "base:teleport_trap": [4, 0],
+      "base:flock_trap": [6, 1],
+      "base:spent_trap": [8, 0],
+      "base:spent_flock": [8, 1]
     },
     "frame_columns": 16
   }

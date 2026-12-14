@@ -1,0 +1,15 @@
+{
+  "id": "base:chest",
+  "name_key": "facilities.chest.name",
+  "description_key": "facilities.chest.description",
+  "is_interactable": true,
+  "blocks_movement": true,
+  "blocks_vision": false,
+  "sprite_id": "base:chests",
+  "default_state": "closed",
+  "default_frame": "base:chest",
+  "states": {
+    "locked": { "frame": "base:locked_chest" },
+    "crystal": { "frame": "base:crystal_chest" }
+  }
+}

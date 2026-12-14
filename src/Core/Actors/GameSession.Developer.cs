@@ -121,6 +121,7 @@ public sealed partial class GameSession
     {
         if (ResolveDeveloperTool(id) != DeveloperTool.Cell || !Map.TryRelocateDeveloper(Hero, cell)) return false;
         _heroJustMoved = false;
+        Hero.RefreshWading();
         Hero.RefreshVision();
         return true;
     }

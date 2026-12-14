@@ -26,6 +26,16 @@ internal static class InfoSprites
         return Trim(db.Sprites.TryGet(id, out var sheet) ? app.Textures.GetNamedFrame(sheet, frame) : null);
     }
 
+    public static string TrapFrame(RoomTrap? trap, bool spent) => (trap, spent) switch
+    {
+        (RoomTrap.Flock, true) => SpriteKeys.SpentFlock,
+        (_, true) => SpriteKeys.SpentTrap,
+        (RoomTrap.Gripping, _) => SpriteKeys.GrippingTrap,
+        (RoomTrap.Teleport, _) => SpriteKeys.TeleportTrap,
+        (RoomTrap.Flock, _) => SpriteKeys.FlockTrap,
+        _ => SpriteKeys.Trap
+    };
+
     /// <summary>立体设施取完整状态帧，水面与陷阱截取单格，其余按本层主题解析。</summary>
     /// <param name="app">当前数据包和纹理缓存。</param>
     /// <param name="tile">目标地形。</param>
@@ -40,7 +50,7 @@ internal static class InfoSprites
         var sheet = app.Data.Database.TerrainSheet(app.CurrentSession?.Region);
         if (tile.IsTrap())
             return app.Textures.GetNamedFrame(app.Data.Database.Sprites[BaseVisualIds.TerrainFeatures], SpriteKeys.Trap);
-        if (tile == TerrainType.Water && sheet.WaterTexture is { } path && app.Textures.LoadTexture(path) is { } atlas)
+        if (tile.IsWater() && sheet.WaterTexture is { } path && app.Textures.LoadTexture(path) is { } atlas)
             return new AtlasTexture { Atlas = atlas, Region = new Rect2(0, 0, 16, 16) };
 
         var frame = tile switch

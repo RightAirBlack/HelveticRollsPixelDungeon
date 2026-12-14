@@ -4,6 +4,8 @@ namespace HelveticRolls.Core.Data;
 public static class FacilityStates
 {
     public const string Closed = "closed";
+    public const string Locked = "locked";
+    public const string Crystal = "crystal";
     public const string Hidden = "hidden";
     public const string Intact = "intact";
     public const string IntactAlt = "intact_alt";

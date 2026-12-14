@@ -3,6 +3,7 @@ namespace HelveticRolls.Core.Data;
 /// <summary>基础包的状态效果标识。</summary>
 public static class BaseBuffIds
 {
+    public const string Wading = DataCategories.BasePrefix + "wading";
     public const string Apparition = DataCategories.BasePrefix + "apparition";
     public const string ArcaneArmor = DataCategories.BasePrefix + "arcane_armor";
     public const string Barkskin = DataCategories.BasePrefix + "barkskin";

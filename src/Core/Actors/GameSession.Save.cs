@@ -29,7 +29,7 @@ public sealed partial class GameSession
             JustMoved = _heroJustMoved,
             BaseStats = new Dictionary<string, double>(Hero.Stats.ExportBaseValues(), StringComparer.Ordinal),
             Modifiers = [.. Hero.Stats.ExportModifiers().Select(m => new SavedStatModifier(m.SourceId, m.StatId, m.Operation, m.Value, m.Priority))],
-            Buffs = [.. Hero.Buffs.Select(b => new SavedBuff(b.Def.Id, b.Remaining, b.Age, MissileBleeding.GetLevel(b)))],
+            Buffs = [.. Hero.Buffs.Select(b => new SavedBuff(b.Def.Id, b.Remaining, b.Age, MissileBleeding.GetLevel(b), b.Time))],
             Inventory = new SavedInventory(
                 Hero.Inventory.Backpack.Capacity, SaveContents(Hero.Inventory.Backpack),
                 [.. Hero.Inventory.QuickSlots], [.. Hero.Inventory.QuickSlotPlaceholders])
@@ -158,6 +158,8 @@ public sealed partial class GameSession
                         Position = f.Position,
                         GroundTerrain = map.GroundAt(pos),
                         State = f.State,
+                        Contents = f.Contents?.Select(i => SaveItem(i)).ToList(),
+                        MimicId = f.MimicId,
                         CustomState = custom
                     });
                 }
@@ -181,6 +183,7 @@ public sealed partial class GameSession
             Time = m.Time,
             TickRemainder = m.TickRemainder,
             AttachedMissiles = [.. m.AttachedMissiles.Select(i => SaveItem(i))],
+            CarriedLoot = m.CarriedLoot?.Select(i => SaveItem(i)).ToList(),
             State = m.State,
             CurrentTargetId = m.CurrentTarget?.Id,
             RecentlyAttackedById = m.RecentlyAttackedBy?.Id,
@@ -195,7 +198,7 @@ public sealed partial class GameSession
             ActionCost = m.ActionCost,
             BaseStats = new Dictionary<string, double>(m.Stats.ExportBaseValues(), StringComparer.Ordinal),
             Modifiers = [.. m.Stats.ExportModifiers().Select(mod => new SavedStatModifier(mod.SourceId, mod.StatId, mod.Operation, mod.Value, mod.Priority))],
-            Buffs = [.. m.Buffs.Select(b => new SavedBuff(b.Def.Id, b.Remaining, b.Age, MissileBleeding.GetLevel(b)))]
+            Buffs = [.. m.Buffs.Select(b => new SavedBuff(b.Def.Id, b.Remaining, b.Age, MissileBleeding.GetLevel(b), b.Time))]
         }).ToList();
 
         // 仅保存无设施叠加的裸地面地形；含设施的格已在 Facilities 中精确记录 GroundTerrain。
@@ -234,6 +237,12 @@ public sealed partial class GameSession
             Rooms = [.. map.Rooms],
             MonsterSpawnCandidates = [.. map.MonsterSpawnCandidates],
             ItemPlacementCandidates = [.. map.ItemPlacementCandidates],
+            HasRoomSchedule = map.HasRoomSchedule,
+            Well = map.Well, FallTarget = map.FallTarget,
+            RoomTraps = [.. map.RoomTraps.Select(t => new SavedRoomTrap(t.Key, t.Value))],
+            GoldenKeys = map.GoldenKeys, SkeletonKeys = map.SkeletonKeys,
+            IronKeys = map.IronKeys, CrystalKeys = map.CrystalKeys,
+            RoomLocks = [.. map.RoomLocks],
             Facilities = facilities,
             GroundItems = groundItems,
             PendingBoomerangs = [.. floor.PendingBoomerangs.Select(b => new SavedBoomerang(SaveItem(b.Item), b.From, b.TurnsLeft))],
@@ -328,6 +337,15 @@ public sealed partial class GameSession
                     explored[i] = sf.ExploredMask[i] == '1';
                 map.RestoreTerrainAndExplored(sf.Terrain, explored, sf.EntrancePos, sf.ExitPos, sf.IsExitLocked);
                 map.Rooms.AddRange(sf.Rooms);
+                map.HasRoomSchedule = sf.HasRoomSchedule;
+                map.Well = sf.Well;
+                map.FallTarget = sf.FallTarget;
+                foreach (var trap in sf.RoomTraps) map.RoomTraps.Add(trap.Position, trap.Kind);
+                map.GoldenKeys = sf.GoldenKeys;
+                map.SkeletonKeys = sf.SkeletonKeys;
+                map.IronKeys = sf.IronKeys;
+                map.CrystalKeys = sf.CrystalKeys;
+                map.RoomLocks.AddRange(sf.RoomLocks);
                 map.MonsterSpawnCandidates.AddRange(sf.MonsterSpawnCandidates);
                 map.ItemPlacementCandidates.AddRange(sf.ItemPlacementCandidates);
 
@@ -335,7 +353,11 @@ public sealed partial class GameSession
                 {
                     if (!database.Facilities.TryGet(fac.DefId, out var facDef))
                         throw new InvalidDataException($"Unknown facility def in save: {fac.DefId}.");
-                    var instance = new FacilityInstance(fac.Id, facDef, fac.Position, fac.State);
+                    var instance = new FacilityInstance(fac.Id, facDef, fac.Position, fac.State)
+                    {
+                        Contents = fac.Contents?.Select(session.RestoreItem).ToList(),
+                        MimicId = fac.MimicId
+                    };
                     foreach (var (k, v) in fac.CustomState)
                         instance.CustomState[k] = ConvertJsonElement(v);
                     map.RestoreFacility(instance, fac.GroundTerrain);
@@ -377,6 +399,7 @@ public sealed partial class GameSession
                         throw new InvalidOperationException($"Could not restore mob {sm.Id} at {sm.Position}.");
                     mob.AttachedMissiles.AddRange(sm.AttachedMissiles.Where(i => !database.Items[i.DefId].IsDeveloper)
                         .Select(i => session.RestoreItem(i)));
+                    mob.CarriedLoot = sm.CarriedLoot?.Select(session.RestoreItem).ToList();
                     floor.Mobs.Add(mob);
                 }
                 // 先放置整层角色再按实例 ID 还原仇恨，目标可能排在追击者之后。
@@ -441,6 +464,7 @@ public sealed partial class GameSession
         foreach (var buff in buffs)
         {
             target.RestoreBuff(database.Buffs[buff.DefId], buff.Remaining, buff.Age);
+            target.Buffs.Last().Time = buff.Time;
             if (buff.BleedLevel is {} level) MissileBleeding.SetLevel(target.Buffs.Last(), level);
         }
     }

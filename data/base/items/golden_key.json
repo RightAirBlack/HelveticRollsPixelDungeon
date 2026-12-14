@@ -1,0 +1,11 @@
+{
+  "id": "base:golden_key",
+  "name_key": "items.golden_key.name",
+  "description_key": "items.golden_key.description",
+  "category": "misc_consumable",
+  "subcategory": "misc_consumable",
+  "sprite_sheet_id": "base:items_sheet",
+  "icon_key": "base:golden_key",
+  "identified": true,
+  "stackable": true
+}

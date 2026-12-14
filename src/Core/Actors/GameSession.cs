@@ -180,11 +180,13 @@ public sealed partial class GameSession : IDisposable
     {
         if (!Map.Contains(goal)) return false;
         long start = Actions;
-        var route = AStarPathfinder.FindPath(Map, Hero.Position, goal, new(AvoidKnownTraps: true));
+        var level = Map;
+        var route = AStarPathfinder.FindPath(Map, Hero.Position, goal, new(AvoidKnownTraps: !Hero.IsLevitating));
         // 自动行走逐步提交移动（原版逻辑步入门格即同步开门），遇到新敌人或回合取消时中断。
         foreach (var cell in route)
         {
-            if (!Execute(new MoveCommand(cell - Hero.Position)) || _heroTurnCancelled || State != SessionState.Playing
+            if (Map != level || !Hero.IsLevitating && Map[cell] == TerrainType.TrapVisible
+                || !Execute(new MoveCommand(cell - Hero.Position)) || Hero.Position != cell || _heroTurnCancelled || State != SessionState.Playing
                 || Mobs.Any(m => Hero.FieldOfView.Contains(m.Position))) return Actions > start;
         }
         return Actions > start;
@@ -218,10 +220,18 @@ public sealed partial class GameSession : IDisposable
                 }
                 Events.Publish(new SearchPerformedEvent(Hero.Position, checkedCells, discoveredCells));
                 return 2;
+            case ConfirmStepCommand step when step.Target.ChebyshevDistance(Hero.Position) == 1 && Map.Contains(step.Target):
+                if (CanJump(step.Target)) return Fall(step.Target) ? 1 : 0;
+                if (Map.ChestAt(step.Target) is { State: FacilityStates.Crystal } crystal)
+                    return OpenChest(crystal, confirmed: true);
+                return Map.LockAt(step.Target) is { Kind: RoomLockKind.Crystal } gate && Unlock(gate) ? 1 : 0;
             case MoveCommand move when move.Direction.ChebyshevDistance(default) == 1:
                 return MoveOrAttack(Hero.Position + move.Direction);
             case MeleeAttackCommand attack when Map.BlockingActorAt(attack.Target) is Mob mob && CanMelee(Hero, mob):
                 return Combat.Melee(Hero, mob);
+            case InteractCommand exit when Map.IsExitLocked && exit.Target == Map.ExitPos &&
+                Hero.Position.ChebyshevDistance(exit.Target) <= 1:
+                return UnlockExit();
             case InteractCommand interact:
                 if (Map.TryGetFacilityAt(interact.Target, out var facility) && facility.Def.IsInteractable
                     && Hero.Position.ChebyshevDistance(interact.Target) <= 1)
@@ -258,6 +268,8 @@ public sealed partial class GameSession : IDisposable
             case ThrowItemCommand toss: return Throw(toss);
             case AscendCommand when Hero.Position == Map.EntrancePos && PreviousRegion is { } previous:
                 return EnterFloor(Map.Depth - 1, descending: false, previous) ? 1 : 0;
+            case DescendCommand when Hero.Position == Map.ExitPos && Map.IsExitLocked:
+                return UnlockExit();
             case DescendCommand when Hero.Position == Map.ExitPos && !Map.IsExitLocked:
                 if (IsFinalFloor) Finish(SessionState.Victory);
                 else
@@ -276,6 +288,10 @@ public sealed partial class GameSession : IDisposable
         {
             return Combat.Melee(Hero, enemy);
         }
+        if (Hero.Position.ChebyshevDistance(target) == 1 && Map.ChestAt(target) is {} chest)
+            return OpenChest(chest);
+        if (Hero.Position.ChebyshevDistance(target) == 1 && Map.LockAt(target) is {} gate)
+            return gate.Kind != RoomLockKind.Crystal && Unlock(gate) ? 1 : 0;
         bool moved = TryStep(Hero, target);
         return moved ? 1 / Math.Max(0.1, Hero.Stats.GetFinal(BaseStatIds.MoveSpeed)) : 0;
     }
@@ -290,7 +306,9 @@ public sealed partial class GameSession : IDisposable
         attacker.Position.ChebyshevDistance(target.Position) == 1;
 
     internal bool CanStep(Character actor, GridPoint q) => Map.Contains(q) && actor.Position.ChebyshevDistance(q) == 1
-        && (Map.IsPassable(q) || Map.CanOpenDoor(q)) && Map.BlockingActorAt(q) == null;
+        && (Map.IsPassable(q) || Map.CanOpenDoor(q) || actor == Hero && actor.IsLevitating
+            && Map[q] == TerrainType.Chasm && !Map.IsExitLocked && Map.Depth < Region.MaxDepth)
+        && Map.BlockingActorAt(q) == null;
 
     internal bool TryStep(Character actor, GridPoint q)
     {
@@ -321,13 +339,9 @@ public sealed partial class GameSession : IDisposable
             if (Random.Chance(Region.Extra[RegionKeys.GrassDropChance].GetDouble()))
                 RollLoot(Region.Extra[RegionKeys.GrassTableId].GetString()!, q);
         }
-        if (actor == Hero && Map[q].IsTrap())
-        {
-            Map[q] = TerrainType.Floor;
-            actor.Damage(Region.Extra[RegionKeys.TrapDamage].GetInt32(), "trap");
-        }
         actor.OnTerrain(Map[q]);
         Events.Publish(new EntityMovedEvent(actor.Id, from, q));
+        if (actor == Hero && !actor.IsLevitating && Map[q].IsTrap()) LandHero();
         return true;
     }
 
@@ -359,13 +373,25 @@ public sealed partial class GameSession : IDisposable
     /// <param name="depth">绝对楼层编号。</param>
     /// <param name="descending">下行优先落在入口，上行优先落在出口。</param>
     /// <param name="region">跨区跳转指定的生成配置。</param>
+    /// <param name="falling">从裂隙坠入时结算落地伤害。</param>
+    /// <param name="well">断井只通向配对的坑房。</param>
     /// <returns>无可用落点时保留原层并返回 false。</returns>
-    private bool EnterFloor(int depth, bool descending, RegionDef? region = null)
+    private bool EnterFloor(int depth, bool descending, RegionDef? region = null, bool falling = false, bool well = false)
     {
         _floors.TryGetValue(depth, out var floor);
         region = floor == null ? region ?? Region : Database.Regions[floor.Map.RegionId];
         var map = floor?.Map ?? _generators.Generate(region, depth, _seed, Database.Facilities);
         var stair = descending ? map.EntrancePos : map.ExitPos;
+        if (falling && depth != region.BossDepth)
+        {
+            if (well && map.FallTarget is {} pit) stair = pit.Center;
+            else
+            {
+                var candidates = map.ItemPlacementCandidates.Where(p => map.IsPassable(p)
+                    && !map.Sealed(p) && !map[p].IsTrap() && map.BlockingActorAt(p) == null).ToArray();
+                if (candidates.Length > 0) stair = candidates[Random.NextInt(candidates.Length)];
+            }
+        }
         var landing = FindLanding(map, stair);
         if (landing == null) return false;
         RunStats.DeepestFloor = Math.Max(RunStats.DeepestFloor, depth);
@@ -404,7 +430,9 @@ public sealed partial class GameSession : IDisposable
         if (!Map.TryPlaceActor(Hero, FindLanding(map, landing.Value) ?? landing.Value))
             throw new InvalidOperationException("Stair landing is unavailable.");
         Hero.RefreshVision();
-        Events.Publish(new FloorChangedEvent(depth));
+        Hero.RefreshWading();
+        if (falling) ApplyFallDamage();
+        if (Hero.IsAlive) Events.Publish(new FloorChangedEvent(depth));
         return true;
     }
 
@@ -415,6 +443,7 @@ public sealed partial class GameSession : IDisposable
     private static GridPoint? FindLanding(LevelMap map, GridPoint stair)
     {
         bool Safe(GridPoint p) => map.Contains(p) && map.IsPassable(p) && !map[p].IsTrap()
+            && (!map.Sealed(p) || map.FallTarget is {} pit && pit.Contains(stair) && pit.Contains(p))
             && map.BlockingActorAt(p) == null;
         if (Safe(stair)) return stair;
         return Enumerable.Range(0, map.Terrain.Count).Select(i => new GridPoint(i % map.Width, i / map.Width))
@@ -443,9 +472,12 @@ public sealed partial class GameSession : IDisposable
             if (Map.ReservedRoomCells.Count > 0)
                 cells = cells.OrderByDescending(Map.ReservedRoomCells.Contains)
                     .ThenByDescending(p => Map[p] == TerrainType.Pedestal).ToList();
-            foreach (var q in cells.Take(Scale(Region.Extra[RegionKeys.ItemCounts][depth - Region.MinDepth].GetInt32()))) RollLoot(loot, q);
+            int count = Scale(Region.Extra[RegionKeys.ItemCounts][depth - Region.MinDepth].GetInt32());
+            if (Map.HasRoomSchedule) PlaceFloorLoot(cells, count, loot);
+            else foreach (var q in cells.Take(count)) RollLoot(loot, q);
         }
-        PlaceGuaranteedAlchemyPot(depth);
+        foreach (var drop in Map.RoomDrops) PlaceRoomLoot(drop);
+        if (!Map.HasRoomSchedule) PlaceGuaranteedAlchemyPot(depth);
 
         int Scale(int count) => (int)Math.Min(int.MaxValue, Math.Round(count * Map.PopulationMultiplier));
     }
@@ -633,7 +665,7 @@ public sealed partial class GameSession : IDisposable
         foreach (var cell in center.Neighbors8().Prepend(center))
         {
             if (!Map.Contains(cell)) continue;
-            if (Map[cell] is TerrainType.ClosedDoor or TerrainType.Barricade)
+            if (Map.LockAt(cell) == null && Map[cell] is TerrainType.ClosedDoor or TerrainType.Barricade)
             {
                 if (Map.TryGetFacilityAt(cell, out var fac) && fac.Def.Tags.Contains(DefTags.Door))
                     Map.SetFacilityState(cell, FacilityStates.Open);
@@ -694,7 +726,7 @@ public sealed partial class GameSession : IDisposable
         foreach (var buff in character.Buffs.ToArray())
             buff.Detach();
         if (character is not Mob mob) { Finish(SessionState.GameOver); return; }
-        RunStats.EnemiesSlain++;
+        if (mob.Faction == Faction.Enemy) RunStats.EnemiesSlain++;
         if (mob.Def.Tags.Contains(DefTags.Boss) || string.Equals(mob.Def.Id, Region.BossMobId, StringComparison.Ordinal))
             RunStats.BossesSlain++;
         Events.Publish(new MobKilledEvent(mob.Def.Id, mob.Position));
@@ -704,6 +736,8 @@ public sealed partial class GameSession : IDisposable
             if (Hero.Level <= (mob.Def.MaxExperienceLevel ?? int.MaxValue)) Hero.GainExperience(mob.Def.Experience);
             if (mob.Def.LootTableId is {} loot) RollLoot(loot, mob.Position);
         }
+        if (mob.CarriedLoot != null)
+            foreach (var item in mob.CarriedLoot) Drop(item, mob.Position);
         foreach (var stuck in mob.AttachedMissiles)
             Drop(stuck, mob.Position);
         mob.AttachedMissiles.Clear();

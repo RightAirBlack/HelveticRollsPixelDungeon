@@ -32,6 +32,11 @@ public static class BaseItemIds
     public const string FrozenCarpaccio = DataCategories.BasePrefix + "frozen_carpaccio";
     public const string BrokenSeal = DataCategories.BasePrefix + "broken_seal";
     public const string Amulet = DataCategories.BasePrefix + "amulet";
+    public const string IronKey = DataCategories.BasePrefix + "iron_key";
+    public const string GoldenKey = DataCategories.BasePrefix + "golden_key";
+    public const string SkeletonKey = DataCategories.BasePrefix + "skeleton_key";
+    public const string CrystalKey = DataCategories.BasePrefix + "crystal_key";
+    public const string Ration = DataCategories.BasePrefix + "ration";
     public const string Gold = DataCategories.BasePrefix + "gold";
     public const string GrassSeed = DataCategories.BasePrefix + "grass_seed";
     public const string HeavyBoomerang = DataCategories.BasePrefix + "heavy_boomerang";

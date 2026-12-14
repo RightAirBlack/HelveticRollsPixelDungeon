@@ -38,6 +38,7 @@ public abstract class Character : Actor
     private readonly List<Buff> _buffs = [];
     public IReadOnlyList<Buff> Buffs => _buffs.AsReadOnly();
     internal double Stat(string id) => Stats.GetFinal(DataCategories.BasePrefix + id);
+    public bool IsLevitating => HasTag(DefTags.Levitating);
     internal bool HasTag(string tag) => _buffs.Any(b => b.Def.Tags.Contains(tag));
     private (LevelMap Map, GridPoint Origin, int Radius, long Revision)? _lastScan;
 
@@ -124,6 +125,7 @@ public abstract class Character : Actor
         foreach (var (handler, p) in Hooks(buff, BehaviorTriggers.Apply)) handler.Apply(this, buff, p);
         if (Map != null)
         {
+            if (buff.Def.Tags.Contains(DefTags.Levitating)) RefreshWading();
             TerrainInteraction(buff, Map[Position]);
             if (this is Hero && AffectsVision(buff)) RefreshVision();
         }
@@ -139,6 +141,11 @@ public abstract class Character : Actor
         Session.Events.Publish(new BuffChangedEvent(Id, buff.Def.Id, false));
         // 移除回调可重新施加同一 Buff，先结清旧修正与事件，保留新实例的修正。
         foreach (var (handler, p) in Hooks(buff, BehaviorTriggers.Remove)) handler.Remove(this, buff, p);
+        if (Map != null && IsAlive && buff.Def.Tags.Contains(DefTags.Levitating) && !IsLevitating)
+        {
+            RefreshWading();
+            if (this is Hero) Session.LandHero();
+        }
     }
 
     internal void RemoveBuff(Buff buff) => buff.Detach();
@@ -152,7 +159,19 @@ public abstract class Character : Actor
 
     internal void OnTerrain(TerrainType terrain)
     {
+        RefreshWading();
         foreach (var buff in _buffs.ToArray()) TerrainInteraction(buff, terrain);
+    }
+
+    /// <summary>涉水是环境状态，离开深水或浮空时立即移除，避免叠加到下一次移动。</summary>
+    internal void RefreshWading()
+    {
+        var current = _buffs.Find(b => b.Def.Id == BaseBuffIds.Wading);
+        if (Map != null && Map[Position] == TerrainType.DeepWater && !IsLevitating)
+        {
+            if (current == null) ApplyBuff(BaseBuffIds.Wading);
+        }
+        else current?.Detach();
     }
 
     private void TerrainInteraction(Buff buff, TerrainType terrain)

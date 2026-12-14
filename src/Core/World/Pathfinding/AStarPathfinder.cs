@@ -28,7 +28,7 @@ public static class AStarPathfinder
         options ??= new();
         ArgumentOutOfRangeException.ThrowIfNegative(options.MaxSteps);
         if (!map.Contains(start) || !map.Contains(goal) || start == goal || !CanEnter(map, goal, options)
-            || !map.IsPassable(start) || start.ChebyshevDistance(goal) > options.MaxSteps) return [];
+            || !CanStart(map, start) || start.ChebyshevDistance(goal) > options.MaxSteps) return [];
 
         var distances = BuildDistanceMap(map, [goal], p => CanEnter(map, p, options), stopAt: start, maxDistance: options.MaxSteps);
         if (distances[map.Index(start)] == int.MaxValue) return [];
@@ -41,7 +41,7 @@ public static class AStarPathfinder
     {
         options ??= new();
         ArgumentOutOfRangeException.ThrowIfNegative(options.MaxSteps);
-        if (!map.Contains(start) || !map.Contains(target) || !map.IsPassable(start)
+        if (!map.Contains(start) || !map.Contains(target) || !CanStart(map, start)
             || start.ChebyshevDistance(target) <= 1)
             return [];
 
@@ -61,6 +61,10 @@ public static class AStarPathfinder
         if (distances[map.Index(start)] == int.MaxValue) return [];
         return TracePath(map, start, distances, options.MaxSteps);
     }
+
+    /// <summary>允许从浮空位置寻路回岸，自动路径本身仍不经过裂隙。</summary>
+    private static bool CanStart(LevelMap map, GridPoint p) => map.IsPassable(p)
+        || map[p] == TerrainType.Chasm && map.BlockingActorAt(p) is Actors.Character { IsLevitating: true };
 
     private static bool CanEnter(LevelMap map, GridPoint p, PathOptions options) =>
         (map.IsPassable(p) || options.AllowClosedDoors && map.CanOpenDoor(p))

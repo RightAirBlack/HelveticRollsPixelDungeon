@@ -18,6 +18,15 @@ public abstract record NamedDef : Def
 }
 
 public sealed record MapSize(int MinWidth, int MaxWidth, int MinHeight, int MaxHeight);
+
+/// <summary>普通层房间与主题的独立抽取概率。断井按区域抽取，其余按楼层或普通房抽取。</summary>
+public sealed record RoomScheduleDef
+{
+    public double WellChance { get; init; } = 0.65;
+    public double SecondRoomChance { get; init; } = 0.8;
+    public double AbyssChance { get; init; } = 1.0 / 14;
+    public double FissureRoomChance { get; init; } = 0.24;
+}
 public sealed record SpawnEntry(string MobId, int Weight, int MinDepth, int MaxDepth);
 
 /// <summary>区域普通层参数。未指定的尺寸和数量按布局选取，旧版地图尺寸仍供其他生成器使用。</summary>
@@ -27,6 +36,7 @@ public sealed record RegionGenerationDef
     public int? BaseHeight { get; init; }
     public int Growth { get; init; } = 2;
     public int? CorridorWidth { get; init; }
+    public RoomScheduleDef RoomSchedule { get; init; } = new();
     public int MinChannels { get; init; } = 2;
     public int MaxChannels { get; init; } = 4;
     public int? RoomCount { get; init; }

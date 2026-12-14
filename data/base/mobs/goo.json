@@ -53,7 +53,7 @@
       }
     },
     {
-      "behavior_id": "unlock_exit_on_death",
+      "behavior_id": "drop_exit_key",
       "trigger": "death",
       "params": {}
     },

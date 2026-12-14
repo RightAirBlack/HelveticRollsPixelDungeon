@@ -16,6 +16,8 @@ public static class MapConnectivityValidator
                 if (map.Contains(p) && Traversable(p) && reached.Add(p)) frontier.Enqueue(p);
         return reached.Count == new GridRect(0, 0, map.Width, map.Height).Points().Count(Traversable);
 
-        bool Traversable(GridPoint p) => map.IsPassable(p) || map.CanOpenDoor(p) || map[p] == TerrainType.SecretDoor;
+        // 此处只检查几何连通性。带谜题的楼层另行验证不消耗道具的楼梯路线。
+        bool Traversable(GridPoint p) => map.IsPassable(p) || map.CanOpenDoor(p) || map[p] == TerrainType.SecretDoor
+            || map.LockAt(p) != null || map.HasRoomSchedule && map[p] == TerrainType.Barricade;
     }
 }

@@ -20,6 +20,8 @@ public sealed partial class LevelMap
     }
 
     public bool HasFacilityAt(GridPoint pos) => _facilities.ContainsKey(pos);
+    public FacilityInstance? ChestAt(GridPoint pos) =>
+        TryGetFacilityAt(pos, out var f) && f.IsChest ? f : null;
 
     public IReadOnlyList<FacilityInstance> GetFacilitiesByDef(string defId) =>
         _byDef.TryGetValue(defId, out var matches) ? matches.ToArray() : [];
@@ -138,7 +140,7 @@ public sealed partial class LevelMap
         ? p.Ground.IsPassable() && !p.Facility.IsBlockingMovement : this[pos].IsPassable();
     public bool BlocksVision(GridPoint pos) => _facilities.TryGetValue(pos, out var p)
         ? p.Ground.BlocksVision() || p.Facility.IsBlockingVision : this[pos].BlocksVision();
-    internal bool CanOpenDoor(GridPoint pos) => this[pos] == TerrainType.ClosedDoor &&
+    internal bool CanOpenDoor(GridPoint pos) => this[pos] == TerrainType.ClosedDoor && LockAt(pos) == null &&
         (!_facilities.TryGetValue(pos, out var p) || (p.Facility.State is FacilityStates.Closed or FacilityStates.SidewaysClosed) &&
             p.Facility.Def.IsInteractable && p.Ground.IsPassable());
 
@@ -169,11 +171,14 @@ public sealed partial class LevelMap
     private void SetTerrain(GridPoint pos, TerrainType tile)
     {
         int index = Index(pos);
+        RoomTraps.Remove(pos);
         // 旧生成器按格写地形。将设施格建立在地板/草地上，保留既有地形读法和实例身份。
         var (id, state) = TerrainFacility(tile);
         bool wasOpaque = BlocksVision(pos);
         if (_facilities.TryGetValue(pos, out var prior))
         {
+            // 地面法术不能抹掉未开启的箱子及其内容。
+            if (prior.Facility.IsChest && tile is TerrainType.Water or TerrainType.Grass or TerrainType.HighGrass) return;
             if (prior.Facility.Def.Id == id ||
                 tile == TerrainType.Grass && prior.Facility.Def.Id == BaseFacilityIds.HighGrass)
             {

@@ -21,7 +21,7 @@ internal sealed class RegionalFloor(LevelMap map, RegionDef region, IRandomSourc
     private readonly Dictionary<GridRect, GridPoint> _doors = [];
     private readonly HashSet<GridPoint> _protected = [];
 
-    /// <summary>使用层随机流派生独立子种子，最后一次用固定四泵区和两段短渠保底。</summary>
+    /// <summary>下水道使用渠网生成器。其他区域派生独立子种子，最后一次用固定布局保底。</summary>
     /// <param name="kind">已解析的区域布局。</param>
     /// <param name="region">区域数据。</param>
     /// <param name="depth">绝对层深。</param>
@@ -32,17 +32,16 @@ internal sealed class RegionalFloor(LevelMap map, RegionDef region, IRandomSourc
     internal static LevelMap Generate(RoomLayout kind, RegionDef region, int depth, long seed,
         IRandomSource stream, IDefRegistry<FacilityDef>? definitions)
     {
+        if (kind == RoomLayout.Sewer) return CanalLayout.Generate(region, depth, seed, stream, definitions);
         var options = region.Generation ?? new();
         (int size, IRegionalTopology builder) = kind switch
         {
-            RoomLayout.Sewer => (48, (IRegionalTopology)new SewerTopology()),
-            RoomLayout.Prison => (50, new PrisonTopology()),
+            RoomLayout.Prison => (50, (IRegionalTopology)new PrisonTopology()),
             _ => (52, new CaveTopology())
         };
         int growth = (int)Math.Min(10, ((long)depth - region.MinDepth) * Math.Clamp(options.Growth, 0, 4));
-        int stretch = kind == RoomLayout.Sewer ? stream.NextInt(0, 7) : 0;
-        int width = Math.Clamp(options.BaseWidth ?? size, size, 96) + growth + stretch;
-        int height = Math.Clamp(options.BaseHeight ?? size, size, 96) + growth - Math.Min(4, stretch);
+        int width = Math.Clamp(options.BaseWidth ?? size, size, 96) + growth;
+        int height = Math.Clamp(options.BaseHeight ?? size, size, 96) + growth;
         const int attempts = 6;
         for (int attempt = 0; attempt <= attempts; attempt++)
         {
@@ -53,7 +52,7 @@ internal sealed class RegionalFloor(LevelMap map, RegionDef region, IRandomSourc
                 && !door.IsInteractable ? null : definitions;
             var candidate = new LevelMap(width, height, region.Id, depth, seed, defs);
             var floor = new RegionalFloor(candidate, region, rng, defs);
-            if (fallback) SewerTopology.BuildFallback(floor);
+            if (fallback) RegionalFallback.BuildFallback(floor);
             else builder.Build(floor);
             if (floor.Finish(fallback)) return candidate;
         }

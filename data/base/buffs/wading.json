@@ -1,0 +1,16 @@
+{
+  "id": "base:wading",
+  "name_key": "buffs.wading.name",
+  "description_key": "buffs.wading.description",
+  "default_duration": 0,
+  "is_negative": true,
+  "icon_key": "base:cripple",
+  "modifiers": [
+    {
+      "source_id": "base:wading",
+      "stat_id": "base:move_speed",
+      "operation": "PercentMul",
+      "value": -0.3333333333333333
+    }
+  ]
+}

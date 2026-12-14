@@ -1,0 +1,45 @@
+[
+  {
+    "id": "base:chests",
+    "texture_path": "res://assets/sprites/items.png",
+    "frame_width": 16,
+    "frame_height": 14,
+    "pivot": [0.5, 1],
+    "offset_tiles": [0, -0.3125],
+    "regions": {
+      "base:chest": [64, 32, 16, 14],
+      "base:locked_chest": [80, 32, 16, 14],
+      "base:crystal_chest": [96, 32, 16, 14]
+    }
+  },
+  {
+    "id": "base:mimic_sprite",
+    "texture_path": "res://assets/sprites/mimic.png",
+    "frame_width": 16,
+    "frame_height": 16,
+    "frame_columns": 16,
+    "frames": { "base:idle": [3, 0] },
+    "animations": {
+      "hiding": { "frames": [1, 1, 1, 1, 1, 2], "fps": 1 },
+      "idle": { "frames": [3, 3, 3, 4, 4], "fps": 5 },
+      "run": { "frames": [3, 4, 5, 6, 6, 5, 4], "fps": 10 },
+      "attack": { "frames": [3, 7, 8, 9], "fps": 10 },
+      "die": { "frames": [10, 11, 12], "fps": 5 }
+    }
+  },
+  {
+    "id": "base:golden_mimic_sprite",
+    "texture_path": "res://assets/sprites/mimic.png",
+    "frame_width": 16,
+    "frame_height": 16,
+    "frame_columns": 16,
+    "frames": { "base:idle": [3, 1] },
+    "animations": {
+      "hiding": { "frames": [17, 17, 17, 17, 17, 18], "fps": 1 },
+      "idle": { "frames": [19, 19, 19, 20, 20], "fps": 5 },
+      "run": { "frames": [19, 20, 21, 22, 22, 21, 20], "fps": 10 },
+      "attack": { "frames": [19, 23, 24, 25], "fps": 10 },
+      "die": { "frames": [26, 27, 28], "fps": 5 }
+    }
+  }
+]

@@ -53,7 +53,7 @@ public sealed record SaveLoadResult(bool Success, GameSession? Session, SaveGame
 
 public sealed record SavedStatModifier(string SourceId, string StatId, StatOperation Operation, double Value, int Priority);
 
-public sealed record SavedBuff(string DefId, int Remaining, int Age, float? BleedLevel = null);
+public sealed record SavedBuff(string DefId, int Remaining, int Age, float? BleedLevel = null, double Time = 0);
 
 public sealed record SavedItem(string Id, string DefId, int Quantity, int UpgradeLevel, bool IsIdentified,
     EquipmentSlot? EquippedSlot, BlessedType BlessedType, bool BlessedTypeKnown,
@@ -83,12 +83,16 @@ public sealed record SavedHero
     public required SavedInventory Inventory { get; init; }
 }
 
+public sealed record SavedRoomTrap(GridPoint Position, RoomTrap Kind);
+
 public sealed record SavedFacility
 {
     public required string Id { get; init; }
     public required string DefId { get; init; }
     public required GridPoint Position { get; init; }
     public required TerrainType GroundTerrain { get; init; }
+    public List<SavedItem>? Contents { get; init; }
+    public string? MimicId { get; init; }
     public required string State { get; init; }
     public Dictionary<string, JsonElement> CustomState { get; init; } = new(StringComparer.Ordinal);
 }
@@ -101,6 +105,7 @@ public sealed record SavedMob
     public double Time { get; init; }
     public double TickRemainder { get; init; }
     public List<SavedItem> AttachedMissiles { get; init; } = [];
+    public List<SavedItem>? CarriedLoot { get; init; }
     public MobState State { get; init; }
     public string? CurrentTargetId { get; init; }
     public string? RecentlyAttackedById { get; init; }
@@ -137,6 +142,15 @@ public sealed record SavedFloor
     /// <summary>按行主序记录已探索状态（"0"/"1" 字符串，避免 JSON 产生海量逗号）。</summary>
     public string ExploredMask { get; init; } = "";
     public List<GridRect> Rooms { get; init; } = [];
+    public bool HasRoomSchedule { get; init; }
+    public GridRect? Well { get; init; }
+    public GridRect? FallTarget { get; init; }
+    public List<SavedRoomTrap> RoomTraps { get; init; } = [];
+    public int GoldenKeys { get; init; }
+    public int SkeletonKeys { get; init; }
+    public int IronKeys { get; init; }
+    public int CrystalKeys { get; init; }
+    public List<RoomLock> RoomLocks { get; init; } = [];
     public List<GridPoint> MonsterSpawnCandidates { get; init; } = [];
     public List<GridPoint> ItemPlacementCandidates { get; init; } = [];
     public List<SavedFacility> Facilities { get; init; } = [];

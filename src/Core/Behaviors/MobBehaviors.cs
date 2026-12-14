@@ -179,6 +179,17 @@ internal sealed class GooPumpChargeAi : IMobBehavior
     }
 }
 
+/// <summary>首领死亡时结算击败事件，出口锁保留到玩家实际使用骷髅钥匙。</summary>
+internal sealed class DropExitKey : IMobBehavior
+{
+    public void OnDeath(Mob mob, JsonElement p)
+    {
+        if (!mob.Map!.IsExitLocked) return;
+        mob.Session.DropExitKey(mob.Position);
+        mob.Session.Events.Publish(new RegionClearedEvent(mob.Map.RegionId, mob.Map.Depth));
+    }
+}
+
 /// <summary>首领死亡解锁本层下行楼梯并发布通关事件。</summary>
 internal sealed class UnlockExitOnDeath : IMobBehavior
 {

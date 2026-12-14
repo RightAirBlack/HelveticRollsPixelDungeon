@@ -1,6 +1,7 @@
 using HelveticRolls.Core.Actors;
 using HelveticRolls.Core.Commands;
 using HelveticRolls.Core.Common;
+using HelveticRolls.Core.Data;
 using HelveticRolls.Core.Items;
 using HelveticRolls.Core.Save;
 
@@ -96,10 +97,15 @@ public sealed class FullSewersRunIntegrationTests
             }
         }
         Assert.False(goo.IsAlive);
-        Assert.False(run.Map.IsExitLocked);
+        Assert.True(run.Map.IsExitLocked);
 
-        // 击败 Goo 后经出口进入监狱。
+        // 击败 Goo 后先拾取骷髅钥匙，解锁和下楼分别占用一次行动。
+        var key = Assert.Single(run.Map.GroundItems, g => run.GroundItem(g.ItemInstanceId).Def.Id == BaseItemIds.SkeletonKey);
+        AdvanceTo(run, key.Position);
+        Assert.True(run.Execute(new PickUpCommand(key.ItemInstanceId)));
         AdvanceTo(run, run.Map.ExitPos);
+        Assert.True(run.Execute(new DescendCommand()));
+        Assert.False(run.Map.IsExitLocked);
         Assert.True(run.Execute(new DescendCommand()));
         Assert.Equal(SessionState.Playing, run.State);
         Assert.Equal(6, run.Map.Depth);

@@ -137,9 +137,14 @@ public class DungeonSessionTests
         Assert.Equal(5, Assert.Single(clears).Depth);
         Assert.NotEmpty(levels);
         Assert.Contains(game.Map.GroundItems, g => game.GroundItem(g.ItemInstanceId).Def.Category is "potion" or "scroll");
-        Assert.False(game.Map.IsExitLocked);
+        Assert.True(game.Map.IsExitLocked);
         Assert.Equal(SessionState.Playing, game.State);
+        var key = Assert.Single(game.Map.GroundItems, g => game.GroundItem(g.ItemInstanceId).Def.Id == BaseItemIds.SkeletonKey);
+        Assert.True(game.Execute(new MoveToCommand(key.Position)));
+        Assert.True(game.Execute(new PickUpCommand(key.ItemInstanceId)));
         if (hero.Position != game.Map.ExitPos) Assert.True(game.Execute(new MoveToCommand(game.Map.ExitPos)));
+        Assert.True(game.Execute(new DescendCommand()));
+        Assert.False(game.Map.IsExitLocked);
         Assert.True(game.Execute(new DescendCommand()));
         Assert.Equal(SessionState.Playing, game.State);
         Assert.Equal(6, game.Map.Depth);

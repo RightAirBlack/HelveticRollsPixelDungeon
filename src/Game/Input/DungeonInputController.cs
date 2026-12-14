@@ -2,6 +2,7 @@ using Godot;
 using HelveticRolls.Core.Actors;
 using HelveticRolls.Core.Commands;
 using HelveticRolls.Core.Common;
+using HelveticRolls.Core.Data;
 using HelveticRolls.Core.Items;
 using HelveticRolls.Core.World;
 using HelveticRolls.Core.World.Pathfinding;
@@ -127,6 +128,8 @@ public partial class DungeonInputController : Node
     public event Action? SearchButtonRequested;
     public event Action? DirectSearchRequested;
     public event Action<GridPoint>? CellExamined;
+    public event Action<string, Action>? StepConfirmationRequested;
+    public event Action<string>? DoorMessage;
     public event Action? ExamineCancelled;
     public event Action<GridPoint>? CellTargeted;
     public event Action? TargetCancelled;
@@ -404,7 +407,7 @@ public partial class DungeonInputController : Node
             }
             case PendingWalkAction.InteractFacility:
             {
-                if (_walkGoal is not { } facPos || !map.TryGetFacilityAt(facPos, out var fac) || !fac.Def.IsInteractable)
+                if (_walkGoal is not { } facPos || !CanInteractAt(map, facPos))
                 {
                     CancelAutoWalk();
                     return;
@@ -415,7 +418,7 @@ public partial class DungeonInputController : Node
                     ExecuteAndNotify(new InteractCommand(facPos));
                     return;
                 }
-                var route = AStarPathfinder.FindPathToAdjacent(map, hero.Position, facPos, new(AvoidKnownTraps: true, AvoidActors: true));
+                var route = AStarPathfinder.FindPathToAdjacent(map, hero.Position, facPos, new(AvoidKnownTraps: !hero.IsLevitating, AvoidActors: true));
                 if (route.Count == 0 || !StepHeroToward(route[0]))
                 {
                     CancelAutoWalk();
@@ -444,7 +447,7 @@ public partial class DungeonInputController : Node
                     CompleteArrivalAction(goal);
                     return;
                 }
-                var route = AStarPathfinder.FindPath(map, hero.Position, goal, new(AvoidKnownTraps: true, AvoidActors: true));
+                var route = AStarPathfinder.FindPath(map, hero.Position, goal, new(AvoidKnownTraps: !hero.IsLevitating, AvoidActors: true));
                 if (route.Count == 0 || !StepHeroToward(route[0]))
                 {
                     CancelAutoWalk();
@@ -474,7 +477,8 @@ public partial class DungeonInputController : Node
     {
         if (Session == null) return false;
         var deltaGrid = nextStep - Session.Hero.Position;
-        return deltaGrid.ChebyshevDistance(default) == 1 && ExecuteAndNotify(new MoveCommand(deltaGrid));
+        return deltaGrid.ChebyshevDistance(default) == 1 && ExecuteAndNotify(new MoveCommand(deltaGrid))
+            && Session.Hero.Position == nextStep;
     }
 
     private void CompleteArrivalAction(GridPoint goal)
@@ -1005,6 +1009,9 @@ public partial class DungeonInputController : Node
         }
     }
 
+    private static bool CanInteractAt(LevelMap map, GridPoint p) =>
+        map.IsExitLocked && p == map.ExitPos || map.TryGetFacilityAt(p, out var facility) && facility.Def.IsInteractable;
+
     private void HandleCellClick(GridPoint target)
     {
         if (Session == null || !Session.Map.Contains(target)) return;
@@ -1038,14 +1045,14 @@ public partial class DungeonInputController : Node
         }
 
         // 可交互设施：相邻则直接交互，已探索的远距离设施则走至相邻格后交互。
-        if (map.TryGetFacilityAt(target, out var fac) && fac.Def.IsInteractable)
+        if (CanInteractAt(map, target))
         {
             if (heroPos.ChebyshevDistance(target) == 1)
             {
                 ExecuteAndNotify(new InteractCommand(target));
             }
             else if (map.Explored[map.Index(target)]
-                && AStarPathfinder.FindPathToAdjacent(map, heroPos, target, new(AvoidKnownTraps: true, AvoidActors: true)).Count > 0)
+                && AStarPathfinder.FindPathToAdjacent(map, heroPos, target, new(AvoidKnownTraps: !hero.IsLevitating, AvoidActors: true)).Count > 0)
             {
                 _pendingAction = PendingWalkAction.InteractFacility;
                 _walkGoal = target;
@@ -1072,7 +1079,7 @@ public partial class DungeonInputController : Node
         }
 
         if (!map.Explored[map.Index(target)]) return;
-        var route = AStarPathfinder.FindPath(map, heroPos, target, new(AvoidKnownTraps: true, AvoidActors: true));
+        var route = AStarPathfinder.FindPath(map, heroPos, target, new(AvoidKnownTraps: !hero.IsLevitating, AvoidActors: true));
         if (route.Count == 0) return;
 
         // 严格对齐原版 Hero.handle：视野内有敌人时仍允许点击远处行走，但到达地面物品或楼梯时只停在脚下而不自动拾取或下楼。
@@ -1090,13 +1097,13 @@ public partial class DungeonInputController : Node
 
     private bool IsUsableStairsAt(LevelMap map, GridPoint cell) =>
         Session != null
-        && ((cell == map.ExitPos && !map.IsExitLocked)
+        && ((cell == map.ExitPos && (!map.IsExitLocked || map.SkeletonKeys > 0))
             || (cell == map.EntrancePos && Session.CanAscend));
 
     private bool TryUseStairsAt(LevelMap map, GridPoint cell)
     {
         if (Session == null) return false;
-        if (cell == map.ExitPos && !map.IsExitLocked)
+        if (cell == map.ExitPos)
             return ExecuteAndNotify(new DescendCommand());
         if (cell == map.EntrancePos && Session.CanAscend)
             return ExecuteAndNotify(new AscendCommand());
@@ -1115,7 +1122,7 @@ public partial class DungeonInputController : Node
             TryPickUpAtHero(pos);
             return;
         }
-        if (pos == map.ExitPos && !map.IsExitLocked)
+        if (pos == map.ExitPos)
             ExecuteAndNotify(new DescendCommand());
         else if (pos == map.EntrancePos && Session.CanAscend)
             ExecuteAndNotify(new AscendCommand());
@@ -1137,6 +1144,54 @@ public partial class DungeonInputController : Node
     private bool ExecuteAndNotify(IGameCommand command)
     {
         if (Session == null || Session.HasPendingWorldTurns || (Renderer?.IsVisualTimelineBusy ?? false)) return false;
+        if (Session.Map.IsExitLocked && Session.Map.SkeletonKeys == 0 &&
+            (command is DescendCommand || command is InteractCommand exit && exit.Target == Session.Map.ExitPos))
+        {
+            DoorMessage?.Invoke("ui.room.need_skeleton");
+            return false;
+        }
+        GridPoint? destination = command switch
+        {
+            MoveCommand move => Session.Hero.Position + move.Direction,
+            InteractCommand interact => interact.Target,
+            _ => null
+        };
+        if (destination is {} p && Session.Hero.Position.ChebyshevDistance(p) == 1)
+        {
+            var map = Session.Map;
+            var gate = map.LockAt(p);
+            string? blocked = gate?.Kind switch
+            {
+                RoomLockKind.Crystal when map.CrystalKeys == 0 => "ui.room.need_crystal",
+                RoomLockKind.Iron when map.IronKeys == 0 => "ui.room.need_iron",
+                RoomLockKind.Inside when !gate.Interior.Contains(Session.Hero.Position) => "ui.room.inside",
+                _ => null
+            };
+            var chest = map.ChestAt(p);
+            if (chest is { State: FacilityStates.Locked, MimicId: null } && map.GoldenKeys == 0)
+                blocked = "ui.room.need_golden";
+            if (chest?.State == FacilityStates.Crystal && map.CrystalKeys == 0)
+                blocked = "ui.room.need_crystal_chest";
+            if (blocked != null)
+            {
+                CancelAutoWalk();
+                DoorMessage?.Invoke(blocked);
+                return false;
+            }
+            string? prompt = chest?.State == FacilityStates.Crystal ? "ui.room.choose_chest" :
+                gate?.Kind == RoomLockKind.Crystal ? "ui.room.choose" :
+                Session.CanJump(p) ? (map.Well?.Contains(p) == true ? "ui.room.well" : "ui.room.jump") : null;
+            if (prompt != null)
+            {
+                CancelAutoWalk();
+                _heldMoveDir = default;
+                StepConfirmationRequested?.Invoke(prompt, () =>
+                {
+                    if (Session?.Map == map) ExecuteAndNotify(new ConfirmStepCommand(p));
+                });
+                return false;
+            }
+        }
         int prevDepth = Session.Map.Depth;
         bool ok = Session.BeginHeroAction(command);
         if (ok)

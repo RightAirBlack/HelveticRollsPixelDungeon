@@ -49,6 +49,7 @@ public sealed class Mob : Character
     internal int ChargeCooldown { get; set; }
     internal double ActionCost { get; set; } = 1;
     public List<Items.ItemInstance> AttachedMissiles { get; } = [];
+    internal List<Items.ItemInstance>? CarriedLoot { get; set; }
 
     internal Mob(GameSession session, MobDef def, string id)
         : base(session, id, def, def.Tags.Contains(DefTags.Ally) ? Faction.Player

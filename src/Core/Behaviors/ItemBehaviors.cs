@@ -638,7 +638,7 @@ internal static class ItemBehaviors
         foreach (var cell in center.Neighbors8().Prepend(center))
         {
             if (!use.Session.Map.Contains(cell)) continue;
-            if (use.Session.Map[cell] is TerrainType.ClosedDoor or TerrainType.Barricade)
+            if (use.Session.Map.LockAt(cell) == null && use.Session.Map[cell] is TerrainType.ClosedDoor or TerrainType.Barricade)
             {
                 if (use.Session.Map.TryGetFacilityAt(cell, out var fac) && fac.Def.Tags.Contains(DefTags.Door))
                     use.Session.Map.SetFacilityState(cell, FacilityStates.Open);

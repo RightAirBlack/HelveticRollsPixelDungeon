@@ -39,6 +39,12 @@ public static class SpriteKeys
     public const string SpellPurity = DataCategories.BasePrefix + "purity";
 
     public const string Trap = DataCategories.BasePrefix + "trap";
+    public const string GrippingTrap = DataCategories.BasePrefix + "gripping_trap";
+    public const string TeleportTrap = DataCategories.BasePrefix + "teleport_trap";
+    public const string FlockTrap = DataCategories.BasePrefix + "flock_trap";
+    public const string SpentTrap = DataCategories.BasePrefix + "spent_trap";
+    public const string SpentFlock = DataCategories.BasePrefix + "spent_flock";
+    public const string Hiding = "hiding";
     public const string Attack = "attack";
     public const string Chasm = DataCategories.BasePrefix + "chasm";
     public const string Chasm0 = DataCategories.BasePrefix + "chasm_0";

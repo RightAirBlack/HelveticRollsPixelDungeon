@@ -30,6 +30,7 @@ public partial class DungeonSceneController : Control
 
     private CanvasLayer _hudLayer = null!;
     private CanvasLayer _modalLayer = null!;
+    private Control? _stepDialog;
     private DungeonRenderer _renderer = null!;
     private DungeonCamera _camera = null!;
     private DungeonInputController _input = null!;
@@ -60,6 +61,8 @@ public partial class DungeonSceneController : Control
     // 右上 MenuPane
     private Label _floorDepthText = null!;
     private Button _logBtn = null!;
+    private TextureRect _journalIcon = null!;
+    private readonly TextureRect[] _keyIcons = new TextureRect[6];
     private Button _menuBtn = null!;
 
     // 底部日志 + Toolbar
@@ -164,6 +167,8 @@ public partial class DungeonSceneController : Control
         _input.SearchButtonRequested += OnExamineOrSearchPressed;
         _input.DirectSearchRequested += RunDirectSearch;
         _input.CellExamined += HandleExamineCell;
+        _input.DoorMessage += key => AppendLog("$" + key);
+        _input.StepConfirmationRequested += ConfirmStep;
         _input.ExamineCancelled += CancelCellSelection;
         _input.CellTargeted += HandleTargetCell;
         _input.TargetCancelled += CancelCellSelection;
@@ -731,13 +736,25 @@ public partial class DungeonSceneController : Control
             MouseFilter = MouseFilterEnum.Ignore
         };
         _logBtn.AddChild(logTex);
-        _logBtn.AddChild(new TextureRect
+        _journalIcon = new TextureRect
         {
             Texture = PixelUiFactory.GetScaledTexture(PixelUiFactory.MenuButtonPath, new Rect2I(31, 0, 11, 6), _uiScale),
             Position = new Vector2(_uiScale, MathF.Round(2.5f * _uiScale)),
             TextureFilter = TextureFilterEnum.Nearest,
             MouseFilter = MouseFilterEnum.Ignore
-        });
+        };
+        _logBtn.AddChild(_journalIcon);
+        for (int i = 0; i < _keyIcons.Length; i++)
+        {
+            _keyIcons[i] = new TextureRect
+            {
+                Visible = false,
+                TextureFilter = TextureFilterEnum.Nearest,
+                StretchMode = TextureRect.StretchModeEnum.Keep,
+                MouseFilter = MouseFilterEnum.Ignore
+            };
+            _logBtn.AddChild(_keyIcons[i]);
+        }
         _logBtn.Pressed += ToggleJournal;
         paneHolder.AddChild(_logBtn);
 
@@ -1561,6 +1578,7 @@ public partial class DungeonSceneController : Control
 
         // 2. 右上 MenuPane 与顶部按钮 Keybinding Tooltip
         _floorDepthText.Text = _session.Map.Depth.ToString();
+        if (!_renderer.IsOpeningChest) RefreshKeyIcons();
         if (_developerBadge != null)
             _developerBadge.Text = _app.Text(_session.IsInvincible ? "dev.badge_safe" : "dev.badge");
         _avatarBtn.TooltipText = FormatActionTooltip(_app.Text("ui.hero_info.tab_stats"), "hero_info");
@@ -1728,6 +1746,37 @@ public partial class DungeonSceneController : Control
         UpdateBlockingState();
     }
 
+    /// <summary>沿用日志按钮的 11×9 区域。浅层遗留钥匙合并为黑色，超出六把时优先缩减同类数量最多的一组。</summary>
+    private void RefreshKeyIcons()
+    {
+        var map = _session.Map;
+        int[] counts = [_session.HasEarlierKeys ? 1 : 0, map.SkeletonKeys, map.CrystalKeys, map.GoldenKeys, map.IronKeys];
+        int total = counts.Sum();
+        while (total > _keyIcons.Length)
+        {
+            int most = 1;
+            for (int i = 2; i < counts.Length; i++)
+                if (counts[i] >= counts[most]) most = i;
+            counts[most]--;
+            total--;
+        }
+        _journalIcon.Visible = total == 0;
+        bool compact = total > 3;
+        int slot = 0;
+        for (int type = 0; type < counts.Length; type++)
+            for (int i = 0; i < counts[type]; i++, slot++)
+            {
+                var icon = _keyIcons[slot];
+                icon.Texture = PixelUiFactory.GetScaledTexture(PixelUiFactory.MenuButtonPath,
+                    new Rect2I(43 + 3 * type, compact ? 8 : 0, 3, compact ? 4 : 7), _uiScale);
+                int x = 1 + (compact ? 0 : 2 * (3 - total)) + slot % 3 * 4;
+                int y = compact ? 1 + slot / 3 * 5 : 2;
+                icon.Position = new Vector2(x, y) * _uiScale;
+                icon.Visible = true;
+            }
+        while (slot < _keyIcons.Length) _keyIcons[slot++].Visible = false;
+    }
+
     private void ToggleJournal()
     {
         if (_endOverlay.Visible) return;
@@ -1884,16 +1933,16 @@ public partial class DungeonSceneController : Control
             return;
         }
 
-        bool down = hero.Position == map.ExitPos && !map.IsExitLocked;
+        bool down = hero.Position == map.ExitPos && (!map.IsExitLocked || map.SkeletonKeys > 0);
         bool up = hero.Position == map.EntrancePos && _session.CanAscend;
         if (!down && !up)
         {
             _lootTag.Hide();
             return;
         }
-        string action = down ? "ui.descend" : "ui.ascend";
+        string action = !down ? "ui.ascend" : map.IsExitLocked ? "ui.room.unlock_exit" : "ui.descend";
         var tile = down ? HelveticRolls.Core.World.TerrainType.Exit : HelveticRolls.Core.World.TerrainType.Entrance;
-        _lootTag.Show(action, InfoSprites.Terrain(_app, tile, false), FormatActionTooltip(_app.Text(action), "pickup"));
+        _lootTag.Show(action, InfoSprites.Terrain(_app, tile, map.IsExitLocked), FormatActionTooltip(_app.Text(action), "pickup"));
     }
 
     /// <summary>点击时按身份重新校验，避免攻击已经移走或被替换的目标。</summary>
@@ -1916,7 +1965,8 @@ public partial class DungeonSceneController : Control
         if (tex == null) return;
 
         Vector2 startScreen = _renderer.GridToScreenPosition(worldCell);
-        Vector2 endScreen = _bagBtn.GetGlobalRect().GetCenter();
+        bool isKey = item.Def.Id is BaseItemIds.IronKey or BaseItemIds.GoldenKey or BaseItemIds.CrystalKey or BaseItemIds.SkeletonKey;
+        Vector2 endScreen = (isKey ? _logBtn : _bagBtn).GetGlobalRect().GetCenter();
 
         var flyer = new TextureRect
         {
@@ -2152,12 +2202,14 @@ public partial class DungeonSceneController : Control
 
         if (map.TryGetFacilityAt(cell, out var facility))
         {
-            _cellInfoDialog.OpenFacility(facility);
+            _cellInfoDialog.OpenFacility(facility, map);
             UpdateBlockingState();
             return;
         }
 
-        _cellInfoDialog.OpenTerrain(map.GroundAt(cell), map, cell);
+        var terrain = map.GroundAt(cell);
+        _cellInfoDialog.OpenTerrain(terrain == HelveticRolls.Core.World.TerrainType.TrapHidden
+            ? HelveticRolls.Core.World.TerrainType.Floor : terrain, map, cell);
         UpdateBlockingState();
     }
 
@@ -2254,9 +2306,24 @@ public partial class DungeonSceneController : Control
         GetTree().ChangeSceneToFile("res://scenes/HeroSelectScene.tscn");
     }
 
+    /// <summary>确认前暂停连续输入，选择后才将跳坑或消耗钥匙提交给回合调度器。</summary>
+    private void ConfirmStep(string key, Action execute)
+    {
+        if (_stepDialog != null) return;
+        void Close()
+        {
+            _stepDialog = null;
+            UpdateBlockingState();
+        }
+        _stepDialog = PixelUiFactory.CreateOptionsModal(_modalLayer, _app.Text("ui.confirm"), _app.Text(key),
+            [(_app.Text("ui.confirm"), () => { Close(); execute(); }), (_app.Text("ui.cancel"), Close)],
+            onCancelled: Close);
+        UpdateBlockingState();
+    }
+
     private void UpdateBlockingState()
     {
-        _input.IsUiBlocking =
+        _input.IsUiBlocking = _stepDialog != null ||
             _developerDialog != null ||
             _inventoryDialog.Visible ||
             _alchemyPotDialog.Visible ||

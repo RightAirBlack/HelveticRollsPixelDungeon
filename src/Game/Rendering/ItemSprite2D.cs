@@ -53,6 +53,43 @@ public partial class ItemSprite2D : Node2D
         _sprite.Position = new Vector2(MathF.Round(-width / 2f), MathF.Round(tileSizePx / 2f - height - raise));
     }
 
+    /// <summary>按原版物品投影将纹理压至四分之一高度，底缘下移半像素。</summary>
+    /// <param name="sprite">左上角定位的箱体或物品。</param>
+    /// <param name="texture">投影使用的原始纹理。</param>
+    /// <returns>随主体绘制在下方的阴影。</returns>
+    internal static Sprite2D AttachShadow(Sprite2D sprite, Texture2D texture)
+    {
+        var shadow = new Sprite2D
+        {
+            Texture = texture,
+            Centered = false,
+            ShowBehindParent = true,
+            Scale = new Vector2(1f, 0.25f),
+            Position = new Vector2(0f, texture.GetHeight() * 0.75f + 0.5f),
+            SelfModulate = new Color(0, 0, 0, 0.6f)
+        };
+        sprite.AddChild(shadow);
+        return shadow;
+    }
+
+    /// <summary>原版开箱掉落以每秒 100 像素上抛，0.4 秒回落。偏移独立于每回合重绑的格子坐标。</summary>
+    /// <param name="onLanded">堆顶物品落地时的视听效果。</param>
+    internal void PlayDrop(Action? onLanded)
+    {
+        if (_sprite.Texture == null) return;
+        const float duration = 0.4f;
+        var shadow = onLanded != null ? AttachShadow(_sprite, _sprite.Texture) : null;
+        var tween = CreateTween();
+        tween.TweenMethod(Callable.From<float>(t =>
+        {
+            float y = -100f * t * (1f - t / duration);
+            _sprite.Offset = new Vector2(0f, y / _sprite.Scale.Y);
+            // 原版投影抵消 80% 的垂直位移，保留轻微跟随。
+            if (shadow != null) shadow.Offset = _sprite.Offset * (0.2f / shadow.Scale.Y);
+        }), 0f, duration, duration);
+        if (onLanded != null) tween.TweenCallback(Callable.From(onLanded));
+    }
+
     public override void _Process(double delta)
     {
         if (!Visible || _twinkleSpec is not { } spec || OnEmitTwinkle == null)
@@ -62,6 +99,6 @@ public partial class ItemSprite2D : Node2D
         if (_twinkleTimer > 0f) return;
 
         _twinkleTimer = 0.45f + (float)Random.Shared.NextDouble() * 0.70f;
-        OnEmitTwinkle(Position + new Vector2(0f, -2f), spec.SparkleKind);
+        OnEmitTwinkle(Position + _sprite.Offset * _sprite.Scale + new Vector2(0f, -2f), spec.SparkleKind);
     }
 }

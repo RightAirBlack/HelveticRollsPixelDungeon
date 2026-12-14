@@ -1,0 +1,91 @@
+using HelveticRolls.Core.Behaviors;
+using HelveticRolls.Core.Common;
+using HelveticRolls.Core.Data;
+using HelveticRolls.Core.Events;
+using HelveticRolls.Core.Items;
+using HelveticRolls.Core.World;
+
+namespace HelveticRolls.Core.Actors;
+
+public sealed partial class GameSession
+{
+    /// <summary>先撤销机关的危险标记，再结算效果。已失效的机关仅保留灰色地面图案。</summary>
+    private void TriggerTrap(GridPoint pos)
+    {
+        Events.Publish(new TrapTriggeredEvent(pos));
+        switch (Disarm(pos))
+        {
+            case RoomTrap.Gripping:
+                int damage = 2 + Map.Depth / 2 - Combat.RollDefense(Hero) / 2;
+                if (damage > 0)
+                {
+                    Hero.ApplyBuff(BaseBuffIds.Bleeding, 0);
+                    MissileBleeding.SetLevel(Hero.Buffs.First(b => b.Def.Id == BaseBuffIds.Bleeding), damage);
+                }
+                Hero.ApplyBuff(BaseBuffIds.Cripple);
+                break;
+            case RoomTrap.Teleport:
+                TeleportArea(pos);
+                break;
+            case RoomTrap.Flock:
+                SummonFlock(pos);
+                break;
+            default:
+                Hero.Damage(Region.Extra[RegionKeys.TrapDamage].GetInt32(), "trap");
+                break;
+        }
+    }
+
+    private RoomTrap? Disarm(GridPoint pos)
+    {
+        var trap = Map.TrapAt(pos);
+        Map[pos] = TerrainType.Floor;
+        if (trap.HasValue) Map.RoomTraps[pos] = trap.Value;
+        return trap;
+    }
+
+    /// <summary>排除触发范围，只落到本层普通投放区，避免穿锁、再触发或挤在同一格。</summary>
+    private void TeleportArea(GridPoint center)
+    {
+        var cells = Map.ItemPlacementCandidates.Where(p => p.ChebyshevDistance(center) > 1 &&
+            Map.IsPassable(p) && !Map.Sealed(p) && !Map[p].IsTrap() && !Map.HasFacilityAt(p)
+            && Map.BlockingActorAt(p) == null && !Map.GroundItems.Any(i => i.Position == p)).ToList();
+        Random.Shuffle(cells);
+        int next = 0;
+        foreach (var pos in center.Neighbors8().Prepend(center))
+        {
+            if (next < cells.Count && Map.BlockingActorAt(pos) is Character actor)
+            {
+                ItemBehaviors.Relocate(actor, cells[next++]);
+                if (actor is Mob { State: MobState.Hunting } mob) mob.LoseTarget();
+            }
+            int index = Map.GroundItems.FindIndex(i => i.Position == pos);
+            if (next < cells.Count && index >= 0)
+                Map.GroundItems[index] = Map.GroundItems[index] with { Position = cells[next++] };
+        }
+    }
+
+    /// <summary>魔法羊占住两步内的空地。相邻羊群机关先失效再排队，连锁只处理每格一次。</summary>
+    private void SummonFlock(GridPoint start)
+    {
+        Queue<GridPoint> pending = new();
+        pending.Enqueue(start);
+        while (pending.TryDequeue(out var center))
+        {
+            bool Open(GridPoint p) => Map.Contains(p) && Map.IsPassable(p) && !Map.Sealed(p);
+            var nearby = center.Neighbors8().Where(Open).ToArray();
+            foreach (var p in nearby.Concat(nearby.SelectMany(n => n.Neighbors8())).Distinct())
+            {
+                if (!Open(p) || Map.BlockingActorAt(p) != null) continue;
+                var sheep = SpawnMob(BaseActorIds.MagicSheep, p);
+                sheep.GivesRewards = false;
+                sheep.ApplyBuff(BaseBuffIds.Apparition);
+                if (Map[p].IsTrap() && Map.TrapAt(p) == RoomTrap.Flock)
+                {
+                    Disarm(p);
+                    pending.Enqueue(p);
+                }
+            }
+        }
+    }
+}
