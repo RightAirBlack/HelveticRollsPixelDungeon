@@ -12,6 +12,7 @@ public sealed record ConfirmStepCommand(GridPoint Target) : IGameCommand;
 public sealed record WaitCommand : IGameCommand;
 public sealed record SearchCommand : IGameCommand;
 public sealed record InteractCommand(GridPoint Target) : IGameCommand;
+public sealed record CloseCellBlockCommand(GridPoint Target) : IGameCommand;
 
 // 物品指令引用背包内的实例标识，同种物品的不同实例可以独立操作。
 public sealed record UseItemCommand(string ItemInstanceId) : IGameCommand;

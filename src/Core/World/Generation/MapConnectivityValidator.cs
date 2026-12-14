@@ -18,6 +18,7 @@ public static class MapConnectivityValidator
 
         // 此处只检查几何连通性。带谜题的楼层另行验证不消耗道具的楼梯路线。
         bool Traversable(GridPoint p) => map.IsPassable(p) || map.CanOpenDoor(p) || map[p] == TerrainType.SecretDoor
-            || map.LockAt(p) != null || map.HasRoomSchedule && map[p] == TerrainType.Barricade;
+            || map.LockAt(p) != null || map.BlockAt(p) != null || map.HasRoomSchedule && map[p] == TerrainType.Barricade
+            || map.BridgedPits.Contains(p);
     }
 }

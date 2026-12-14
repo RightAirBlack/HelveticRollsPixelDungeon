@@ -7,6 +7,7 @@
     "pivot": [0.5, 1],
     "offset_tiles": [0, -0.3125],
     "regions": {
+      "base:remains": [16, 32, 16, 14],
       "base:chest": [64, 32, 16, 14],
       "base:locked_chest": [80, 32, 16, 14],
       "base:crystal_chest": [96, 32, 16, 14]

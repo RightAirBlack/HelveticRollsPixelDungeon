@@ -47,6 +47,11 @@ public sealed class Mob : Character
     internal int ChargeRemaining { get; set; }
     public bool IsCharging => ChargeRemaining > 0;
     internal int ChargeCooldown { get; set; }
+    public bool ChainUsed { get; internal set; }
+    public string? SummonerId { get; internal set; }
+    public GridPoint? SummonAt { get; internal set; }
+    public int SummonDelay { get; internal set; }
+    public bool HasSummoned { get; internal set; }
     internal double ActionCost { get; set; } = 1;
     public List<Items.ItemInstance> AttachedMissiles { get; } = [];
     internal List<Items.ItemInstance>? CarriedLoot { get; set; }

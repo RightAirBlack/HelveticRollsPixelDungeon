@@ -232,6 +232,8 @@ public sealed partial class GameSession : IDisposable
             case InteractCommand exit when Map.IsExitLocked && exit.Target == Map.ExitPos &&
                 Hero.Position.ChebyshevDistance(exit.Target) <= 1:
                 return UnlockExit();
+            case CloseCellBlockCommand close:
+                return ToggleBlock(close.Target, open: false);
             case InteractCommand interact:
                 if (Map.TryGetFacilityAt(interact.Target, out var facility) && facility.Def.IsInteractable
                     && Hero.Position.ChebyshevDistance(interact.Target) <= 1)
@@ -288,6 +290,8 @@ public sealed partial class GameSession : IDisposable
         {
             return Combat.Melee(Hero, enemy);
         }
+        if (Map.Contains(target) && Map[target] == TerrainType.ClosedDoor && Map.BlockAt(target) != null)
+            return ToggleBlock(target, open: true);
         if (Hero.Position.ChebyshevDistance(target) == 1 && Map.ChestAt(target) is {} chest)
             return OpenChest(chest);
         if (Hero.Position.ChebyshevDistance(target) == 1 && Map.LockAt(target) is {} gate)
@@ -357,7 +361,7 @@ public sealed partial class GameSession : IDisposable
 
     private void CloseEmptyDoor(GridPoint position)
     {
-        if (Map[position] != TerrainType.OpenDoor || Map.BlockingActorAt(position) != null
+        if (Map[position] != TerrainType.OpenDoor || Map.BlockAt(position) != null || Map.BlockingActorAt(position) != null
             || Map.GroundItems.Any(g => g.Position == position)) return;
         if (!Map.SetFacilityState(position, FacilityStates.Closed)) Map[position] = TerrainType.ClosedDoor;
     }
@@ -366,6 +370,7 @@ public sealed partial class GameSession : IDisposable
     {
         Hero.RefreshVision();
         TickArmedBombs();
+        CheckPatrol();
         Events.Publish(new TurnAdvancedEvent(++Actions));
     }
 
@@ -407,13 +412,14 @@ public sealed partial class GameSession : IDisposable
         {
             _floor = new(map);
             _floors.Add(depth, _floor);
-            Populate();
+            Populate(landing.Value);
         }
         else
         {
             _floor = floor;
             // 冻结非活动楼层的剩余时间片；返回时将怪物、其 Buff 与环境 Blob 的下一动作整体平移到当前时钟。
             double delta = Scheduler.Time - floor.PausedAt;
+            map.PatrolTime += delta;
             foreach (var mob in Mobs)
             {
                 mob.Time += delta;
@@ -451,10 +457,10 @@ public sealed partial class GameSession : IDisposable
             .Select(p => (GridPoint?)p).FirstOrDefault();
     }
 
-    private void Populate()
+    private void Populate(GridPoint landing)
     {
         int depth = Map.Depth;
-        var positions = Map.MonsterSpawnCandidates.ToList();
+        var positions = Map.MonsterSpawnCandidates.Where(p => p != landing).ToList();
         Random.Shuffle(positions);
         if (depth == Region.BossDepth && Region.BossMobId is {} boss)
             SpawnMob(boss, positions.First());
@@ -463,11 +469,22 @@ public sealed partial class GameSession : IDisposable
             var pool = Region.SpawnTable.Where(e => depth >= e.MinDepth && depth <= e.MaxDepth)
                 .Select(e => (e.MobId, e.Weight)).ToArray();
             int count = Region.Extra[RegionKeys.MobCounts][depth - Region.MinDepth].GetInt32();
-            foreach (var q in positions.Take(Scale(count))) SpawnMob(Random.PickWeighted(pool), q);
+            if (Map.HasRoomSchedule && Region.Id == BaseRegionIds.Prison)
+                PopulatePrison(positions, count);
+            else
+            {
+                foreach (var q in positions.Take(Scale(count))) SpawnMob(Random.PickWeighted(pool), q);
+                if (Map.HasRoomSchedule && Region.Id == BaseRegionIds.Sewers && depth > Region.MinDepth)
+                {
+                    Map.MobLimit = Scale(count);
+                    Map.PatrolSites.AddRange(positions.Where(p => !Map.Rooms.Any(r => r.Contains(Map.EntrancePos) && r.Contains(p))));
+                }
+            }
+            Map.PatrolTime = Scheduler.Time + 50;
         }
-        if (Region.LootTableId is {} loot)
+        if (FloorLootTable is {} loot)
         {
-            var cells = Map.ItemPlacementCandidates.ToList();
+            var cells = Map.ItemPlacementCandidates.Where(p => p != landing).ToList();
             Random.Shuffle(cells);
             if (Map.ReservedRoomCells.Count > 0)
                 cells = cells.OrderByDescending(Map.ReservedRoomCells.Contains)
@@ -477,6 +494,7 @@ public sealed partial class GameSession : IDisposable
             else foreach (var q in cells.Take(count)) RollLoot(loot, q);
         }
         foreach (var drop in Map.RoomDrops) PlaceRoomLoot(drop);
+        foreach (var pos in Map.GasCells) SeedBlob(BaseBlobIds.ToxicGas, pos, 30);
         if (!Map.HasRoomSchedule) PlaceGuaranteedAlchemyPot(depth);
 
         int Scale(int count) => (int)Math.Min(int.MaxValue, Math.Round(count * Map.PopulationMultiplier));
@@ -616,7 +634,7 @@ public sealed partial class GameSession : IDisposable
             return;
         }
 
-        if (Map.BlockingActorAt(p) is not Character actor) return;
+        if (Map.BlockingActorAt(p) is not Character actor || actor.Buffs.Any(b => b.Def.Id == BaseBuffIds.GasImmunity)) return;
 
         switch (blobTypeId)
         {
@@ -665,7 +683,7 @@ public sealed partial class GameSession : IDisposable
         foreach (var cell in center.Neighbors8().Prepend(center))
         {
             if (!Map.Contains(cell)) continue;
-            if (Map.LockAt(cell) == null && Map[cell] is TerrainType.ClosedDoor or TerrainType.Barricade)
+            if (Map.LockAt(cell) == null && Map.BlockAt(cell) == null && Map[cell] is TerrainType.ClosedDoor or TerrainType.Barricade)
             {
                 if (Map.TryGetFacilityAt(cell, out var fac) && fac.Def.Tags.Contains(DefTags.Door))
                     Map.SetFacilityState(cell, FacilityStates.Open);

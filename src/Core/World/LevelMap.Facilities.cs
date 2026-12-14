@@ -140,7 +140,7 @@ public sealed partial class LevelMap
         ? p.Ground.IsPassable() && !p.Facility.IsBlockingMovement : this[pos].IsPassable();
     public bool BlocksVision(GridPoint pos) => _facilities.TryGetValue(pos, out var p)
         ? p.Ground.BlocksVision() || p.Facility.IsBlockingVision : this[pos].BlocksVision();
-    internal bool CanOpenDoor(GridPoint pos) => this[pos] == TerrainType.ClosedDoor && LockAt(pos) == null &&
+    internal bool CanOpenDoor(GridPoint pos) => this[pos] == TerrainType.ClosedDoor && LockAt(pos) == null && BlockAt(pos) == null &&
         (!_facilities.TryGetValue(pos, out var p) || (p.Facility.State is FacilityStates.Closed or FacilityStates.SidewaysClosed) &&
             p.Facility.Def.IsInteractable && p.Ground.IsPassable());
 
@@ -171,7 +171,8 @@ public sealed partial class LevelMap
     private void SetTerrain(GridPoint pos, TerrainType tile)
     {
         int index = Index(pos);
-        RoomTraps.Remove(pos);
+        if (tile is not (TerrainType.OpenDoor or TerrainType.ClosedDoor) && BlockAt(pos) != null) return;
+        if (tile != TerrainType.TrapVisible || this[pos] != TerrainType.TrapHidden) RoomTraps.Remove(pos);
         // 旧生成器按格写地形。将设施格建立在地板/草地上，保留既有地形读法和实例身份。
         var (id, state) = TerrainFacility(tile);
         bool wasOpaque = BlocksVision(pos);

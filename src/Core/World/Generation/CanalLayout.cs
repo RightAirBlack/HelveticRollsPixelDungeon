@@ -15,8 +15,8 @@ internal sealed class CanalLayout(LevelMap map, RegionDef region, IRandomSource 
     private readonly HashSet<GridPoint> water = [];
     private readonly List<GridPoint> branches = [];
     private readonly bool vertical = rng.Chance(0.5);
-    private readonly int[] columns = Axis(map.Width, rng);
-    private readonly int[] rows = Axis(map.Height, rng);
+    private readonly int[] columns = Axis(map.Width, rng, schedule.Kinds.Contains(SpecialKind.Maze));
+    private readonly int[] rows = Axis(map.Height, rng, schedule.Kinds.Contains(SpecialKind.Maze));
     private readonly GridRect cells = new(0, 0, 5, 5);
 
     /// <summary>跨层房表只依赖局种子，几何重试不会重抽药剂、坑房或炼金层。</summary>
@@ -32,6 +32,7 @@ internal sealed class CanalLayout(LevelMap map, RegionDef region, IRandomSource 
         int Size(int? size) => Math.Clamp(size ?? 52, 50, 90)
             + Math.Clamp(options.Growth, 0, 3) * Math.Min(4, depth - region.MinDepth) + rng.NextInt(4);
         int width = Size(options.BaseWidth), height = Size(options.BaseHeight);
+        if (plan.Kinds.Contains(SpecialKind.Maze)) { width += 18; height += 18; }
         for (int i = 0; i <= 48; i++)
         {
             // 禁用交互的模组门不能作为主路。保底布局使用可直接开启的地形门。
@@ -45,10 +46,10 @@ internal sealed class CanalLayout(LevelMap map, RegionDef region, IRandomSource 
     }
 
     /// <summary>轴线间至少十格，余量随机分给边距和各段走廊，保留两侧独立门框。</summary>
-    private static int[] Axis(int length, IRandomSource rng)
+    private static int[] Axis(int length, IRandomSource rng, bool maze)
     {
-        int[] gaps = [5, 10, 10, 10, 10, 5];
-        for (int i = 50; i < length; i++) gaps[rng.NextInt(gaps.Length)]++;
+        int[] gaps = maze ? [8, 13, 13, 13, 13, 8] : [5, 10, 10, 10, 10, 5];
+        for (int i = gaps.Sum(); i < length; i++) gaps[rng.NextInt(gaps.Length)]++;
         for (int i = 1; i < 5; i++) gaps[i] += gaps[i - 1];
         return gaps;
     }
@@ -192,6 +193,7 @@ internal sealed class CanalLayout(LevelMap map, RegionDef region, IRandomSource 
             var c = Center(site);
             int w = specials.ContainsKey(site) ? 3 : rng.NextInt(2, 4);
             int h = specials.ContainsKey(site) ? 3 : rng.NextInt(2, 4);
+            if (specials.GetValueOrDefault(site) == SpecialKind.Maze) w = h = 6;
             var room = new GridRect(c.X-w, c.Y-h, 2*w+1, 2*h+1);
             rooms.Add(site, room);
             map.Rooms.Add(room);
@@ -216,7 +218,7 @@ internal sealed class CanalLayout(LevelMap map, RegionDef region, IRandomSource 
                 if (rooms.TryGetValue(b, out var target) && target.Contains(p + step))
                 {
                     // 把暗门藏在普通房的墙面，不让一截空走廊直接暴露密室。
-                    if (specials.TryGetValue(a, out var kind) && kind is SpecialKind.Cache or SpecialKind.Garden)
+                    if (specials.TryGetValue(a, out var kind) && kind is SpecialKind.Cache or SpecialKind.Garden or SpecialKind.Maze)
                     {
                         map[doors[a]] = TerrainType.Floor;
                         doors[a] = p;

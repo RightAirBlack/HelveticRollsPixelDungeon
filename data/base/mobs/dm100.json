@@ -1,0 +1,45 @@
+{
+  "id": "base:dm100",
+  "name_key": "mobs.dm100.name",
+  "description_key": "mobs.dm100.description",
+  "base_stats": {
+    "base:max_hp": 20,
+    "base:hp": 20,
+    "base:accuracy": 11,
+    "base:evasion": 8,
+    "base:attack_min": 2,
+    "base:attack_max": 8,
+    "base:defense_min": 0,
+    "base:defense_max": 4,
+    "base:move_speed": 1,
+    "base:attack_speed": 1,
+    "base:view_distance": 8
+  },
+  "ai_type": "Sleeping",
+  "experience": 6,
+  "max_experience_level": 13,
+  "loot_table_id": "base:dm100_drops",
+  "behaviors": [
+    {
+      "behavior_id": "ai_sleeping",
+      "trigger": "turn"
+    },
+    {
+      "behavior_id": "ai_wandering",
+      "trigger": "turn"
+    },
+    {
+      "behavior_id": "lightning_zap",
+      "trigger": "turn"
+    },
+    {
+      "behavior_id": "ai_fleeing",
+      "trigger": "turn"
+    },
+    {
+      "behavior_id": "ai_hunting",
+      "trigger": "turn"
+    }
+  ],
+  "sprite_sheet_id": "base:dm100_sprite"
+}

@@ -29,7 +29,7 @@ public sealed partial class GameSession
         }
     }
 
-    private void Drop(ItemInstance item, GridPoint position)
+    internal void Drop(ItemInstance item, GridPoint position)
     {
         if (item.Def.IsDeveloper) return;
         OpenDoorAt(position);

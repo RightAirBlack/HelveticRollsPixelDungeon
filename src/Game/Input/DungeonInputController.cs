@@ -1141,6 +1141,8 @@ public partial class DungeonInputController : Node
         return true;
     }
 
+    public void CloseCellBlock(GridPoint door) => ExecuteAndNotify(new CloseCellBlockCommand(door));
+
     private bool ExecuteAndNotify(IGameCommand command)
     {
         if (Session == null || Session.HasPendingWorldTurns || (Renderer?.IsVisualTimelineBusy ?? false)) return false;

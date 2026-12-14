@@ -28,6 +28,8 @@ public static class BaseVisualIds
     public const string GooSprite = DataCategories.BasePrefix + "goo_sprite";
     public const string SheepSprite = DataCategories.BasePrefix + "sheep_sprite";
     public const string WarriorSprite = DataCategories.BasePrefix + "warrior_sprite";
+    public const string PrisonCage = DataCategories.BasePrefix + "prison_region_deco";
+    public const string HangingCage = DataCategories.BasePrefix + "prison_region_deco_alt";
     public const string PrisonTerrain = DataCategories.BasePrefix + "prison_terrain";
     public const string CavesTerrain = DataCategories.BasePrefix + "caves_terrain";
     public const string CityTerrain = DataCategories.BasePrefix + "city_terrain";

@@ -28,11 +28,27 @@ internal static class InfoSprites
 
     public static string TrapFrame(RoomTrap? trap, bool spent) => (trap, spent) switch
     {
-        (RoomTrap.Flock, true) => SpriteKeys.SpentFlock,
+        (RoomTrap.Flock or RoomTrap.Summoning, true) => SpriteKeys.SpentFlock,
+        (RoomTrap.Toxic or RoomTrap.Confusion or RoomTrap.Vent, true) => SpriteKeys.SpentGrillTrap,
+        (RoomTrap.PoisonDart or RoomTrap.Gateway, true) => SpriteKeys.SpentCrossTrap,
+        (RoomTrap.Geyser or RoomTrap.Explosive, true) => SpriteKeys.SpentDiamondTrap,
         (_, true) => SpriteKeys.SpentTrap,
         (RoomTrap.Gripping, _) => SpriteKeys.GrippingTrap,
         (RoomTrap.Teleport, _) => SpriteKeys.TeleportTrap,
         (RoomTrap.Flock, _) => SpriteKeys.FlockTrap,
+        (RoomTrap.Chilling, _) => SpriteKeys.ChillingTrap,
+        (RoomTrap.Shocking, _) => SpriteKeys.ShockingTrap,
+        (RoomTrap.Toxic, _) => SpriteKeys.ToxicTrap,
+        (RoomTrap.Burning, _) => SpriteKeys.BurningTrap,
+        (RoomTrap.PoisonDart, _) => SpriteKeys.PoisonDartTrap,
+        (RoomTrap.Alarm, _) => SpriteKeys.AlarmTrap,
+        (RoomTrap.Ooze, _) => SpriteKeys.OozeTrap,
+        (RoomTrap.Confusion, _) => SpriteKeys.ConfusionTrap,
+        (RoomTrap.Summoning, _) => SpriteKeys.SummoningTrap,
+        (RoomTrap.Gateway, _) => SpriteKeys.GatewayTrap,
+        (RoomTrap.Geyser, _) => SpriteKeys.GeyserTrap,
+        (RoomTrap.Explosive, _) => SpriteKeys.ExplosiveTrap,
+        (RoomTrap.Vent, _) => SpriteKeys.VentTrap,
         _ => SpriteKeys.Trap
     };
 
@@ -47,6 +63,8 @@ internal static class InfoSprites
         if (id != null && app.Data.Database.Facilities.TryGet(id, out var def))
             return Facility(app, new FacilityInstance(id, def, default, state));
 
+        if (tile == TerrainType.Cage)
+            return app.Textures.GetNamedFrame(app.Data.Database.Sprites[BaseVisualIds.PrisonCage], SpriteKeys.Intact);
         var sheet = app.Data.Database.TerrainSheet(app.CurrentSession?.Region);
         if (tile.IsTrap())
             return app.Textures.GetNamedFrame(app.Data.Database.Sprites[BaseVisualIds.TerrainFeatures], SpriteKeys.Trap);
@@ -62,7 +80,7 @@ internal static class InfoSprites
             TerrainType.Exit => locked ? SpriteKeys.LockedExit
                 : app.CurrentSession?.IsSpecialExit == true ? SpriteKeys.UnlockedExit : SpriteKeys.Exit,
             TerrainType.Pedestal => SpriteKeys.Pedestal,
-            TerrainType.WoodenBridge => SpriteKeys.FloorSp,
+            TerrainType.WoodenBridge or TerrainType.CellFloor => SpriteKeys.FloorSp,
             _ => SpriteKeys.Floor
         };
         return app.Textures.GetNamedFrame(sheet, frame) ?? Trim(null);

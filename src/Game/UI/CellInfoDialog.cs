@@ -15,6 +15,29 @@ public partial class CellInfoDialog : WndInfo
     private ColorRect _hpFill = null!;
     private Label _hpLabel = null!;
 
+    private Button _closeBlock = null!;
+    private Action? _onCloseBlock;
+
+    protected override void BuildFooter(VBoxContainer box)
+    {
+        _closeBlock = PixelUiFactory.CreateStyledButton(_app.Text("prison.close"), null, ChromeType.GreyButton,
+            PixelUiFactory.GetEffectiveUiScale(GetViewportRect().Size), () =>
+            {
+                var action = _onCloseBlock;
+                Close();
+                action?.Invoke();
+            }).Button;
+        box.AddChild(_closeBlock);
+        _closeBlock.Hide();
+    }
+
+    public override void Close()
+    {
+        _closeBlock.Hide();
+        _onCloseBlock = null;
+        base.Close();
+    }
+
     protected override void BuildHeader(VBoxContainer titles, VBoxContainer box)
     {
         _hpBarWrap = new Control
@@ -78,15 +101,24 @@ public partial class CellInfoDialog : WndInfo
             ? "$ui.bag.unidentified_desc" : $"${item.Def.DescriptionKey}");
     }
 
-    public void OpenFacility(FacilityInstance facility, LevelMap map)
+    public void OpenFacility(FacilityInstance facility, LevelMap map, Action? closeBlock = null)
     {
         SetIcon(InfoSprites.Facility(_app, facility));
         _titleLabel.Text = _app.Text(facility.Def.NameKey);
         _hpBarWrap.Visible = false;
+        if (map.BlockAt(facility.Position) != null)
+        {
+            _titleLabel.Text = _app.Text("prison.gate");
+            _onCloseBlock = closeBlock;
+            _closeBlock.Visible = closeBlock != null;
+            ShowDescription(map[facility.Position] == TerrainType.OpenDoor ? "$prison.gate_open" : "$prison.gate_closed");
+            return;
+        }
         if (facility.IsChest)
         {
             string type = facility.State switch
             {
+                FacilityStates.Remains => "facilities.remains",
                 FacilityStates.Locked => "facilities.locked_chest",
                 FacilityStates.Crystal => "facilities.crystal_chest",
                 _ => "facilities.chest"
@@ -116,20 +148,15 @@ public partial class CellInfoDialog : WndInfo
 
     public void OpenTerrain(TerrainType terrain, LevelMap map, GridPoint cell)
     {
-        if (map.TrapAt(cell) is {} kind)
+        if (map[cell] != TerrainType.TrapHidden && map.TrapAt(cell) is {} kind)
         {
             bool spent = terrain != TerrainType.TrapVisible;
             SetIcon(_app.Textures.GetNamedFrame(_app.Data.Database.Sprites[BaseVisualIds.TerrainFeatures],
                 InfoSprites.TrapFrame(kind, spent)));
-            string key = kind switch
-            {
-                RoomTrap.Gripping => "traps.gripping",
-                RoomTrap.Teleport => "traps.teleport",
-                _ => "traps.flock"
-            };
+            string key = "traps." + System.Text.Json.JsonNamingPolicy.SnakeCaseLower.ConvertName(kind.ToString());
             _titleLabel.Text = _app.Text(key + ".name");
             _hpBarWrap.Visible = false;
-            ShowDescription(spent ? "$traps.spent" : "$" + key + ".description");
+            ShowDescription(spent && kind != RoomTrap.Vent ? "$traps.spent" : "$" + key + ".description");
             return;
         }
         SetIcon(InfoSprites.Terrain(_app, terrain, map.IsExitLocked));

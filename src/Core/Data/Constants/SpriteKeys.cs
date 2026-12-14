@@ -38,6 +38,24 @@ public static class SpriteKeys
     public const string SpellVision = DataCategories.BasePrefix + "vision";
     public const string SpellPurity = DataCategories.BasePrefix + "purity";
 
+    public const string Alternate = DataCategories.BasePrefix + "alternate";
+    public const string Charging = "charging";
+    public const string ChillingTrap = DataCategories.BasePrefix + "chilling_trap";
+    public const string ShockingTrap = DataCategories.BasePrefix + "shocking_trap";
+    public const string ToxicTrap = DataCategories.BasePrefix + "toxic_trap";
+    public const string BurningTrap = DataCategories.BasePrefix + "burning_trap";
+    public const string PoisonDartTrap = DataCategories.BasePrefix + "poison_dart_trap";
+    public const string AlarmTrap = DataCategories.BasePrefix + "alarm_trap";
+    public const string OozeTrap = DataCategories.BasePrefix + "ooze_trap";
+    public const string ConfusionTrap = DataCategories.BasePrefix + "confusion_trap";
+    public const string SummoningTrap = DataCategories.BasePrefix + "summoning_trap";
+    public const string GatewayTrap = DataCategories.BasePrefix + "gateway_trap";
+    public const string GeyserTrap = DataCategories.BasePrefix + "geyser_trap";
+    public const string ExplosiveTrap = DataCategories.BasePrefix + "explosive_trap";
+    public const string VentTrap = DataCategories.BasePrefix + "vent_trap";
+    public const string SpentGrillTrap = DataCategories.BasePrefix + "spent_grill_trap";
+    public const string SpentCrossTrap = DataCategories.BasePrefix + "spent_cross_trap";
+    public const string SpentDiamondTrap = DataCategories.BasePrefix + "spent_diamond_trap";
     public const string Trap = DataCategories.BasePrefix + "trap";
     public const string GrippingTrap = DataCategories.BasePrefix + "gripping_trap";
     public const string TeleportTrap = DataCategories.BasePrefix + "teleport_trap";

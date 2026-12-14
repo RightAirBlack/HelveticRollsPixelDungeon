@@ -195,6 +195,11 @@ public sealed partial class GameSession
             GivesRewards = m.GivesRewards,
             ChargeRemaining = m.ChargeRemaining,
             ChargeCooldown = m.ChargeCooldown,
+            ChainUsed = m.ChainUsed,
+            SummonerId = m.SummonerId,
+            SummonAt = m.SummonAt,
+            SummonDelay = m.SummonDelay,
+            HasSummoned = m.HasSummoned,
             ActionCost = m.ActionCost,
             BaseStats = new Dictionary<string, double>(m.Stats.ExportBaseValues(), StringComparer.Ordinal),
             Modifiers = [.. m.Stats.ExportModifiers().Select(mod => new SavedStatModifier(mod.SourceId, mod.StatId, mod.Operation, mod.Value, mod.Priority))],
@@ -243,6 +248,13 @@ public sealed partial class GameSession
             GoldenKeys = map.GoldenKeys, SkeletonKeys = map.SkeletonKeys,
             IronKeys = map.IronKeys, CrystalKeys = map.CrystalKeys,
             RoomLocks = [.. map.RoomLocks],
+            CellBlocks = [.. map.CellBlocks],
+            Gateways = [.. map.Gateways.Select(g => new SavedGateway(g.Key, g.Value))],
+            BridgedPits = [.. map.BridgedPits],
+            PatrolSites = [.. map.PatrolSites],
+            SpawnRotation = [.. map.SpawnRotation],
+            MobLimit = map.MobLimit,
+            PatrolTime = map.PatrolTime,
             Facilities = facilities,
             GroundItems = groundItems,
             PendingBoomerangs = [.. floor.PendingBoomerangs.Select(b => new SavedBoomerang(SaveItem(b.Item), b.From, b.TurnsLeft))],
@@ -346,6 +358,13 @@ public sealed partial class GameSession
                 map.IronKeys = sf.IronKeys;
                 map.CrystalKeys = sf.CrystalKeys;
                 map.RoomLocks.AddRange(sf.RoomLocks);
+                map.CellBlocks.AddRange(sf.CellBlocks);
+                foreach (var gate in sf.Gateways) map.Gateways.Add(gate.Position, gate.Destination);
+                map.BridgedPits.UnionWith(sf.BridgedPits);
+                map.PatrolSites.AddRange(sf.PatrolSites);
+                map.SpawnRotation.AddRange(sf.SpawnRotation);
+                map.MobLimit = sf.MobLimit;
+                map.PatrolTime = sf.PatrolTime;
                 map.MonsterSpawnCandidates.AddRange(sf.MonsterSpawnCandidates);
                 map.ItemPlacementCandidates.AddRange(sf.ItemPlacementCandidates);
 
@@ -391,6 +410,11 @@ public sealed partial class GameSession
                         GivesRewards = sm.GivesRewards,
                         ChargeRemaining = sm.ChargeRemaining,
                         ChargeCooldown = sm.ChargeCooldown,
+                        ChainUsed = sm.ChainUsed,
+                        SummonerId = sm.SummonerId,
+                        SummonAt = sm.SummonAt,
+                        SummonDelay = sm.SummonDelay,
+                        HasSummoned = sm.HasSummoned,
                         ActionCost = sm.ActionCost
                     };
                     RestoreStatsAndBuffs(mob, sm.BaseStats, sm.Modifiers, sm.Buffs, database);
@@ -419,6 +443,8 @@ public sealed partial class GameSession
                     floor.Blobs[sb.BlobTypeId] = blob;
                 }
                 session._floors.Add(sf.Depth, floor);
+                if (map.RoomTraps.ContainsValue(RoomTrap.Vent) && !floor.Blobs.ContainsKey(BaseBlobIds.ToxicGas))
+                    floor.Blobs[BaseBlobIds.ToxicGas] = new Blob($"vent:{sf.Depth}", BaseBlobIds.ToxicGas, session) { Level = map };
             }
 
             if (!session._floors.TryGetValue(save.Depth, out var currentFloor))

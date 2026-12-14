@@ -1,0 +1,23 @@
+{
+  "id": "base:dm100_drops",
+  "entries": [
+    {
+      "item_id": "base:scroll_recharging",
+      "weight": 1,
+      "min_count": 0,
+      "max_count": 1
+    },
+    {
+      "item_id": "base:scroll_identify",
+      "weight": 1,
+      "min_count": 0,
+      "max_count": 1
+    },
+    {
+      "item_id": "base:scroll_remove_curse",
+      "weight": 1,
+      "min_count": 0,
+      "max_count": 1
+    }
+  ]
+}

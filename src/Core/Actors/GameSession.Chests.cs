@@ -67,10 +67,31 @@ public sealed partial class GameSession
         {
             var pool = Database.Items.Where(d => d.Category == drop.PrizeCategory && !d.IsDeveloper)
                 .OrderBy(d => d.Id, StringComparer.Ordinal).ToArray();
-            items = [CreateItem(pool[Random.NextInt(pool.Length)].Id)];
+            if (pool.Length == 0) return;
+            if (drop.PrizeCategory is ItemCategories.Armor or ItemCategories.Weapon or ItemCategories.Missile)
+            {
+                int zone = (Map.Depth - 1) / 5 + (drop.Quality ? 1 : 0);
+                int roll = Random.NextInt(100);
+                int tier = zone switch
+                {
+                    0 => roll < 20 ? 1 : roll < 90 ? 2 : 3,
+                    1 => roll < 25 ? 2 : roll < 75 ? 3 : roll < 95 ? 4 : 5,
+                    _ => roll < 40 ? 3 : roll < 90 ? 4 : 5
+                };
+                int delta = pool.Min(d => Math.Abs(d.Tier - tier));
+                pool = pool.Where(d => Math.Abs(d.Tier - tier) == delta).ToArray();
+            }
+            var prize = CreateItem(pool[Random.NextInt(pool.Length)].Id);
+            if (drop.Quality)
+            {
+                prize.BlessedType = Random.Chance(0.07) ? BlessedType.Blessed : BlessedType.Normal;
+                prize.BlessedTypeKnown = true;
+                if (Random.NextInt(3) == 0) prize.UpgradeLevel++;
+            }
+            items = [prize];
         }
-        else if (drop.Item != null) items = [CreateItem(drop.Item)];
-        else if (Region.LootTableId is {} table) items = CreateLoot(table).ToList();
+        else if (drop.Item != null) items = [CreateItem(drop.Item, drop.Quantity)];
+        else if (FloorLootTable is {} table) items = CreateLoot(table).ToList();
         else return;
 
         if (drop.ChestState != null) PlaceChest(drop.Position, items, drop.ChestState);

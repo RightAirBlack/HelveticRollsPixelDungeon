@@ -33,6 +33,8 @@ internal sealed class RegionalFloor(LevelMap map, RegionDef region, IRandomSourc
         IRandomSource stream, IDefRegistry<FacilityDef>? definitions)
     {
         if (kind == RoomLayout.Sewer) return CanalLayout.Generate(region, depth, seed, stream, definitions);
+        if (kind == RoomLayout.Prison && region.Id == BaseRegionIds.Prison && depth < region.MaxDepth)
+            return PrisonLayout.Generate(region, depth, seed, stream, definitions);
         var options = region.Generation ?? new();
         (int size, IRegionalTopology builder) = kind switch
         {

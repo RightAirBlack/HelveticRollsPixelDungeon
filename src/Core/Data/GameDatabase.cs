@@ -72,6 +72,8 @@ public sealed record GameDatabase(
                         DataCategories.Facilities, Facilities, facility);
             if (region.BossMobId is {} boss)
                 Check(DataCategories.Regions, region, source, "boss_mob_id", DataCategories.Mobs, Mobs, boss);
+            if (region.Extra.TryGetValue(RegionKeys.OrdinaryLootTableId, out var normal) && normal.GetString() is {} normalId)
+                Check(DataCategories.Regions, region, source, RegionKeys.OrdinaryLootTableId, DataCategories.LootTables, LootTables, normalId);
             if (region.LootTableId is {} loot)
                 Check(DataCategories.Regions, region, source, "loot_table_id", DataCategories.LootTables, LootTables, loot);
             for (int i = 0; i < region.SpawnTable.Count; i++)

@@ -205,6 +205,7 @@ public partial class AudioManager : Node
             }
         }));
 
+        _subscriptions.Add(session.Events.Subscribe<CellBlockChangedEvent>(_ => PlaySfx("door_open")));
         _subscriptions.Add(session.Events.Subscribe<LockOpenedEvent>(_ => PlaySfx("unlock")));
         _subscriptions.Add(session.Events.Subscribe<MimicRevealedEvent>(_ => PlaySfx("mimic")));
         _subscriptions.Add(session.Events.Subscribe<TrapTriggeredEvent>(_ => PlaySfx("trap")));

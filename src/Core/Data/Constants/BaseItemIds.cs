@@ -3,6 +3,8 @@ namespace HelveticRolls.Core.Data;
 /// <summary>基础包的物品（含兼容别名）标识。</summary>
 public static class BaseItemIds
 {
+    public const string PotionStrength = DataCategories.BasePrefix + "potion_strength";
+    public const string ScrollUpgrade = DataCategories.BasePrefix + "scroll_upgrade";
     public const string DeveloperBag = DataCategories.BasePrefix + "developer_bag";
     public const string DevInvincibility = DataCategories.BasePrefix + "dev_invincibility";
     public const string DevStats = DataCategories.BasePrefix + "dev_stats";

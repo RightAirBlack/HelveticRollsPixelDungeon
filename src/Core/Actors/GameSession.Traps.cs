@@ -13,7 +13,11 @@ public sealed partial class GameSession
     private void TriggerTrap(GridPoint pos)
     {
         Events.Publish(new TrapTriggeredEvent(pos));
-        switch (Disarm(pos))
+        var type = Map.TrapAt(pos);
+        if (type == RoomTrap.Gateway) Map[pos] = TerrainType.TrapVisible;
+        else Disarm(pos);
+        var area = pos.Neighbors8().Prepend(pos).Where(q => Map.Contains(q) && Map.IsPassable(q)).ToArray();
+        switch (type)
         {
             case RoomTrap.Gripping:
                 int damage = 2 + Map.Depth / 2 - Combat.RollDefense(Hero) / 2;
@@ -30,6 +34,49 @@ public sealed partial class GameSession
             case RoomTrap.Flock:
                 SummonFlock(pos);
                 break;
+            case RoomTrap.Chilling:
+            case RoomTrap.Burning:
+            case RoomTrap.Shocking:
+                string blob = type == RoomTrap.Chilling ? BaseBlobIds.Freezing :
+                    type == RoomTrap.Burning ? BaseBlobIds.Fire : BaseBlobIds.Electricity;
+                foreach (var q in area) SeedBlob(blob, q, type == RoomTrap.Burning ? 2 : 10);
+                break;
+            case RoomTrap.Toxic:
+            case RoomTrap.Confusion:
+                SeedBlob(type == RoomTrap.Toxic ? BaseBlobIds.ToxicGas : BaseBlobIds.ConfusionGas, pos, 300 + Map.Depth * 20);
+                break;
+            case RoomTrap.PoisonDart:
+                Hero.Damage(Random.NextInt(4, 9) - Combat.RollDefense(Hero), "trap");
+                Hero.ApplyBuff(BaseBuffIds.Poison, 4 + Map.Depth / 2);
+                break;
+            case RoomTrap.Alarm:
+                foreach (var enemy in Mobs.Where(m => m.Faction == Faction.Enemy)) enemy.Beckon(pos);
+                Events.Publish(new GameMessageEvent("prison.alarm"));
+                break;
+            case RoomTrap.Ooze:
+                foreach (var q in area)
+                    if (Map.BlockingActorAt(q) is Character victim) victim.ApplyBuff(BaseBuffIds.Ooze);
+                break;
+            case RoomTrap.Summoning:
+                Random.Shuffle(area);
+                int number = Random.Chance(0.5) ? 1 : Random.NextInt(2, 4);
+                foreach (var q in area.Where(q => Map.BlockingActorAt(q) == null && !Map[q].IsTrap()).Take(number))
+                {
+                    var summon = SpawnMob(NextPatrolMob(), q);
+                    summon.Beckon(pos);
+                    summon.Postpone(1);
+                    Events.Publish(new SplashVisualEvent(q, "#54E4BD"));
+                }
+                break;
+            case RoomTrap.Gateway:
+                TeleportArea(pos, gateway: true);
+                break;
+            case RoomTrap.Geyser:
+                Geyser(pos, area);
+                break;
+            case RoomTrap.Explosive:
+                DetonateBomb(CreateItem(BaseItemIds.Bomb), pos);
+                break;
             default:
                 Hero.Damage(Region.Extra[RegionKeys.TrapDamage].GetInt32(), "trap");
                 break;
@@ -45,12 +92,22 @@ public sealed partial class GameSession
     }
 
     /// <summary>排除触发范围，只落到本层普通投放区，避免穿锁、再触发或挤在同一格。</summary>
-    private void TeleportArea(GridPoint center)
+    private void TeleportArea(GridPoint center, bool gateway = false)
     {
         var cells = Map.ItemPlacementCandidates.Where(p => p.ChebyshevDistance(center) > 1 &&
             Map.IsPassable(p) && !Map.Sealed(p) && !Map[p].IsTrap() && !Map.HasFacilityAt(p)
             && Map.BlockingActorAt(p) == null && !Map.GroundItems.Any(i => i.Position == p)).ToList();
         Random.Shuffle(cells);
+        if (gateway)
+        {
+            if (!Map.Gateways.TryGetValue(center, out var dest))
+            {
+                if (cells.Count == 0) return;
+                Map.Gateways[center] = dest = cells[0];
+            }
+            cells = dest.Neighbors8().Prepend(dest).Where(p => Map.Contains(p) && Map.IsPassable(p)
+                && !Map.Sealed(p) && !Map[p].IsTrap() && Map.BlockingActorAt(p) == null).ToList();
+        }
         int next = 0;
         foreach (var pos in center.Neighbors8().Prepend(center))
         {
@@ -63,6 +120,31 @@ public sealed partial class GameSession
             if (next < cells.Count && index >= 0)
                 Map.GroundItems[index] = Map.GroundItems[index] with { Position = cells[next++] };
         }
+    }
+
+    /// <summary>先推开外围角色，再冲走中心目标。保留门、设施与其他陷阱所在格。</summary>
+    private void Geyser(GridPoint center, GridPoint[] area)
+    {
+        var directions = center.Neighbors8().ToList();
+        Random.Shuffle(directions);
+        foreach (var q in area.Reverse())
+        {
+            if (Map[q] is TerrainType.Floor or TerrainType.Grass && !Map.HasFacilityAt(q)) Map[q] = TerrainType.Water;
+            if (Map.BlockingActorAt(q) is not Character victim) continue;
+            victim.Damage(Random.NextInt(5 + Map.Depth, 11 + 2 * Map.Depth), "trap");
+            if (!victim.IsAlive) continue;
+            var dir = (q == center ? directions[0] : q) - center;
+            var dest = q;
+            for (int i = 0; i < 2; i++)
+            {
+                var next = dest + dir;
+                if (!Map.Contains(next) || !Map.IsPassable(next) || Map.BlockingActorAt(next) != null
+                    || Map[next].IsTrap()) break;
+                dest = next;
+            }
+            if (q != dest) ItemBehaviors.Relocate(victim, dest);
+        }
+        Events.Publish(new SplashVisualEvent(center, "#70CBFF", 20));
     }
 
     /// <summary>魔法羊占住两步内的空地。相邻羊群机关先失效再排队，连锁只处理每格一次。</summary>

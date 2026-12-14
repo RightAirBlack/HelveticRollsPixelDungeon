@@ -1,0 +1,45 @@
+{
+  "id": "base:skeleton",
+  "name_key": "mobs.skeleton.name",
+  "description_key": "mobs.skeleton.description",
+  "base_stats": {
+    "base:max_hp": 25,
+    "base:hp": 25,
+    "base:accuracy": 12,
+    "base:evasion": 9,
+    "base:attack_min": 2,
+    "base:attack_max": 10,
+    "base:defense_min": 0,
+    "base:defense_max": 5,
+    "base:move_speed": 1,
+    "base:attack_speed": 1,
+    "base:view_distance": 8
+  },
+  "ai_type": "Sleeping",
+  "experience": 5,
+  "max_experience_level": 10,
+  "loot_table_id": "base:skeleton_drops",
+  "behaviors": [
+    {
+      "behavior_id": "ai_sleeping",
+      "trigger": "turn"
+    },
+    {
+      "behavior_id": "ai_wandering",
+      "trigger": "turn"
+    },
+    {
+      "behavior_id": "bone_burst",
+      "trigger": "death"
+    },
+    {
+      "behavior_id": "ai_fleeing",
+      "trigger": "turn"
+    },
+    {
+      "behavior_id": "ai_hunting",
+      "trigger": "turn"
+    }
+  ],
+  "sprite_sheet_id": "base:skeleton_sprite"
+}

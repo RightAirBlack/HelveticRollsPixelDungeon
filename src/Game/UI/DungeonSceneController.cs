@@ -1372,6 +1372,7 @@ public partial class DungeonSceneController : Control
 
         // 原版 WndInfo* 放大镜检视弹窗
         _cellInfoDialog = new CellInfoDialog();
+        _cellInfoDialog.Closed += () => _renderer.HighlightGates([]);
         _cellInfoDialog.Closed += UpdateBlockingState;
         _modalLayer.AddChild(_cellInfoDialog);
 
@@ -2202,7 +2203,14 @@ public partial class DungeonSceneController : Control
 
         if (map.TryGetFacilityAt(cell, out var facility))
         {
-            _cellInfoDialog.OpenFacility(facility, map);
+            Action? close = null;
+            if (map.BlockAt(cell) is {} block)
+            {
+                _renderer.HighlightGates(block.Gates.Select(g => g.Door).Where(p => map.Explored[map.Index(p)]));
+                if (map[cell] == HelveticRolls.Core.World.TerrainType.OpenDoor && cell.ChebyshevDistance(_session.Hero.Position) == 1)
+                    close = () => _input.CloseCellBlock(cell);
+            }
+            _cellInfoDialog.OpenFacility(facility, map, close);
             UpdateBlockingState();
             return;
         }

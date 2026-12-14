@@ -9,6 +9,7 @@
   "default_state": "closed",
   "default_frame": "base:chest",
   "states": {
+    "remains": { "frame": "base:remains" },
     "locked": { "frame": "base:locked_chest" },
     "crystal": { "frame": "base:crystal_chest" }
   }

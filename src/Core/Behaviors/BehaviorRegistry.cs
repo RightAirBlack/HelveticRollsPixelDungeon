@@ -89,6 +89,12 @@ public sealed class BehaviorRegistry : IBehaviorRegistry
         registry.Register<IMobBehavior>(BehaviorIds.GooPumpCharge, new GooPumpChargeAi());
         registry.Register<IMobBehavior>(BehaviorIds.UnlockExitOnDeath, new UnlockExitOnDeath());
         registry.Register<IMobBehavior>(BehaviorIds.DropExitKey, new DropExitKey());
+        registry.Register<IMobBehavior>(BehaviorIds.BoneBurst, new BoneBurst());
+        registry.Register<IMobBehavior>(BehaviorIds.Steal, new Steal());
+        registry.Register<IMobBehavior>(BehaviorIds.EscapeWithLoot, new EscapeWithLoot());
+        registry.Register<IMobBehavior>(BehaviorIds.ChainPull, new ChainPull());
+        registry.Register<IMobBehavior>(BehaviorIds.LightningZap, new LightningZap());
+        registry.Register<IMobBehavior>(BehaviorIds.RaiseSkeleton, new RaiseSkeleton());
         registry.Register<IBuffBehavior>(BehaviorIds.DeferredDamage, new DeferredDamage());
         registry.Register<IBuffBehavior>(BehaviorIds.BurningDot, new WashableDamageOverTime());
         registry.Register<IBuffBehavior>(BehaviorIds.PoisonDot, new Poison());

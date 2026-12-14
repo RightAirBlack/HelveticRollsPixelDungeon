@@ -195,7 +195,10 @@ internal static class ItemBehaviors
         {
             u.Session.Hero.CleanseNegativeBuffs();
             if (u.Item.Def.Id == BaseItemIds.PotionPurity)
+            {
+                u.Session.Hero.ApplyBuff(BaseBuffIds.GasImmunity);
                 u.Session.Events.Publish(new SpellSpriteEvent(u.Session.Hero.Id, SpriteKeys.SpellPurity));
+            }
             u.Session.Events.Publish(new FlareVisualEvent(u.Session.Hero.Position, 10, 24f, 0.35f, "#FFFFFF"));
         });
         Add(BehaviorIds.GainLevel, (u, _) =>
@@ -638,7 +641,7 @@ internal static class ItemBehaviors
         foreach (var cell in center.Neighbors8().Prepend(center))
         {
             if (!use.Session.Map.Contains(cell)) continue;
-            if (use.Session.Map.LockAt(cell) == null && use.Session.Map[cell] is TerrainType.ClosedDoor or TerrainType.Barricade)
+            if (use.Session.Map.LockAt(cell) == null && use.Session.Map.BlockAt(cell) == null && use.Session.Map[cell] is TerrainType.ClosedDoor or TerrainType.Barricade)
             {
                 if (use.Session.Map.TryGetFacilityAt(cell, out var fac) && fac.Def.Tags.Contains(DefTags.Door))
                     use.Session.Map.SetFacilityState(cell, FacilityStates.Open);

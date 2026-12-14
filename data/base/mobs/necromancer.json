@@ -1,0 +1,49 @@
+{
+  "id": "base:necromancer",
+  "name_key": "mobs.necromancer.name",
+  "description_key": "mobs.necromancer.description",
+  "base_stats": {
+    "base:max_hp": 40,
+    "base:hp": 40,
+    "base:accuracy": 10,
+    "base:evasion": 14,
+    "base:attack_min": 0,
+    "base:attack_max": 0,
+    "base:defense_min": 0,
+    "base:defense_max": 5,
+    "base:move_speed": 1,
+    "base:attack_speed": 1,
+    "base:view_distance": 8
+  },
+  "ai_type": "Sleeping",
+  "experience": 7,
+  "max_experience_level": 14,
+  "loot_table_id": "base:necromancer_drops",
+  "behaviors": [
+    {
+      "behavior_id": "ai_sleeping",
+      "trigger": "turn"
+    },
+    {
+      "behavior_id": "ai_wandering",
+      "trigger": "turn"
+    },
+    {
+      "behavior_id": "raise_skeleton",
+      "trigger": "turn"
+    },
+    {
+      "behavior_id": "raise_skeleton",
+      "trigger": "death"
+    },
+    {
+      "behavior_id": "ai_fleeing",
+      "trigger": "turn"
+    },
+    {
+      "behavior_id": "ai_hunting",
+      "trigger": "turn"
+    }
+  ],
+  "sprite_sheet_id": "base:necromancer_sprite"
+}

@@ -34,6 +34,10 @@ public class Blob : Actor
         if (Level == null)
             return ActorActResult.Acted;
 
+        // 净化只清散气体，完好的风口下一轮仍会继续补充。
+        if (BlobTypeId == BaseBlobIds.ToxicGas)
+            foreach (var (cell, trap) in Level.RoomTraps)
+                if (trap == RoomTrap.Vent && (Cur?[Level.Index(cell)] ?? 0) <= 108) Seed(Level, cell, 12);
         if (Volume > 0 && Cur != null && Off != null)
         {
             if (Area.Width <= 0 || Area.Height <= 0)
@@ -131,6 +135,21 @@ public class Blob : Actor
             return;
         }
 
+        if (BlobTypeId == BaseBlobIds.Electricity)
+        {
+            foreach (var p in Area.Points())
+            {
+                int cell = Level.Index(p);
+                Off[cell] = Math.Max(0, Cur[cell] - 1);
+                Volume += Off[cell];
+                if (Cur[cell] > 0 && Level.BlockingActorAt(p) is Character target)
+                {
+                    target.Damage(1 + Level.Depth / 5, "lightning");
+                    target.ApplyBuff(BaseBuffIds.Paralysis, 2);
+                }
+            }
+            return;
+        }
         EvolveGas();
     }
 
@@ -201,7 +220,7 @@ public class Blob : Actor
     private void BurnTerrainCell(GridPoint p)
     {
         if (Level == null) return;
-        if (Level.LockAt(p) != null) return;
+        if (Level.LockAt(p) != null || Level.BlockAt(p) != null) return;
         if (Level.TryGetFacilityAt(p, out var fac) && fac.Def.Tags.Contains(DefTags.Door))
         {
             if (fac.Def.States.ContainsKey(FacilityStates.Open))

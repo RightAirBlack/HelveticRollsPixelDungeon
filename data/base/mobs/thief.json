@@ -1,0 +1,53 @@
+{
+  "id": "base:thief",
+  "name_key": "mobs.thief.name",
+  "description_key": "mobs.thief.description",
+  "base_stats": {
+    "base:max_hp": 20,
+    "base:hp": 20,
+    "base:accuracy": 12,
+    "base:evasion": 12,
+    "base:attack_min": 1,
+    "base:attack_max": 10,
+    "base:defense_min": 0,
+    "base:defense_max": 3,
+    "base:move_speed": 1,
+    "base:attack_speed": 1,
+    "base:view_distance": 8
+  },
+  "ai_type": "Sleeping",
+  "experience": 5,
+  "max_experience_level": 11,
+  "loot_table_id": "base:thief_drops",
+  "behaviors": [
+    {
+      "behavior_id": "ai_sleeping",
+      "trigger": "turn"
+    },
+    {
+      "behavior_id": "ai_wandering",
+      "trigger": "turn"
+    },
+    {
+      "behavior_id": "steal",
+      "trigger": "hit"
+    },
+    {
+      "behavior_id": "escape_with_loot",
+      "trigger": "turn"
+    },
+    {
+      "behavior_id": "escape_with_loot",
+      "trigger": "damaged"
+    },
+    {
+      "behavior_id": "ai_fleeing",
+      "trigger": "turn"
+    },
+    {
+      "behavior_id": "ai_hunting",
+      "trigger": "turn"
+    }
+  ],
+  "sprite_sheet_id": "base:thief_sprite"
+}

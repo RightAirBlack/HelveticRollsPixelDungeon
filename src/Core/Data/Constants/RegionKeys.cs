@@ -3,6 +3,7 @@ namespace HelveticRolls.Core.Data;
 /// <summary>区域定义中生成、掉落和表现配置的扩展键。</summary>
 public static class RegionKeys
 {
+    public const string OrdinaryLootTableId = "ordinary_loot_table_id";
     public const string BossBgmId = "boss_bgm_id";
     public const string BossGeneratorId = "boss_generator_id";
     public const string CavernOpenPercent = "cavern_open_percent";

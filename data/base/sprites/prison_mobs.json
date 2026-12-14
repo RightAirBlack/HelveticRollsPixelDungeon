@@ -1,0 +1,154 @@
+[
+  {
+    "id": "base:skeleton_sprite",
+    "texture_path": "res://assets/sprites/skeleton.png",
+    "frame_width": 12,
+    "frame_height": 15,
+    "frame_columns": 17,
+    "frames": {
+      "base:idle": [0, 0]
+    },
+    "animations": {
+      "idle": {
+        "fps": 12,
+        "frames": [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 2, 3]
+      },
+      "run": {
+        "fps": 15,
+        "frames": [4, 5, 6, 7, 8, 9]
+      },
+      "attack": {
+        "fps": 15,
+        "frames": [14, 15, 16]
+      },
+      "die": {
+        "fps": 12,
+        "frames": [10, 11, 12, 13]
+      }
+    }
+  },
+  {
+    "id": "base:thief_sprite",
+    "texture_path": "res://assets/sprites/thief.png",
+    "frame_width": 12,
+    "frame_height": 13,
+    "frame_columns": 13,
+    "frames": {
+      "base:idle": [0, 0]
+    },
+    "animations": {
+      "idle": {
+        "fps": 1,
+        "frames": [0, 0, 0, 1, 0, 0, 0, 0, 1]
+      },
+      "run": {
+        "fps": 15,
+        "frames": [0, 0, 2, 3, 3, 4]
+      },
+      "attack": {
+        "fps": 12,
+        "frames": [10, 11, 12, 0]
+      },
+      "die": {
+        "fps": 10,
+        "frames": [5, 6, 7, 8, 9]
+      }
+    }
+  },
+  {
+    "id": "base:guard_sprite",
+    "texture_path": "res://assets/sprites/guard.png",
+    "frame_width": 12,
+    "frame_height": 16,
+    "frame_columns": 15,
+    "frames": {
+      "base:idle": [0, 0]
+    },
+    "animations": {
+      "idle": {
+        "fps": 2,
+        "frames": [0, 0, 0, 1, 0, 0, 1, 1]
+      },
+      "run": {
+        "fps": 15,
+        "frames": [2, 3, 4, 5, 6, 7]
+      },
+      "attack": {
+        "fps": 12,
+        "frames": [8, 9, 10]
+      },
+      "die": {
+        "fps": 12,
+        "frames": [11, 12, 13, 14]
+      }
+    }
+  },
+  {
+    "id": "base:dm100_sprite",
+    "texture_path": "res://assets/sprites/dm100.png",
+    "frame_width": 16,
+    "frame_height": 14,
+    "frame_columns": 16,
+    "frames": {
+      "base:idle": [0, 0]
+    },
+    "animations": {
+      "idle": {
+        "fps": 1,
+        "frames": [0, 1]
+      },
+      "run": {
+        "fps": 12,
+        "frames": [6, 7, 8, 9]
+      },
+      "attack": {
+        "fps": 12,
+        "frames": [2, 3, 4, 0]
+      },
+      "die": {
+        "fps": 12,
+        "frames": [10, 11, 12, 13, 14, 15]
+      },
+      "zap": {
+        "fps": 8,
+        "frames": [5, 5, 1]
+      }
+    }
+  },
+  {
+    "id": "base:necromancer_sprite",
+    "texture_path": "res://assets/sprites/necromancer.png",
+    "frame_width": 16,
+    "frame_height": 16,
+    "frame_columns": 13,
+    "frames": {
+      "base:idle": [0, 0]
+    },
+    "animations": {
+      "idle": {
+        "fps": 1,
+        "frames": [0, 0, 0, 1, 0, 0, 0, 0, 1]
+      },
+      "run": {
+        "fps": 8,
+        "frames": [0, 0, 0, 2, 3, 4]
+      },
+      "attack": {
+        "fps": 10,
+        "frames": [5, 6, 7, 8]
+      },
+      "die": {
+        "fps": 10,
+        "frames": [9, 10, 11, 12]
+      },
+      "zap": {
+        "fps": 10,
+        "frames": [5, 6, 7, 8]
+      },
+      "charging": {
+        "fps": 5,
+        "frames": [7, 8]
+      }
+    }
+  }
+]

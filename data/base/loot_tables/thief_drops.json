@@ -1,0 +1,11 @@
+{
+  "id": "base:thief_drops",
+  "entries": [
+    {
+      "item_id": "base:gold",
+      "weight": 1,
+      "min_count": 0,
+      "max_count": 20
+    }
+  ]
+}

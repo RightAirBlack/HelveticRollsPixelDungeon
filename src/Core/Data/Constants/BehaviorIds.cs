@@ -3,6 +3,12 @@ namespace HelveticRolls.Core.Data;
 /// <summary>行为绑定与内置处理器注册使用的标识。</summary>
 public static class BehaviorIds
 {
+    public const string BoneBurst = "bone_burst";
+    public const string Steal = "steal";
+    public const string EscapeWithLoot = "escape_with_loot";
+    public const string ChainPull = "chain_pull";
+    public const string LightningZap = "lightning_zap";
+    public const string RaiseSkeleton = "raise_skeleton";
     public const string AiFleeing = "ai_fleeing";
     public const string AiFleeLowHp = "ai_flee_low_hp";
     public const string AiHunting = "ai_hunting";

@@ -8,7 +8,6 @@
     "base_width": 50,
     "base_height": 50,
     "growth": 2,
-    "room_count": 32,
     "density_scale": 0.35
   },
   "terrain_theme_id": "base:prison_terrain",
@@ -16,21 +15,123 @@
   "loot_table_id": "base:deep_loot",
   "spawn_table": [
     {
+      "mob_id": "base:skeleton",
+      "weight": 3,
+      "min_depth": 6,
+      "max_depth": 6
+    },
+    {
+      "mob_id": "base:thief",
+      "weight": 1,
+      "min_depth": 6,
+      "max_depth": 6
+    },
+    {
+      "mob_id": "base:swarm_of_flies",
+      "weight": 1,
+      "min_depth": 6,
+      "max_depth": 6
+    },
+    {
+      "mob_id": "base:skeleton",
+      "weight": 3,
+      "min_depth": 7,
+      "max_depth": 7
+    },
+    {
+      "mob_id": "base:thief",
+      "weight": 1,
+      "min_depth": 7,
+      "max_depth": 7
+    },
+    {
+      "mob_id": "base:guard",
+      "weight": 1,
+      "min_depth": 7,
+      "max_depth": 7
+    },
+    {
+      "mob_id": "base:dm100",
+      "weight": 1,
+      "min_depth": 7,
+      "max_depth": 7
+    },
+    {
+      "mob_id": "base:skeleton",
+      "weight": 2,
+      "min_depth": 8,
+      "max_depth": 8
+    },
+    {
+      "mob_id": "base:thief",
+      "weight": 1,
+      "min_depth": 8,
+      "max_depth": 8
+    },
+    {
+      "mob_id": "base:guard",
+      "weight": 2,
+      "min_depth": 8,
+      "max_depth": 8
+    },
+    {
+      "mob_id": "base:dm100",
+      "weight": 2,
+      "min_depth": 8,
+      "max_depth": 8
+    },
+    {
+      "mob_id": "base:necromancer",
+      "weight": 1,
+      "min_depth": 8,
+      "max_depth": 8
+    },
+    {
+      "mob_id": "base:skeleton",
+      "weight": 1,
+      "min_depth": 9,
+      "max_depth": 9
+    },
+    {
+      "mob_id": "base:thief",
+      "weight": 1,
+      "min_depth": 9,
+      "max_depth": 9
+    },
+    {
+      "mob_id": "base:guard",
+      "weight": 2,
+      "min_depth": 9,
+      "max_depth": 9
+    },
+    {
+      "mob_id": "base:dm100",
+      "weight": 2,
+      "min_depth": 9,
+      "max_depth": 9
+    },
+    {
+      "mob_id": "base:necromancer",
+      "weight": 2,
+      "min_depth": 9,
+      "max_depth": 9
+    },
+    {
       "mob_id": "base:gnoll_scout",
       "weight": 4,
-      "min_depth": 6,
+      "min_depth": 10,
       "max_depth": 10
     },
     {
       "mob_id": "base:sewer_crab",
       "weight": 3,
-      "min_depth": 6,
+      "min_depth": 10,
       "max_depth": 10
     },
     {
       "mob_id": "base:swarm_of_flies",
       "weight": 2,
-      "min_depth": 6,
+      "min_depth": 10,
       "max_depth": 10
     }
   ],
@@ -42,10 +143,10 @@
     "chasm_density": 0,
     "entrance_view_radius": 8,
     "mob_counts": [
-      5,
+      4,
       5,
       6,
-      6,
+      7,
       6
     ],
     "item_counts": [
@@ -57,7 +158,8 @@
     ],
     "grass_drop_chance": 0.18,
     "grass_table_id": "base:deep_grass",
-    "trap_damage": 2
+    "trap_damage": 2,
+    "ordinary_loot_table_id": "base:prison_loot"
   },
   "next_region_id": "base:cave"
 }

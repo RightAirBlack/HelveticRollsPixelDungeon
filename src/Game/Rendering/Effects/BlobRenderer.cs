@@ -70,6 +70,9 @@ public sealed class BlobRenderer
     {
         switch (blobTypeId)
         {
+            case BaseBlobIds.Electricity:
+                particles.EmitSpeck(worldPos, SpeckType.Star, 1);
+                break;
             case BaseBlobIds.Fire:
                 particles.EmitParticle(worldPos, ParticleKind.Flame, 2);
                 break;

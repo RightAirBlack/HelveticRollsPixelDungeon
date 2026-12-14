@@ -58,6 +58,28 @@ public partial class DungeonRenderer : Node2D
     private readonly Dictionary<GridPoint, ColorRect> _chargeOverlays = [];
     private readonly List<IDisposable> _subscriptions = [];
 
+    private readonly List<Line2D> _gateMarks = [];
+    private readonly HashSet<GridPoint> _wallTorches = [];
+    private float _prisonTimer;
+    private bool _terrainChanged;
+
+    /// <summary>只描出检视时已探索的同组门，不借联动关系揭开未知地形。</summary>
+    public void HighlightGates(IEnumerable<GridPoint> gates)
+    {
+        foreach (var mark in _gateMarks) mark.QueueFree();
+        _gateMarks.Clear();
+        foreach (var pos in gates)
+        {
+            var line = new Line2D
+            {
+                Position = GridToWorldCenter(pos), Width = 1f, DefaultColor = new Color("ffcf60"),
+                Points = [new(-7,-7), new(7,-7), new(7,7), new(-7,7), new(-7,-7)]
+            };
+            _fxLayer.AddChild(line);
+            _gateMarks.Add(line);
+        }
+    }
+
     private float _pulseTime;
     private float _chargeParticleTimer;
     private bool _isHeroSleeping;
@@ -210,6 +232,17 @@ public partial class DungeonRenderer : Node2D
             // 突袭伤害会紧跟揭露事件，须先创建怪物节点才能播放首次攻击。
             if (session.Hero.Position.ChebyshevDistance(e.Position) == 1) RefreshDynamicState();
         }));
+        _subscriptions.Add(session.Events.Subscribe<CellBlockChangedEvent>(e =>
+        {
+            if (_actorNodes.TryGetValue(session.Hero.Id, out var vis) && e.Position.X != session.Hero.Position.X)
+                vis.Sprite.FlipH = e.Position.X < session.Hero.Position.X;
+            PlayHeroAnim(SpriteKeys.Operate);
+            _sequenceQueue.BeginHeroAnimation(GetAnimDuration(session.Hero.Id, SpriteKeys.Operate));
+        }));
+        _subscriptions.Add(session.Events.Subscribe<TrapTriggeredEvent>(e =>
+        {
+            if (session.Map.TrapAt(e.Position) == RoomTrap.Geyser) _terrainChanged = true;
+        }));
         _subscriptions.Add(session.Events.Subscribe<LockOpenedEvent>(e =>
         {
             if (e.IsChest)
@@ -253,6 +286,17 @@ public partial class DungeonRenderer : Node2D
             {
                 SetActorAnim(_session.Hero.Id, SpriteKeys.Idle);
             }
+        }
+        _prisonTimer -= dt;
+        if (_prisonTimer <= 0 && _session != null)
+        {
+            _prisonTimer = 0.16f;
+            foreach (var pos in _wallTorches)
+                if (_session.Map.Visible[_session.Map.Index(pos)])
+                    _particles.EmitParticle(GridToWorldCenter(pos), ParticleKind.Flame, 1);
+            foreach (var mob in _session.Mobs)
+                if (mob.SummonAt is {} spot && _session.Hero.FieldOfView.Contains(spot))
+                    _particles.EmitParticle(GridToWorldCenter(spot), ParticleKind.Shadow, 3);
         }
         _blobRenderer.Tick(delta, _session, _particles, GridToWorldCenter);
         foreach (var node in _disguises)
@@ -348,7 +392,7 @@ public partial class DungeonRenderer : Node2D
     {
         if (_session == null) return;
         var map = _session.Map;
-        if (_loadedDepth != map.Depth)
+        if (_loadedDepth != map.Depth || _terrainChanged)
         {
             _deferSyncUntilImpact = false;
             RebuildFloor();
@@ -543,6 +587,8 @@ public partial class DungeonRenderer : Node2D
                     string prefix = hash == 0 ? SpriteKeys.RaisedWallDeco
                         : hash == 3 ? SpriteKeys.RaisedWallAlt
                         : SpriteKeys.RaisedWall;
+                    if (hash == 0 && map.RegionId == BaseRegionIds.Prison && map[p] == TerrainType.Wall)
+                        _wallTorches.Add(p);
                     faceFrame = $"{prefix}_{faceMask}";
                 }
 
@@ -624,7 +670,7 @@ public partial class DungeonRenderer : Node2D
                 TerrainType.Exit => map.IsExitLocked ? SpriteKeys.LockedExit
                     : isBossExitFloor ? SpriteKeys.UnlockedExit : SpriteKeys.Exit,
                 TerrainType.Pedestal => SpriteKeys.Pedestal,
-                TerrainType.WoodenBridge => ((p.X * 7 + p.Y * 13) & 3) == 0 ? SpriteKeys.FloorSpAlt : SpriteKeys.FloorSp,
+                TerrainType.WoodenBridge or TerrainType.CellFloor => ((p.X * 7 + p.Y * 13) & 3) == 0 ? SpriteKeys.FloorSpAlt : SpriteKeys.FloorSp,
                 _ => ((p.X * 7 + p.Y * 13) & 3) == 0 ? SpriteKeys.FloorAlt1
                     : ((p.X * 11 + p.Y * 5) & 7) == 0 ? SpriteKeys.FloorDeco
                     : SpriteKeys.Floor
@@ -635,6 +681,19 @@ public partial class DungeonRenderer : Node2D
 
         // --- 关键修复：若南邻 (x, y+1) 在地图内且是墙，在本格的 UpperWallLayer 绘制墙顶北侧透视遮檐 wall_overhang；
         //     若本格自身是横向夹墙门，则改画 4 向侧门门框下半截 door_sideways_frame_{mask}（开门与关门全程常驻）。 ---
+        bool hanging = map.RegionId == BaseRegionIds.Prison && terrain == TerrainType.Chasm &&
+            p.Y > 0 && map[new(p.X,p.Y-1)] == TerrainType.Chasm && (p.X * 23 + p.Y * 17) % 5 == 0;
+        if (terrain == TerrainType.Cage || hanging)
+        {
+            var cage = _app.Data.Database.Sprites[hanging ? BaseVisualIds.HangingCage : BaseVisualIds.PrisonCage];
+            var sprite = AddStaticTile(_ySortLayer, cage, hanging ? SpriteKeys.Alternate : SpriteKeys.Intact, worldOrigin, bucket);
+            if (sprite != null)
+            {
+                sprite.Position = worldOrigin + new Vector2(0, TileSizePx);
+                sprite.Offset = new Vector2(0, -cage.FrameHeight);
+            }
+        }
+
         var southPos = new GridPoint(p.X, p.Y + 1);
         if (map.Contains(southPos) && map.GroundAt(southPos) == TerrainType.Wall)
         {
@@ -663,7 +722,7 @@ public partial class DungeonRenderer : Node2D
     {
         var kind = map.TrapAt(p);
         bool active = map[p] == TerrainType.TrapVisible;
-        if (!active && kind == null)
+        if (map[p] == TerrainType.TrapHidden || !active && kind == null)
         {
             if (_trapNodes.Remove(p, out var old))
             {
@@ -1010,7 +1069,8 @@ public partial class DungeonRenderer : Node2D
         if (actor is Mob mob)
         {
             if (mob.IsCharging) SetActorAnim(actor.Id, SpriteKeys.Pump);
-            else if (vis.Anim == SpriteKeys.Pump) SetActorAnim(actor.Id, SpriteKeys.Idle);
+            else if (mob.SummonAt != null) SetActorAnim(actor.Id, SpriteKeys.Charging);
+            else if (vis.Anim is SpriteKeys.Pump or SpriteKeys.Charging) SetActorAnim(actor.Id, SpriteKeys.Idle);
             UpdateMobHealthBar(vis);
         }
         if (vis.Root.Visible) SyncEmotion(vis);
@@ -1098,6 +1158,7 @@ public partial class DungeonRenderer : Node2D
         else if (_actorNodes.TryGetValue(e.AttackerId, out var rangedVis) && !rangedVis.IsDying
             && _actorNodes.TryGetValue(e.TargetId, out var tVis))
         {
+            if (e.AttackKind == "lightning" && rangedVis.Actor is Mob) SetActorAnim(e.AttackerId, SpriteKeys.Zap);
             var delta = tVis.Root.Position - rangedVis.Root.Position;
             if (delta.X < -1f) rangedVis.Sprite.FlipH = true;
             else if (delta.X > 1f) rangedVis.Sprite.FlipH = false;
@@ -1744,6 +1805,9 @@ public partial class DungeonRenderer : Node2D
         _sequenceQueue.Clear();
         _blobRenderer.Reset();
         _particles.Clear();
+        _terrainChanged = false;
+        HighlightGates([]);
+        _wallTorches.Clear();
         _cellVisuals.Clear();
         _facilityNodes.Clear();
         _trapNodes.Clear();

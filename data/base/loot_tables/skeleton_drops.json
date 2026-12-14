@@ -1,0 +1,23 @@
+{
+  "id": "base:skeleton_drops",
+  "entries": [
+    {
+      "item_id": "base:sword",
+      "weight": 1,
+      "min_count": 0,
+      "max_count": 1
+    },
+    {
+      "item_id": "base:mace",
+      "weight": 1,
+      "min_count": 0,
+      "max_count": 1
+    },
+    {
+      "item_id": "base:spear",
+      "weight": 1,
+      "min_count": 0,
+      "max_count": 1
+    }
+  ]
+}

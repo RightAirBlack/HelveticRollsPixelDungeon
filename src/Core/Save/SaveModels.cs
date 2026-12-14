@@ -84,6 +84,7 @@ public sealed record SavedHero
 }
 
 public sealed record SavedRoomTrap(GridPoint Position, RoomTrap Kind);
+public sealed record SavedGateway(GridPoint Position, GridPoint Destination);
 
 public sealed record SavedFacility
 {
@@ -117,6 +118,11 @@ public sealed record SavedMob
     public bool GivesRewards { get; init; }
     public int ChargeRemaining { get; init; }
     public int ChargeCooldown { get; init; }
+    public bool ChainUsed { get; init; }
+    public string? SummonerId { get; init; }
+    public GridPoint? SummonAt { get; init; }
+    public int SummonDelay { get; init; }
+    public bool HasSummoned { get; init; }
     public double ActionCost { get; init; }
     public Dictionary<string, double> BaseStats { get; init; } = new(StringComparer.Ordinal);
     public List<SavedStatModifier> Modifiers { get; init; } = [];
@@ -151,6 +157,13 @@ public sealed record SavedFloor
     public int IronKeys { get; init; }
     public int CrystalKeys { get; init; }
     public List<RoomLock> RoomLocks { get; init; } = [];
+    public List<CellBlock> CellBlocks { get; init; } = [];
+    public List<SavedGateway> Gateways { get; init; } = [];
+    public List<GridPoint> BridgedPits { get; init; } = [];
+    public List<GridPoint> PatrolSites { get; init; } = [];
+    public List<string> SpawnRotation { get; init; } = [];
+    public int MobLimit { get; init; }
+    public double PatrolTime { get; init; }
     public List<GridPoint> MonsterSpawnCandidates { get; init; } = [];
     public List<GridPoint> ItemPlacementCandidates { get; init; } = [];
     public List<SavedFacility> Facilities { get; init; } = [];

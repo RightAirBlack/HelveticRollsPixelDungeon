@@ -13,6 +13,7 @@ public sealed record RegionClearedEvent(string RegionId, int Depth) : IGameEvent
 public sealed record LockOpenedEvent(GridPoint Position, bool IsChest = false) : IGameEvent;
 public sealed record MimicRevealedEvent(GridPoint Position) : IGameEvent;
 public sealed record TrapTriggeredEvent(GridPoint Position) : IGameEvent;
+public sealed record CellBlockChangedEvent(GridPoint Position, bool Open) : IGameEvent;
 public sealed record FloorChangedEvent(int Depth) : IGameEvent;
 
 public sealed record ItemIdentifiedEvent(string InstanceId, string DefId) : IGameEvent;

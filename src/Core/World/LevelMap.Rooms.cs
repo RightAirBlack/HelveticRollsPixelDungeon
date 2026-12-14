@@ -4,12 +4,25 @@ using HelveticRolls.Core.Data;
 namespace HelveticRolls.Core.World;
 
 public enum RoomLockKind { Iron, Crystal, Inside }
-public enum RoomTrap { Gripping, Teleport, Flock }
-internal record RoomDrop(GridPoint Position, string? Item, string? ChestState = null, string? PrizeCategory = null);
+public enum RoomTrap { Gripping, Teleport, Flock, Chilling, Shocking, Toxic, Burning, PoisonDart,
+    Alarm, Ooze, Confusion, Summoning, Gateway, Geyser, Explosive, Vent }
+internal record RoomDrop(GridPoint Position, string? Item, string? ChestState = null, string? PrizeCategory = null,
+    int Quantity = 1, bool Quality = false);
+public sealed record CellGate(GridPoint Door, GridRect Cell);
+public sealed record CellBlock(List<CellGate> Gates);
 public sealed record RoomLock(GridPoint Door, GridRect Interior, RoomLockKind Kind);
 
 public sealed partial class LevelMap
 {
+    public List<CellBlock> CellBlocks { get; } = [];
+    public CellBlock? BlockAt(GridPoint p) => CellBlocks.Find(b => b.Gates.Any(g => g.Door == p));
+    internal Dictionary<GridPoint, GridPoint> Gateways { get; } = [];
+    internal HashSet<GridPoint> BridgedPits { get; } = [];
+    internal List<GridPoint> GasCells { get; } = [];
+    internal List<GridPoint> PatrolSites { get; } = [];
+    internal List<string> SpawnRotation { get; } = [];
+    internal int MobLimit { get; set; }
+    internal double PatrolTime { get; set; }
     internal Dictionary<GridPoint, RoomTrap> RoomTraps { get; } = [];
     public RoomTrap? TrapAt(GridPoint pos) => RoomTraps.TryGetValue(pos, out var kind) ? kind : null;
     internal bool HasKeys => IronKeys + GoldenKeys + CrystalKeys + SkeletonKeys > 0;
