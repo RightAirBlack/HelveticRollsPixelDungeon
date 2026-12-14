@@ -474,10 +474,11 @@ public sealed partial class GameSession : IDisposable
                 PopulatePrison(positions, count);
             else
             {
-                foreach (var q in positions.Take(Scale(count))) SpawnMob(Random.PickWeighted(pool), q);
+                int population = Map.LargeFloor ? (int)Math.Ceiling(count * 1.33) : Scale(count);
+                foreach (var q in positions.Take(population)) SpawnMob(Random.PickWeighted(pool), q);
                 if (Map.HasRoomSchedule && Region.Id == BaseRegionIds.Sewers && depth > Region.MinDepth)
                 {
-                    Map.MobLimit = Scale(count);
+                    Map.MobLimit = population;
                     Map.PatrolSites.AddRange(positions.Where(p => !Map.Rooms.Any(r => r.Contains(Map.EntrancePos) && r.Contains(p))));
                 }
             }
@@ -490,7 +491,8 @@ public sealed partial class GameSession : IDisposable
             if (Map.ReservedRoomCells.Count > 0)
                 cells = cells.OrderByDescending(Map.ReservedRoomCells.Contains)
                     .ThenByDescending(p => Map[p] == TerrainType.Pedestal).ToList();
-            int count = Scale(Region.Extra[RegionKeys.ItemCounts][depth - Region.MinDepth].GetInt32());
+            int budget = Region.Extra[RegionKeys.ItemCounts][depth - Region.MinDepth].GetInt32();
+            int count = Map.LargeFloor ? budget + 2 : Scale(budget);
             if (Map.HasRoomSchedule) PlaceFloorLoot(cells, count, loot);
             else foreach (var q in cells.Take(count)) RollLoot(loot, q);
         }
@@ -656,9 +658,21 @@ public sealed partial class GameSession : IDisposable
 
     private void TickArmedBombs()
     {
+        // 普通箱也是落点。先记录地面快照，避免炸开后散落的物品在同一回合重复计时。
         var armed = Map.GroundItems
             .Where(g => _ground.TryGetValue(g.ItemInstanceId, out var item) && item.FuseRemaining > 0)
             .ToArray();
+        foreach (var chest in Map.GetFacilitiesByDef(BaseFacilityIds.Chest))
+        {
+            if (chest.Contents is not {} contents || !contents.Exists(i => i.FuseRemaining > 0)) continue;
+            List<ItemInstance> expired = [];
+            foreach (var item in contents)
+                if (item.FuseRemaining > 0 && --item.FuseRemaining == 0) expired.Add(item);
+            if (expired.Count == 0) continue;
+            foreach (var item in expired) contents.Remove(item);
+            EmptyChest(chest);
+            foreach (var item in expired) DetonateBomb(item, chest.Position);
+        }
         foreach (var gi in armed)
         {
             if (!_ground.TryGetValue(gi.ItemInstanceId, out var bomb)) continue;

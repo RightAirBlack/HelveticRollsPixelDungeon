@@ -18,7 +18,7 @@ internal sealed class CaveTopology : IRegionalTopology
             int a = large ? rng.NextInt(4, 8) : rng.NextInt(2, 4);
             int b = Math.Clamp(a + rng.NextInt(-1, 2), large ? 4 : 2, large ? 7 : 3);
             int x = rng.NextInt(2, map.Width - 2 * a - 2);
-            int y = rng.NextInt(10, map.Height - 2 * b - 10);
+            int y = rng.NextInt(floor.North + 1, map.Height - 2 * b - floor.South - 1);
             GridRect room = new(x, y, 2 * a + 1, 2 * b + 1);
             if (caves.Any(new GridRect(x - 3, y - 3, room.Width + 6, room.Height + 6).Intersects)) continue;
             caves.Add(room);
@@ -27,6 +27,7 @@ internal sealed class CaveTopology : IRegionalTopology
         }
         if (caves.Count < 6 || !floor.Roles.ContainsValue(RoomRole.SmallCave)) return;
         Connect(floor, caves);
+        if (floor.Scheduled) return;
 
         foreach (int side in new[] { -1, 1 })
         foreach (int quarter in new[] { 1, 3 })

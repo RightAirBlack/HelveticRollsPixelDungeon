@@ -12,15 +12,15 @@
     "id": "example_rooms:store",
     "pool": "equipment",
     "min_depth": 2,
-    "max_depth": 9,
     "weight": 3,
     "size": 7,
     "entrance": "iron",
+    "supplies": [{ "item_id": "base:potion_levitation" }],
     "cells": [
       { "x": 0, "y": 2, "random_loot": true, "chest": true }
     ],
     "script_id": "example_rooms:columns",
-    "params": { "bonus": "base:ration" }
+    "params": { "bonus": "base:ration", "solution": "base:potion_levitation" }
   },
   {
     "id": "example_rooms:garden",

@@ -37,6 +37,7 @@ public sealed partial class GameSession
     private void PopulatePrison(List<GridPoint> sites, int minimum)
     {
         Map.MobLimit = minimum + Random.NextInt(3);
+        if (Map.LargeFloor) Map.MobLimit = (int)Math.Ceiling(Map.MobLimit * 1.33);
         RefillRotation();
         int left = Map.MobLimit;
         foreach (var block in Map.CellBlocks)

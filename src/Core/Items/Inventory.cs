@@ -93,6 +93,15 @@ public sealed class ItemInstance
         && (IsMissile || Durability == other.Durability) && MaxDurability == other.MaxDurability && Aspects.Count == other.Aspects.Count
         && Aspects.All(pair => other.Aspects.TryGetValue(pair.Key, out int value) && pair.Value == value);
 
+    /// <summary>背包与箱内合并共用耐久折算。投掷武器仅栈顶可能磨损，合并时按总耐久计算件数。</summary>
+    internal void MergeStack(ItemInstance item)
+    {
+        if (!IsMissile) { Quantity += item.Quantity; return; }
+        double total = (Quantity + item.Quantity - 2) * 100d + Durability + item.Durability;
+        Quantity = Math.Max(1, (int)Math.Ceiling((total - 0.001) / 100));
+        Durability = (float)Math.Clamp(total - (Quantity - 1) * 100d, 0.001, 100);
+    }
+
     internal double ExtraNumber(string key, double fallback = 0) =>
         Def.Extra.TryGetValue(key, out var value) && value.ValueKind == System.Text.Json.JsonValueKind.Number
             ? value.GetDouble() : fallback;
@@ -121,14 +130,7 @@ public sealed class Inventory(int capacity, StatSet stats) : Belongings(capacity
         if (destination == null) return false;
         if (stack != null)
         {
-            if (stack.IsMissile)
-            {
-                // 投掷武器仅栈顶可能磨损，合并时按总耐久折算件数。
-                double total = (stack.Quantity + item.Quantity - 2) * 100d + stack.Durability + item.Durability;
-                stack.Quantity = Math.Max(1, (int)Math.Ceiling((total - 0.001) / 100));
-                stack.Durability = (float)Math.Clamp(total - (stack.Quantity - 1) * 100d, 0.001, 100);
-            }
-            else stack.Quantity += item.Quantity;
+            stack.MergeStack(item);
             item = stack;
         }
         else

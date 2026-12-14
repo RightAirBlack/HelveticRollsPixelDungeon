@@ -28,6 +28,9 @@ public sealed record RoomDef : Def
     public string? ExclusiveGroup { get; init; }
     public RoomEntrance Entrance { get; init; }
     public string? SupplyId { get; init; }
+    public ImmutableList<RoomSupplyDef> Supplies { get; init; } = [];
+    [JsonIgnore]
+    internal ImmutableList<RoomSupplyDef> DefaultSupplies => SupplyId == null ? Supplies : [new() { ItemId = SupplyId }];
     public string? ScriptId { get; init; }
     public JsonElement? Params { get; init; }
     public ImmutableList<RoomCellDef> Cells { get; init; } = [];
@@ -42,8 +45,10 @@ public sealed record RoomDef : Def
         if (MinDepth < 1 || MaxDepth < MinDepth || Weight is < 0 or > 10000 ||
             Size is < 3 or > 13 || Size % 2 == 0 || Cells.Count > Size * Size)
             throw new InvalidDataException($"{Id}: Invalid room size, depth range, weight or cell count.");
-        if (Painter != RoomPainter.Pattern && (ScriptId != null || Cells.Count > 0))
-            throw new InvalidDataException($"{Id}: Script and cell data require a pattern painter.");
+        if (Painter != RoomPainter.Pattern && (Pool == RoomPool.Ordinary && ScriptId != null || Cells.Count > 0))
+            throw new InvalidDataException($"{Id}: Custom cells require a pattern painter.");
+        if (SupplyId != null && Supplies.Count != 0)
+            throw new InvalidDataException($"{Id}: Choose either supply_id or supplies.");
         if (Painter != RoomPainter.Pattern && Size != (Painter == RoomPainter.Maze ? 13 : 7))
             throw new InvalidDataException($"{Id}: Unsupported size for native painter {Painter}.");
         bool allowed = Painter switch
@@ -53,14 +58,13 @@ public sealed record RoomDef : Def
             RoomPainter.Maze => Pool == RoomPool.Secret,
             _ => Pool is RoomPool.Equipment or RoomPool.Consumable
         };
-        if (!allowed || Pool == RoomPool.Ordinary && SupplyId != null ||
-            Entrance == RoomEntrance.Barricade && SupplyId == null ||
+        if (!allowed ||
             Entrance != RoomEntrance.Normal && (Pool is RoomPool.Ordinary or RoomPool.Secret or RoomPool.Pit ||
                 Painter is RoomPainter.Well or RoomPainter.Vault))
             throw new InvalidDataException($"{Id}: Incompatible room pool, entrance or painter.");
         if (Painter == RoomPainter.Minefield)
         {
-            if (SupplyId == null || Minefields.Count(m => m.RegionId == null) != 1 ||
+            if (Minefields.Count(m => m.RegionId == null) != 1 ||
                 Minefields.DistinctBy(m => m.RegionId).Count() != Minefields.Count ||
                 Minefields.Any(m => m.Traps.Contains(RoomTrap.Vent) || m.Traps.Count == 0 && !m.Chasm))
                 throw new InvalidDataException($"{Id}: Invalid minefield variants, default or supply.");
@@ -70,6 +74,23 @@ public sealed record RoomDef : Def
         if (ScriptId != null && string.IsNullOrWhiteSpace(ScriptId))
             throw new InvalidDataException($"{Id}: Empty room script ID.");
     }
+}
+
+/// <summary>每条需求独占普通区的一个可达格。可选容器始终为无锁真箱。</summary>
+[JsonUnmappedMemberHandling(JsonUnmappedMemberHandling.Disallow)]
+public sealed record RoomSupplyDef
+{
+    public required string ItemId { get; init; }
+    public int Quantity { get; init; } = 1;
+    public bool Chest { get; init; }
+}
+
+/// <summary>画笔返回的完整提案。省略补给时沿用静态定义，显式列表替换静态补给。</summary>
+[JsonUnmappedMemberHandling(JsonUnmappedMemberHandling.Disallow)]
+internal sealed record RoomPaintDef
+{
+    public ImmutableList<RoomCellDef> Cells { get; init; } = [];
+    public ImmutableList<RoomSupplyDef>? Supplies { get; init; }
 }
 
 /// <summary>陷阱房按区域从候选机关中等概率抽一种。裂隙可作为额外候选，未指定区域的条目用于兜底。</summary>

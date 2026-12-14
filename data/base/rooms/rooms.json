@@ -85,14 +85,14 @@
     "id": "base:gas",
     "pool": "consumable",
     "painter": "gas",
-    "supply_id": "base:potion_purity",
+    "supplies": [{ "item_id": "base:potion_purity" }],
     "exclusive_group": "potion"
   },
   {
     "id": "base:library",
     "pool": "consumable",
     "entrance": "barricade",
-    "supply_id": "base:potion_liquid_flame",
+    "supplies": [{ "item_id": "base:potion_liquid_flame" }],
     "exclusive_group": "potion",
     "cells": [
       { "x": -2, "y": 2, "item_id": "base:scroll_lullaby" },
@@ -107,7 +107,7 @@
       { "traps": ["gripping", "teleport", "flock"] },
       { "region_id": "base:prison", "traps": ["gripping", "poison_dart", "explosive"], "chasm": true }
     ],
-    "supply_id": "base:potion_levitation",
+    "supplies": [{ "item_id": "base:potion_levitation" }],
     "exclusive_group": "potion"
   },
   {

@@ -108,6 +108,14 @@ public sealed partial class GameSession
         }
     }
 
+    /// <summary>箱内和怪物携带的袋子与地面袋子一样恢复全部子项，不绑定英雄装备槽。</summary>
+    private ItemInstance RestoreLooseItem(SavedItem saved)
+    {
+        var item = RestoreItem(saved);
+        if (saved.Bag != null) RestoreContents(null, item.Bag!, saved.Bag.Items);
+        return item;
+    }
+
     private ItemInstance RestoreItem(SavedItem saved)
     {
         var item = new ItemInstance(saved.Id, Database.Items[saved.DefId], saved.Quantity)
@@ -374,7 +382,7 @@ public sealed partial class GameSession
                         throw new InvalidDataException($"Unknown facility def in save: {fac.DefId}.");
                     var instance = new FacilityInstance(fac.Id, facDef, fac.Position, fac.State)
                     {
-                        Contents = fac.Contents?.Select(session.RestoreItem).ToList(),
+                        Contents = fac.Contents?.Select(session.RestoreLooseItem).ToList(),
                         MimicId = fac.MimicId
                     };
                     foreach (var (k, v) in fac.CustomState)
@@ -385,9 +393,7 @@ public sealed partial class GameSession
                 foreach (var gi in sf.GroundItems)
                 {
                     if (database.Items[gi.Item.DefId].IsDeveloper) continue;
-                    var item = session.RestoreItem(gi.Item);
-                    if (gi.Item.Bag != null)
-                        session.RestoreContents(null, item.Bag!, gi.Item.Bag.Items);
+                    var item = session.RestoreLooseItem(gi.Item);
                     session._ground[gi.ItemInstanceId] = item;
                     map.GroundItems.Add(new GroundItem(gi.ItemInstanceId, gi.Position));
                 }
@@ -423,7 +429,7 @@ public sealed partial class GameSession
                         throw new InvalidOperationException($"Could not restore mob {sm.Id} at {sm.Position}.");
                     mob.AttachedMissiles.AddRange(sm.AttachedMissiles.Where(i => !database.Items[i.DefId].IsDeveloper)
                         .Select(i => session.RestoreItem(i)));
-                    mob.CarriedLoot = sm.CarriedLoot?.Select(session.RestoreItem).ToList();
+                    mob.CarriedLoot = sm.CarriedLoot?.Select(session.RestoreLooseItem).ToList();
                     floor.Mobs.Add(mob);
                 }
                 // 先放置整层角色再按实例 ID 还原仇恨，目标可能排在追击者之后。

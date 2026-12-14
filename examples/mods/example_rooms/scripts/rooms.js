@@ -17,11 +17,11 @@ function channel(room) {
 /**
  * 保留中央通道和尽头的真箱，随机交换食物与机关所在的侧廊。
  * @param {object} room 正 Y 朝向房间深处，入口在负 Y 一侧。
- * @returns {object[]} 两列石像和侧廊内容。
+ * @returns {object} 两列石像和侧廊内容，另在普通区投放一瓶浮空药剂。
  */
 function columns(room) {
     const side = room.randomInt(2) === 0 ? -1 : 1;
-    return [
+    const cells = [
         { x: -1, y: -1, tile: "statue" },
         { x: 1, y: -1, tile: "statue" },
         { x: -1, y: 1, tile: "statue" },
@@ -29,6 +29,10 @@ function columns(room) {
         { x: 2 * side, y: 1, item_id: room.params.bonus },
         { x: -2 * side, y: 1, trap: "gripping" }
     ];
+    return {
+        cells,
+        supplies: [{ item_id: room.params.solution, chest: room.depth > 4 }]
+    };
 }
 
 mod.registerRoomPainter("example_rooms:channel", channel);

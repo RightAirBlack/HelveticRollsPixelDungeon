@@ -106,7 +106,7 @@ public sealed class ModScriptHost(LoadedGameData data, ScriptSandboxOptions? san
     }
 
     /// <summary>房间画笔仅收到序列化快照。回传 JSON 在沙箱调用内构造，解析和引用检查通过后才能落图。</summary>
-    internal RoomCellDef[]? PaintRoom(RoomDef def, RoomPaintDto context)
+    internal RoomPaintDef? PaintRoom(RoomDef def, RoomPaintDto context)
     {
         if (!_painters.TryGetValue(def.ScriptId!, out var callback))
             throw new InvalidDataException($"Missing room painter {def.ScriptId}.");
@@ -117,7 +117,7 @@ public sealed class ModScriptHost(LoadedGameData data, ScriptSandboxOptions? san
             if (value.IsUndefined()) return null;
             if (!value.IsString() || value.AsString().Length > 65536)
                 throw new InvalidDataException($"Invalid room painter output for {def.Id}.");
-            return JsonSerializer.Deserialize<RoomCellDef[]>(value.AsString(), DefJson.Options)
+            return JsonSerializer.Deserialize<RoomPaintDef>(value.AsString(), DefJson.Options)
                 ?? throw new InvalidDataException($"Room painter {def.ScriptId} returned null.");
         }
         finally { DrawingRoom = false; }

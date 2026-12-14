@@ -14,10 +14,9 @@ internal sealed class CanalLayout(LevelMap map, RegionDef region, IRandomSource 
     private readonly HashSet<GridPoint> banks = [];
     private readonly HashSet<GridPoint> water = [];
     private readonly List<GridPoint> branches = [];
-    private readonly bool vertical = rng.Chance(0.5);
-    private readonly int[] columns = Axis(map.Width, rng, schedule.Large);
-    private readonly int[] rows = Axis(map.Height, rng, schedule.Large);
-    private readonly GridRect cells = new(0, 0, 5, 5);
+    private readonly bool vertical = schedule.Large ? rng.Chance(0.5) : map.Width > map.Height;
+    private int[] columns = [], rows = [];
+    private readonly GridRect cells = new(0, 0, schedule.Large ? 5 : 4, 5);
 
     /// <summary>跨层房表只依赖局种子，几何重试不会重抽药剂、坑房或炼金层。</summary>
     internal static LevelMap Generate(RegionDef region, int depth, long seed, IRandomSource rng,
@@ -31,33 +30,45 @@ internal sealed class CanalLayout(LevelMap map, RegionDef region, IRandomSource 
         var plan = RoomSchedule.ForFloor(catalog, region, seed, depth);
         int Size(int? size) => Math.Clamp(size ?? 52, 50, 90)
             + Math.Clamp(options.Growth, 0, 3) * Math.Min(4, depth - region.MinDepth) + rng.NextInt(4);
-        int width = Size(options.BaseWidth), height = Size(options.BaseHeight);
-        if (plan.Large) { width += 18; height += 18; }
+        int width = plan.Large ? Size(options.BaseWidth) : Math.Clamp(options.MiddleWidth ?? 37, 37, 90) + rng.NextInt(3);
+        int height = plan.Large ? Size(options.BaseHeight) : Math.Clamp(options.MiddleHeight ?? 46, 46, 90) + rng.NextInt(3);
+        int extra = plan.Specials.Sum(r => Math.Max(0, r.Size - 7));
+        width += extra;
+        height += extra;
+        if (!plan.Large && rng.Chance(0.5)) (width, height) = (height, width);
         for (int i = 0; i <= 48; i++)
         {
             // 禁用交互的模组门不能作为主路。保底布局使用可直接开启的地形门。
             var defs = i == 48 && definitions != null && definitions.TryGet(BaseFacilityIds.Door, out var door)
                 && !door.IsInteractable ? null : definitions;
-            var candidate = new LevelMap(width, height, region.Id, depth, seed, defs);
+            var candidate = new LevelMap(width, height, region.Id, depth, seed, defs) { LargeFloor = plan.Large };
             var layout = new CanalLayout(candidate, region, rng, plan, catalog);
             if (layout.Plan(options, i == 48) && layout.Paint(definitions)) return candidate;
         }
         throw new InvalidOperationException($"{region.Id}: Could not connect the canal network.");
     }
 
-    /// <summary>轴线间至少十格，余量随机分给边距和各段走廊，保留两侧独立门框。</summary>
-    private static int[] Axis(int length, IRandomSource rng, bool maze)
+    /// <summary>两房之间至少保留两道门框。大房间仅扩展所在行列，迷宫不会强迫整层放大。</summary>
+    private int[] Axis(int length, bool horizontal)
     {
-        int[] gaps = maze ? [8, 13, 13, 13, 13, 8] : [5, 10, 10, 10, 10, 5];
+        int count = horizontal ? cells.Width : cells.Height;
+        int[] gaps = Enumerable.Repeat(schedule.Large ? 10 : 9, count + 1).ToArray();
+        gaps[0] = gaps[^1] = 5;
+        foreach (var (site, def) in specials)
+        {
+            int index = horizontal ? site.X : site.Y;
+            int extra = Math.Max(0, def.Size / 2 - 3);
+            gaps[index] += extra;
+            gaps[index + 1] += extra;
+        }
         for (int i = gaps.Sum(); i < length; i++) gaps[rng.NextInt(gaps.Length)]++;
-        for (int i = 1; i < 5; i++) gaps[i] += gaps[i - 1];
+        for (int i = 1; i < count; i++) gaps[i] += gaps[i - 1];
         return gaps;
     }
 
     private GridPoint Center(GridPoint p)
     {
-        if (vertical) p = new(p.Y, p.X);
-        return new(columns[p.X], rows[p.Y]);
+        return vertical ? new(rows[p.Y], columns[p.X]) : new(columns[p.X], rows[p.Y]);
     }
 
     private T Pick<T>(List<T> values) => values[rng.NextInt(values.Count)];
@@ -76,7 +87,7 @@ internal sealed class CanalLayout(LevelMap map, RegionDef region, IRandomSource 
         for (int x = 1; x < cells.Width; x++)
         {
             Extend(new(x, last.Y));
-            if (!fallback && x < 4 && (x == 2 || rng.Chance(0.66)))
+            if (!fallback && x < cells.Width - 1 && (x == 2 || rng.Chance(0.66)))
                 Extend(new(x, last.Y == 2 ? (rng.Chance(0.5) ? 1 : 3) : 2));
         }
 
@@ -88,8 +99,9 @@ internal sealed class CanalLayout(LevelMap map, RegionDef region, IRandomSource 
             var choices = main.SelectMany(a => a.Neighbors4().Where(b => cells.Contains(b) && !wet.Contains(b))
                 .Select(b => (a, b))).ToList();
             if (choices.Count == 0) return false;
-            var branch = fallback ? (a: new GridPoint(i % 2 == 0 ? 1 : 3, 2),
-                b: new GridPoint(i % 2 == 0 ? 1 : 3, i < 2 ? 1 : 3)) : Pick(choices);
+            int column = i % 2 == 0 ? 1 : cells.Width - 2;
+            var branch = fallback ? (a: new GridPoint(column, 2),
+                b: new GridPoint(column, i < 2 ? 1 : 3)) : Pick(choices);
             channels.Add(branch);
             wet.Add(branch.b);
             branches.Add(branch.b);
@@ -101,10 +113,13 @@ internal sealed class CanalLayout(LevelMap map, RegionDef region, IRandomSource 
             var available = land.Where(p => p.Neighbors4().Any(land.Contains)
                 && !p.Neighbors4().Any(specials.ContainsKey)).ToList();
             if (available.Count == 0) return false;
-            var site = fallback ? new GridPoint(specials.Count % 2 * 4, specials.Count / 2 * 4) : Pick(available);
+            var site = !fallback ? Pick(available) : specials.Count == 4 ? new GridPoint(2, 1)
+                : new GridPoint(specials.Count % 2 * (cells.Width - 1), specials.Count / 2 * 4);
             land.Remove(site);
             specials.Add(site, kind);
         }
+        columns = Axis(vertical ? map.Height : map.Width, true);
+        rows = Axis(vertical ? map.Width : map.Height, false);
         foreach (var site in specials.Keys)
             paths.Add((site, Pick(site.Neighbors4().Where(land.Contains).ToList())));
 

@@ -19,14 +19,20 @@ internal sealed class PrisonLayout(LevelMap map, IRandomSource rng, bool transpo
     {
         int index = depth - region.MinDepth;
         var options = region.Generation ?? new();
-        var plan = RoomSchedule.ForFloor(catalog, region, seed, depth, true);
+        var plan = RoomSchedule.ForFloor(catalog, region, seed, depth);
         var themes = Enum.GetValues<Wing>().ToList();
         new SeededRandom(seed ^ 0x52E6401D).Shuffle(themes);
-        int size = Math.Clamp(options.BaseWidth ?? 64, 64, 88) + rng.NextInt(5);
+        int size = plan.Large ? Math.Clamp(options.BaseWidth ?? 64, 64, 88) + rng.NextInt(5)
+            : Math.Clamp(options.MiddleWidth ?? 53, 53, 88) + rng.NextInt(3);
+        // 两翼各自只需容纳最大的一间附房。迷宫只占用纵向余量，横廊长度保持不变。
+        int extra = plan.Specials.Select(r => Math.Max(0, r.Size - 7)).OrderDescending().Take(2).Sum();
+        int height = Math.Max(size, 50 + extra);
         for (int attempt = 0; attempt < 24; attempt++)
         {
-            var map = new LevelMap(size, size, region.Id, depth, seed, defs);
-            var layout = new PrisonLayout(map, rng, rng.Chance(0.5), catalog);
+            bool rotate = rng.Chance(0.5);
+            var map = new LevelMap(rotate ? height : size, rotate ? size : height, region.Id, depth, seed, defs)
+                { LargeFloor = plan.Large };
+            var layout = new PrisonLayout(map, rng, rotate, catalog);
             if (layout.Build(region, plan, themes[index], defs)) return map;
         }
         throw new InvalidOperationException($"Could not connect prison floor {depth}.");
@@ -41,9 +47,9 @@ internal sealed class PrisonLayout(LevelMap map, IRandomSource rng, bool transpo
     private bool Build(RegionDef region, RoomSchedule plan, Wing theme, IDefRegistry<FacilityDef>? defs)
     {
         map.HasRoomSchedule = true;
-        int end = map.Width - 1;
-        int[] x = [rng.NextInt(10, 12), end / 2 + rng.NextInt(-1, 2), end - rng.NextInt(10, 12)];
-        int[] y = [rng.NextInt(22, 24), end - rng.NextInt(22, 24)];
+        int end = (transpose ? map.Height : map.Width) - 1;
+        int[] x = plan.Large ? [rng.NextInt(10, 12), end / 2 + rng.NextInt(-1, 2), end - rng.NextInt(10, 12)]
+            : [9, end / 2, end - 9];
         bool doubleLoop = rng.Chance(0.5);
         int fast = rng.NextInt(2);
         int start = rng.Chance(0.5) ? 0 : 2;
@@ -51,6 +57,14 @@ internal sealed class PrisonLayout(LevelMap map, IRandomSource rng, bool transpo
         int exit = 5 - entry;
         List<int> slots = [0, 1, 2, 3, 4, 5];
         rng.Shuffle(slots);
+        if (map.Depth == region.MinDepth) slots.Remove(entry);
+        int[] margins = plan.Large ? [22, 22] : [16, 16];
+        for (int i = 0; i < plan.Specials.Count; i++)
+        {
+            int side = slots[i] / 3;
+            margins[side] = Math.Max(margins[side], plan.Specials[i].Size + 9);
+        }
+        int[] y = [margins[0] + rng.NextInt(2), (transpose ? map.Width : map.Height) - 1 - margins[1] - rng.NextInt(2)];
         var blocks = slots.Where(i => i != entry && i != exit && i != 3 * fast + 1)
             .Take(theme == Wing.Cells ? 3 : 2).ToArray();
         int linked = rng.NextInt(1, 3);
@@ -96,7 +110,7 @@ internal sealed class PrisonLayout(LevelMap map, IRandomSource rng, bool transpo
         {
             int cx = x[i%3], cy = y[i/3];
             int order = Array.IndexOf(blocks, i);
-            int w = order >= 0 ? 9 : i == small ? 3 : rng.NextInt(5, 8);
+            int w = order >= 0 ? (plan.Large ? 9 : 8) : i == small ? 3 : rng.NextInt(5, plan.Large ? 8 : 7);
             int h = order >= 0 ? 6 : i == small ? 3 : rng.NextInt(4, 7);
             var hall = Rect(cx-w, cy-h, 2*w+1, 2*h+1);
             halls.Add(hall);
@@ -119,7 +133,6 @@ internal sealed class PrisonLayout(LevelMap map, IRandomSource rng, bool transpo
         {
             var shop = Annex(entry, 3, out _);
             map.ReservedRoomCells.UnionWith(shop.Points());
-            slots.Remove(entry);
         }
         // 空出的外墙接短尽头，给巡逻绕行留出可退守的空间。
         foreach (int i in slots.Skip(plan.Specials.Count))
@@ -148,6 +161,7 @@ internal sealed class PrisonLayout(LevelMap map, IRandomSource rng, bool transpo
             var room = Annex(slots[i], kind.Size / 2, out var door);
             if (!painter.Paint(kind, room, door)) return false;
         }
+        if (sites.Count < 2) return false;
         PlaceGrowth(sites);
         ScatterTraps(sites);
         if (!MapConnectivityValidator.IsConnected(map)) return false;

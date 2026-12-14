@@ -29,9 +29,28 @@ public sealed partial class GameSession
         }
     }
 
+    /// <summary>普通箱和遗骸按原版物品堆处理，最后落入的物品置顶。锁箱上的掉落改落邻格。</summary>
     internal void Drop(ItemInstance item, GridPoint position)
     {
         if (item.Def.IsDeveloper) return;
+        if (Map.ChestAt(position) is {} chest)
+        {
+            if (chest is { State: FacilityStates.Closed or FacilityStates.Remains, MimicId: null, Contents: {} contents })
+            {
+                if (item.FuseRemaining == 0 && contents.Find(s => s.Quantity <= int.MaxValue - item.Quantity
+                        && s.CanStackWith(item)) is {} stack)
+                {
+                    stack.MergeStack(item);
+                    contents.Remove(stack);
+                    item = stack;
+                }
+                contents.Insert(0, item);
+                return;
+            }
+            var beside = position.Neighbors8().Where(p => Map.Contains(p) && Map.IsPassable(p)
+                && Map.ChestAt(p) == null).ToArray();
+            position = beside.Length == 0 ? Hero.Position : beside[Random.NextInt(beside.Length)];
+        }
         OpenDoorAt(position);
         _ground.Add(item.Id, item);
         Map.GroundItems.Add(new(item.Id, position));

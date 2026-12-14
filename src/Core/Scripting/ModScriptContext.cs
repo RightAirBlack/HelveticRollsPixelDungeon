@@ -140,10 +140,14 @@ internal sealed class ModScriptContext : IDisposable
                         state = (imul(state, 1664525) + 1013904223) >>> 0;
                         return trunc(state / 4294967296 * max);
                     };
-                    const cells = fn(readonly(room));
-                    if (!isArray(cells) || cells.length > room.width * room.height)
+                    const result = fn(readonly(room));
+                    const plan = isArray(result) ? {cells: result} : result;
+                    if (!plan || typeof plan !== 'object' ||
+                        (plan.cells !== undefined && (!isArray(plan.cells) || plan.cells.length > room.width * room.height)))
                         throw new TypeError('Expected a bounded list of room cells');
-                    return stringify(cells);
+                    if (plan.supplies !== undefined && (!isArray(plan.supplies) || plan.supplies.length > 8))
+                        throw new TypeError('Expected a bounded list of room supplies');
+                    return stringify(plan);
                 });
             };
             mod.onEvent = (name, fn) => {

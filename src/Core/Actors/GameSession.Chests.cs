@@ -27,20 +27,25 @@ public sealed partial class GameSession
     /// <param name="table">普通掉落表。</param>
     private void PlaceFloorLoot(List<GridPoint> cells, int count, string table)
     {
+        double chestChance = Region.Generation?.RoomSchedule.ChestChance ?? 0.75;
         cells.RemoveAll(p => Map.HasFacilityAt(p) || Map.BlockingActorAt(p) != null);
+        // 原版大层额外发放一份食物，独立于普通掉落与拟态抽签。
+        if (Map.LargeFloor && cells.Count > 0)
+        {
+            Drop(CreateItem(Random.NextInt(5) == 0 ? BaseItemIds.Pasty : BaseItemIds.Ration), cells[^1]);
+            cells.RemoveAt(cells.Count - 1);
+        }
         for (int i = 0; i < count && cells.Count > 0; i++)
         {
             var items = CreateLoot(table).ToList();
             if (items.Count == 0) continue;
             var def = items[0].Def;
-            int roll = Random.NextInt(20);
-            bool mimic = roll == 0 && Map.Depth > 1;
+            float roll = Random.NextFloat();
+            bool mimic = roll < Math.Min(0.05, chestChance) && Map.Depth > 1;
             bool locked = !mimic && cells.Count > count - i && (def.Category == ItemCategories.Artifact
                 ? Random.Chance(0.5) : def.CanUpgrade && Random.Chance(0.25));
             // 先抽容器再选位置，边墙和门口附近的空地不会稀释生成率。
-            int index = roll < 5 || locked
-                ? cells.FindIndex(p => p.Neighbors8().All(n => Map.Contains(n) && Map.IsPassable(n) && !Map[n].IsTrap()))
-                : -1;
+            int index = roll < chestChance || locked ? cells.FindIndex(Map.CanPlaceChest) : -1;
             var pos = cells[Math.Max(index, 0)];
             cells.RemoveAt(Math.Max(index, 0));
             if (index >= 0)
@@ -118,13 +123,20 @@ public sealed partial class GameSession
             case FacilityStates.Locked when Map.GoldenKeys > 0: Map.GoldenKeys--; break;
             case FacilityStates.Crystal when confirmed && Map.CrystalKeys > 0: Map.CrystalKeys--; break;
             case FacilityStates.Closed: break;
+            case FacilityStates.Remains: break;
             default: return 0;
         }
+        EmptyChest(chest);
+        Events.Publish(new LockOpenedEvent(chest.Position, IsChest: true));
+        return 1;
+    }
+
+    /// <summary>先撤销容器占位，再逐件落地，避免物品重新进入原箱。</summary>
+    private void EmptyChest(FacilityInstance chest)
+    {
         Map.RemoveFacility(chest.Position);
         if (chest.Contents != null)
             foreach (var item in chest.Contents) Drop(item, chest.Position);
-        Events.Publish(new LockOpenedEvent(chest.Position, IsChest: true));
-        return 1;
     }
 
     /// <summary>将伪装设施替换成追猎者。手动开箱的必中突袭占用怪物本次行动，远程揭露没有突袭。</summary>

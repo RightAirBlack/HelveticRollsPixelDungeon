@@ -59,8 +59,8 @@ public sealed record GameDatabase(
             foreach (var variant in room.Minefields)
                 if (variant.RegionId != null)
                     Check(DataCategories.Rooms, room, source, "minefields.region_id", DataCategories.Regions, Regions, variant.RegionId);
-            if (room.SupplyId != null)
-                Check(DataCategories.Rooms, room, source, "supply_id", DataCategories.Items, Items, room.SupplyId);
+            foreach (var supply in room.DefaultSupplies)
+                Check(DataCategories.Rooms, room, source, "supplies.item_id", DataCategories.Items, Items, supply.ItemId);
             foreach (var cell in room.Cells)
             {
                 if (cell.ItemId != null)

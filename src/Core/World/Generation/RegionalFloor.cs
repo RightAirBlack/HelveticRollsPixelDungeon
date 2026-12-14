@@ -12,7 +12,7 @@ internal interface IRegionalTopology
 
 /// <summary>一次尝试独占地图、房间语义和随机流，失败时整张丢弃，避免残留设施与陷阱索引。</summary>
 internal sealed class RegionalFloor(LevelMap map, RegionDef region, IRandomSource random,
-    IDefRegistry<FacilityDef>? facilities)
+    IDefRegistry<FacilityDef>? facilities, RoomSchedule? schedule, RoomCatalog catalog)
 {
     internal LevelMap Map => map;
     internal IRandomSource Random => random;
@@ -20,6 +20,13 @@ internal sealed class RegionalFloor(LevelMap map, RegionDef region, IRandomSourc
     internal Dictionary<GridRect, RoomRole> Roles { get; } = [];
     private readonly Dictionary<GridRect, GridPoint> _doors = [];
     private readonly HashSet<GridPoint> _protected = [];
+    internal bool Scheduled => schedule != null;
+    internal int North => Margin(schedule, 0);
+    internal int South => Margin(schedule, 1);
+
+    /// <summary>按南北两侧分别预留外墙、房间与入口，普通区始终保留完整的通路宽度。</summary>
+    private static int Margin(RoomSchedule? plan, int side) =>
+        Math.Max(7, plan?.Specials.Where((_, i) => i % 2 == side).Select(d => d.Size).DefaultIfEmpty().Max() ?? 0) + 2;
 
     /// <summary>下水道使用渠网生成器。其他区域派生独立子种子，最后一次用固定布局保底。</summary>
     /// <param name="kind">已解析的区域布局。</param>
@@ -44,6 +51,9 @@ internal sealed class RegionalFloor(LevelMap map, RegionDef region, IRandomSourc
         int growth = (int)Math.Min(10, ((long)depth - region.MinDepth) * Math.Clamp(options.Growth, 0, 4));
         int width = Math.Clamp(options.BaseWidth ?? size, size, 96) + growth;
         int height = Math.Clamp(options.BaseHeight ?? size, size, 96) + growth;
+        var plan = region.Id is BaseRegionIds.Cave or BaseRegionIds.City or BaseRegionIds.Halls
+            && depth - region.MinDepth < 4 ? RoomSchedule.ForFloor(catalog, region, seed, depth) : null;
+        if (plan != null) height += Margin(plan, 0) + Margin(plan, 1) - 18;
         const int attempts = 6;
         for (int attempt = 0; attempt <= attempts; attempt++)
         {
@@ -53,8 +63,9 @@ internal sealed class RegionalFloor(LevelMap map, RegionDef region, IRandomSourc
             var defs = fallback && definitions != null && definitions.TryGet(BaseFacilityIds.Door, out var door)
                 && !door.IsInteractable ? null : definitions;
             var candidate = new LevelMap(width, height, region.Id, depth, seed, defs);
-            var floor = new RegionalFloor(candidate, region, rng, defs);
-            if (fallback) RegionalFallback.BuildFallback(floor);
+            var floor = new RegionalFloor(candidate, region, rng, defs, plan, catalog);
+            if (fallback && plan != null) floor.BuildCentralLoop();
+            else if (fallback) RegionalFallback.BuildFallback(floor);
             else builder.Build(floor);
             if (floor.Finish(fallback)) return candidate;
         }
@@ -86,6 +97,103 @@ internal sealed class RegionalFloor(LevelMap map, RegionDef region, IRandomSourc
     private bool Finish(bool fallback)
     {
         if (map.Rooms.Count < 6 || !Repair()) return false;
+        if (schedule == null && !LegacySpecials(fallback)) return false;
+        var ordinary = map.Rooms.Where(r => !map.ReservedRoomCells.Contains(r.Center)).ToList();
+        if (!fallback) AddCellShortcuts(ordinary);
+        if (!PlaceStairs(ordinary)) return false;
+        if (schedule != null) AddAnnexes(schedule);
+        if (!fallback)
+        {
+            LevelFeatures.CarveFissures(new(map, region, random));
+            // 装饰只处理主路房间，随后再画机关，避免水草覆盖物资与陷阱。
+            var all = map.Rooms.ToArray();
+            map.Rooms.Clear();
+            map.Rooms.AddRange(ordinary);
+            new StandardDecorationStrategy().Decorate(new(map, region, random)
+            {
+                EntranceRoom = ordinary.First(r => r.Center == map.EntrancePos),
+                ExitRoom = ordinary.First(r => r.Center == map.ExitPos)
+            });
+            map.Rooms.Clear();
+            map.Rooms.AddRange(all);
+        }
+        if (!DoorsValid() || Distances(map.EntrancePos, true).GetValueOrDefault(map.ExitPos) < (map.Width + map.Height) / 3)
+            return false;
+        if (schedule != null)
+        {
+            map.HasRoomSchedule = true;
+            var open = Distances(map.EntrancePos);
+            var sites = ordinary.SelectMany(r => r.Points()).Distinct().Where(p => open.ContainsKey(p)
+                && map.IsPassable(p) && !map[p].IsTrap() && !map.HasFacilityAt(p)
+                && p != map.EntrancePos && p != map.ExitPos).ToList();
+            random.Shuffle(sites);
+            var painter = new SpecialRooms(map, facilities, sites, random, catalog);
+            foreach (var (def, room) in _annexes)
+                if (!painter.Paint(def, room, _doors[room])) return false;
+        }
+        if (!MapConnectivityValidator.IsConnected(map)) return false;
+        LevelFeatures.FindPlacements(map, region);
+        map.MonsterSpawnCandidates.RemoveAll(map.ReservedRoomCells.Contains);
+        map.ItemPlacementCandidates.RemoveAll(p => map.ReservedRoomCells.Contains(p) && map[p] != TerrainType.Pedestal);
+        int area = map.Terrain.Count(t => t.IsPassable());
+        map.PopulationMultiplier = 1 + Math.Clamp((Math.Sqrt(area / 300.0) - 1) *
+            Math.Clamp(Options.DensityScale, 0, 1), 0, 0.5);
+        return true;
+    }
+
+    private readonly List<(RoomDef Def, GridRect Room)> _annexes = [];
+
+    /// <summary>每侧最多三个独立槽位。城市直接接环廊，洞穴沿纵向穿岩后折向最近的洞心。</summary>
+    private void AddAnnexes(RoomSchedule plan)
+    {
+        var centers = map.Rooms.Select(r => r.Center).ToArray();
+        for (int side = 0; side < 2; side++)
+        {
+            var rooms = plan.Specials.Where((_, i) => i % 2 == side).ToList();
+            random.Shuffle(rooms);
+            int sign = side == 0 ? 1 : -1;
+            int lane = side == 0 ? North : map.Height - South - 1;
+            for (int i = 0; i < rooms.Count; i++)
+            {
+                var def = rooms[i];
+                int left = i * map.Width / rooms.Count, right = (i+1) * map.Width / rooms.Count;
+                int x = random.NextInt(left + 2, right - def.Size);
+                var room = new GridRect(x, sign > 0 ? lane - def.Size - 1 : lane + 2, def.Size, def.Size);
+                var door = new GridPoint(room.Center.X, lane - sign);
+                Fill(room);
+                AddRoom(room, RoomRole.Service, door);
+                map.ReservedRoomCells.UnionWith(room.Points());
+                _annexes.Add((def, room));
+                var start = new GridPoint(door.X, lane);
+                if (Walk(start)) continue;
+                var target = centers.MinBy(p => p.ManhattanDistance(start));
+                for (int y = lane; y != target.Y; y += sign) map[new(start.X, y)] = TerrainType.Floor;
+                for (int j = Math.Min(start.X, target.X); j <= Math.Max(start.X, target.X); j++)
+                    map[new(j, target.Y)] = TerrainType.Floor;
+            }
+        }
+    }
+
+    /// <summary>重试耗尽时只替换中央拓扑。外侧特殊房沿用原计划，断井的落点不会因重试消失。</summary>
+    private void BuildCentralLoop()
+    {
+        int[] columns = [6, map.Width / 2, map.Width - 7];
+        int[] rows = [North + 5, map.Height - South - 6];
+        foreach (int y in rows)
+        {
+            Fill(new(columns[0], y, columns[2] - columns[0] + 1, 1));
+            foreach (int x in columns)
+            {
+                GridRect room = new(x - 4, y - 4, 9, 9);
+                Fill(room);
+                AddRoom(room, RoomRole.Hall);
+            }
+        }
+        foreach (int x in columns) Fill(new(x, rows[0], 1, rows[1] - rows[0] + 1));
+    }
+
+    private bool LegacySpecials(bool fallback)
+    {
         var candidates = map.Rooms.Where(IsSingleEntrance).ToList();
         if (!fallback) random.Shuffle(candidates);
         if (candidates.Count < 4) return false;
@@ -111,33 +219,6 @@ internal sealed class RegionalFloor(LevelMap map, RegionDef region, IRandomSourc
             }
         }
 
-        var ordinary = map.Rooms.Where(r => !map.ReservedRoomCells.Contains(r.Center)).ToList();
-        if (!fallback) AddCellShortcuts(ordinary);
-        if (!PlaceStairs(ordinary)) return false;
-        if (!fallback)
-        {
-            LevelFeatures.CarveFissures(new(map, region, random));
-            // 复用标准模板、水草簇与陷阱预算，隔离特殊房，防止模板覆盖设施。
-            var all = map.Rooms.ToArray();
-            map.Rooms.Clear();
-            map.Rooms.AddRange(ordinary);
-            new StandardDecorationStrategy().Decorate(new(map, region, random)
-            {
-                EntranceRoom = ordinary.First(r => r.Center == map.EntrancePos),
-                ExitRoom = ordinary.First(r => r.Center == map.ExitPos)
-            });
-            map.Rooms.Clear();
-            map.Rooms.AddRange(all);
-        }
-        if (!MapConnectivityValidator.IsConnected(map) || !DoorsValid()
-            || Distances(map.EntrancePos, true).GetValueOrDefault(map.ExitPos) < (map.Width + map.Height) / 3)
-            return false;
-        LevelFeatures.FindPlacements(map, region);
-        map.MonsterSpawnCandidates.RemoveAll(map.ReservedRoomCells.Contains);
-        map.ItemPlacementCandidates.RemoveAll(p => map.ReservedRoomCells.Contains(p) && map[p] != TerrainType.Pedestal);
-        int area = map.Terrain.Count(t => t.IsPassable());
-        map.PopulationMultiplier = 1 + Math.Clamp((Math.Sqrt(area / 300.0) - 1) *
-            Math.Clamp(Options.DensityScale, 0, 1), 0, 0.5);
         return true;
     }
 

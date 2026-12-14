@@ -36,11 +36,12 @@ internal sealed class RoomCatalog(GameDatabase? database = null, ModScriptHost? 
 }
 
 /// <summary>按局种子重放跨区房表。只修改临时队列，重试、读档和开发者直接跳层均不改变后续房型。</summary>
-internal sealed record RoomSchedule(List<RoomDef> Specials, bool Deep, bool Abyss)
+internal sealed record RoomSchedule(List<RoomDef> Specials, bool Deep, bool Abyss, bool Large)
 {
-    internal bool Large => Specials.Any(d => d.Size > 7);
+    private static readonly string[] Zones =
+        [BaseRegionIds.Sewers, BaseRegionIds.Prison, BaseRegionIds.Cave, BaseRegionIds.City, BaseRegionIds.Halls];
 
-    internal static RoomSchedule ForFloor(RoomCatalog catalog, RegionDef region, long seed, int depth, bool prison = false)
+    internal static RoomSchedule ForFloor(RoomCatalog catalog, RegionDef region, long seed, int depth)
     {
         int index = depth - region.MinDepth;
         if (index is < 0 or > 3) throw new ArgumentOutOfRangeException(nameof(depth));
@@ -85,22 +86,29 @@ internal sealed record RoomSchedule(List<RoomDef> Specials, bool Deep, bool Abys
             queue.Add(pick);
             return pick;
         }
-        for (int zone = 0; zone <= (prison ? 1 : 0); zone++)
+        int target = Math.Max(0, Array.IndexOf(Zones, region.Id));
+        for (int zone = 0; zone <= target; zone++)
         {
-            RegionDef current = region;
-            if (prison && zone == 0 && catalog.Database?.Regions.TryGet(BaseRegionIds.Sewers, out var sewer) == true)
-                current = sewer;
-            string regionId = prison && zone == 0 ? BaseRegionIds.Sewers : current.Id;
-            int min = prison && zone == 0 ? 1 : current.MinDepth;
-            var options = current.Generation?.RoomSchedule ?? new();
+            string regionId = zone == target ? region.Id : Zones[zone];
+            RegionDef? current = zone == target ? region :
+                catalog.Database?.Regions.TryGet(regionId, out var prior) == true ? prior : null;
+            int min = current?.MinDepth ?? 1 + zone * 5;
+            var options = current?.Generation?.RoomSchedule ?? new();
+            if (options.LargeChance is < 0 or > 1 || options.ChestChance is < 0 or > 1)
+                throw new InvalidDataException($"{regionId}: Invalid large floor or chest probability.");
             int lab = rng.NextInt(2, 4);
             bool wells = rng.Chance(options.WellChance);
-            int secrets = 2 + (zone == 1 && rng.Chance(0.25) ? 1 : 0);
+            int secrets = 2 + (rng.Chance(zone * 0.25) ? 1 : 0);
             for (int i = 0; i < 4; i++)
             {
                 bool Eligible(RoomDef d) => d.Eligible(regionId, min+i);
-                int count = zone == 0 ? (rng.Chance(options.SecondRoomChance) ? 2 : 1)
-                    : rng.NextInt(5) switch { 0 => 1, 4 => 3, _ => 2 };
+                bool large = zone <= 1 && min+i > 1 && rng.Chance(options.LargeChance);
+                int count = large ? (zone == 0 ? 3 : 4) : zone switch
+                {
+                    0 => rng.Chance(options.SecondRoomChance) ? 2 : 1,
+                    1 => rng.NextInt(5) switch { 0 => 1, 4 => 3, _ => 2 },
+                    _ => rng.Chance(zone switch { 2 => 0.2, 3 => 1.0 / 3, _ => 0.5 }) ? 3 : 2
+                };
                 List<RoomDef> rooms = [];
                 bool Compatible(RoomDef d) => Eligible(d) && !rooms.Any(r => r.Id == d.Id ||
                     r.ExclusiveGroup != null && r.ExclusiveGroup == d.ExclusiveGroup);
@@ -126,8 +134,9 @@ internal sealed record RoomSchedule(List<RoomDef> Specials, bool Deep, bool Abys
                     var candidates = hidden.Where(Compatible).ToList();
                     if (candidates.Count > 0) { rooms.Add(Draw(hidden, candidates)); secrets--; }
                 }
-                if (zone == (prison ? 1 : 0) && i == index)
-                    return new(rooms, !prison && deep.Contains(i), !prison && i > 0 && rng.Chance(options.AbyssChance));
+                if (zone == target && i == index)
+                    return new(rooms, zone == 0 && deep.Contains(i),
+                        zone == 0 && !large && i > 0 && rng.Chance(options.AbyssChance), large);
             }
         }
         throw new InvalidOperationException("Missing room schedule for requested depth.");

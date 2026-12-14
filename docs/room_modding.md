@@ -1,6 +1,6 @@
 # 房间定义与 JS 画笔
 
-把 [example_rooms](../examples/mods/example_rooms/) 整个目录放进模组管理页显示的目录，启用并保存。新生成的下水道 1–4 层和监狱 6–9 层会从合并后的房间表选房。已有楼层会保留已生成的地形、设施、物品和角色。首领层与其他区域沿用各自的生成器。
+把 [example_rooms](../examples/mods/example_rooms/) 整个目录放进模组管理页显示的目录，启用并保存。下水道 1–4、监狱 6–9、洞穴 11–14、城市 16–19 和大厅 21–24 层共用特殊房、隐藏房、炼金房和井坑房表。前两区另支持普通房画笔。已生成的楼层保留原有布局。
 
 示例的水道按房间宽高随机横放或竖放，储藏室有铁门、真箱和两条侧廊，隐藏花圃只用 JSON。房间参与随机抽取，单层可能遇不到。调试普通房时可以提高 `weight`，并把 `size` 设为 3。
 
@@ -30,18 +30,60 @@
 | `ordinary` | 按权重从能放进当前空间的房型中抽取。楼梯厅、成组牢区等有固定用途的空间由区域布局保留。 |
 | `equipment`、`consumable` | 分别按权重无放回洗牌，再交错组成跨区队列。从符合条件的前三项按 60%、30%、10% 抽取，缺少的名额归最后一项。选中后移到队尾。 |
 | `secret` | 独立的隐藏房队列，自动配置暗门。 |
-| `laboratory` | 下水道 3 或 4 层、监狱 8 或 9 层各有一次加权选择。自定义炼金房应自行放置炼金釜。 |
+| `laboratory` | 每区第 3 或第 4 层有一次加权选择。自定义炼金房应自行放置炼金釜。 |
 | `pit` | 上层抽到断井后，按下一层的条件与权重选坑房。留空中心格供落地，出口只能从里面开。 |
 
 - `regions` 是区域 ID 数组。省略或空数组允许所有已接入区域。`min_depth` 与 `max_depth` 按绝对层号筛选，包含两个端点。
 - `weight` 为 0–10000 的整数，默认 1，0 停用。队列中权重影响初始顺序，每次抽取仍按队列位置决定。同层特殊房不能重复，设置相同 `exclusive_group` 的特殊房互斥。
-- `entrance` 默认 `normal`。选 `iron` 会自动在普通区域提供铁钥匙。选 `barricade` 必须填写 `supply_id`，如 `base:potion_liquid_flame`。普通房、暗门房、坑房使用默认入口。
-- `supply_id` 为特殊房额外指定一件放在普通区域的物品。生成器检查物品引用，作者负责选择能解题的物品。
-- 自定义布局使用默认的 `painter` 值 `pattern`。基础包中的断井、水晶宝库、毒气室等沿用原生机关，可参考[基础房表](../data/base/rooms/rooms.json)复用原生画笔。原生画笔有固定尺寸，不能叠加 `cells` 或 `script_id`。
+- `entrance` 默认 `normal`。选 `iron` 会自动在普通区域提供铁钥匙。普通房、暗门房、坑房使用默认入口。
+- 自定义布局使用默认的 `painter` 值 `pattern`。可参考[基础房表](../data/base/rooms/rooms.json)复用原生画笔。原生特殊房尺寸固定，脚本只能返回补给，不能写入格子。
+
+### 指定同层解谜物资
+
+在房间 JSON 中写 `supplies`。每条物资独占一个无需开锁、搜索或跳坑就能到达的普通区落点，不占普通掉落名额。铁门和水晶宝库自身的钥匙仍自动提供。下面的图书室在房外生成一瓶液火和一个装有两份口粮的普通箱。
+
+```json
+{
+  "id": "my_mod:archive",
+  "pool": "consumable",
+  "entrance": "barricade",
+  "supplies": [
+    { "item_id": "base:potion_liquid_flame" },
+    { "item_id": "base:ration", "quantity": 2, "chest": true }
+  ],
+  "cells": [{ "x": 0, "y": 2, "random_loot": true }]
+}
+```
+
+- 每间最多 8 条。`quantity` 默认 1，可堆叠物品最多 999。只需一件散落物资时可简写成 `"supply_id": "base:potion_liquid_flame"`，与 `supplies` 二选一。
+- `chest` 默认为 `false`。设为 `true` 时优先使用无锁真箱，没有安全箱位时散落。普通房不能申请额外解谜物资。
+- 路障、毒气室和陷阱房必须有非空的静态补给。引擎检查物品引用，作者负责选择可解题的物品。特殊房提供浮空药剂时，局部连通检查允许跨越裂隙。
+- JS 画笔可以返回 `{ cells, supplies }`。省略 `supplies` 沿用静态列表，传入数组则整批替换。布局和物资一起校验，失败时一起回退。可用 `room.depth`、`room.regionId` 和 `room.randomInt(max)` 决定本次生成的机关及其解法。
+
+以下画笔从第 6 层开始将液火放进普通箱。在上面的房间中增加 `"script_id": "my_mod:archive"` 即可使用。
+
+```js
+/**
+ * @param {object} room 房间快照。
+ * @returns {object} 路障解法和口粮的完整列表。
+ */
+mod.registerRoomPainter("my_mod:archive", room => ({
+    supplies: [
+        { item_id: "base:potion_liquid_flame", chest: room.depth >= 6 },
+        { item_id: "base:ration", quantity: 1 + room.randomInt(2) }
+    ]
+}));
+```
+
+### 区域参数
+
+下水道与监狱默认生成中层。从第 2 层起，`generation.room_schedule.large_chance` 默认为 1/14。下水道中层使用 `middle_width` 和 `middle_height`，监狱中层使用 `middle_width` 作为边长。这些尺寸位于 `generation` 下，布局会留出小幅随机余量和大房间所需空间。
+
+五区的 `generation.room_schedule.chest_chance` 默认为 0.75，包含普通拟态的抽取区间。金锁箱按装备另抽。无安全箱位时物品散落。房内奖励和解谜物资使用各自的容器设置。
 
 ### 整间使用同一种陷阱
 
-内建画笔 `minefield` 使用 7×7 的房间，首尾两行留空，远端放真箱。设置 `supply_id` 提供解谜药剂。`minefields` 数组必须有一条省略 `region_id` 的默认配置，同一区域最多一条覆盖配置。每个 `traps` 条目占一个抽签名额，`chasm: true` 会额外加入一个裂隙名额。基础包在监狱使用夹伤、毒镖、爆炸和裂隙四选一，在下水道使用夹伤、传送和羊群三选一。
+内建画笔 `minefield` 使用 7×7 的房间，首尾两行留空，远端放真箱。设置 `supplies` 提供解谜药剂。`minefields` 数组必须有一条省略 `region_id` 的默认配置，同一区域最多一条覆盖配置。每个 `traps` 条目占一个抽签名额，`chasm: true` 会额外加入一个裂隙名额。基础包在监狱使用夹伤、毒镖、爆炸和裂隙四选一，其他区域使用夹伤、传送和羊群三选一。
 
 ## 坐标与内容
 
@@ -76,6 +118,6 @@ mod.registerRoomPainter("my_mod:pond", room => {
 
 画笔收到 `id`、`regionId`、`depth`、可写尺寸 `width` 和 `height`、单入口标记 `hasEntrance`、`seed`、`params` 及 `randomInt(max)`。没有参数时 `params` 为 `null`。随机函数返回从 0 到 max−1 的整数，使用该次画笔调用的独立种子。地图重试可能多次调用画笔。为保证同种子可重放，请避免依赖全局计数、系统时间或 `Math.random()`。绘制期间无法调用 `game.*`。
 
-脚本同步返回格子数组，字段与 JSON 的 `cells` 一致。同一批次不能重复坐标，脚本可以覆盖静态定义中的格子。数组最多包含 `width * height` 格，序列化后上限为 65536 个字符。
+脚本同步返回格子数组或包含 `cells`、`supplies` 的对象，字段与 JSON 一致。同一批次不能重复坐标，脚本可以覆盖静态定义中的格子。数组最多包含 `width * height` 格，整个返回值序列化后上限为 65536 个字符。
 
-静态数据在加载时校验。画笔提交前检查范围、内容引用、入口和四向连通性。箱子与设施按占位处理，必须能走到旁边。陷阱按可通行地面计算，裂隙按不可通行计算。无效脚本结果整批丢弃，默认记录脚本诊断并保留静态布局。严格模式会抛出错误。未启用脚本宿主时只使用静态布局。
+静态数据在加载时校验。画笔提交前检查范围、内容引用、入口和四向连通性。箱子与设施按占位处理，必须能走到旁边。陷阱按可通行地面计算，缺少浮空药剂时裂隙按不可通行计算。无效脚本结果整批丢弃，默认记录脚本诊断并保留静态布局。严格模式会抛出错误。未启用脚本宿主时只使用静态布局。

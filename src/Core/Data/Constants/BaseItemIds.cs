@@ -39,6 +39,7 @@ public static class BaseItemIds
     public const string SkeletonKey = DataCategories.BasePrefix + "skeleton_key";
     public const string CrystalKey = DataCategories.BasePrefix + "crystal_key";
     public const string Ration = DataCategories.BasePrefix + "ration";
+    public const string Pasty = DataCategories.BasePrefix + "pasty";
     public const string Gold = DataCategories.BasePrefix + "gold";
     public const string GrassSeed = DataCategories.BasePrefix + "grass_seed";
     public const string HeavyBoomerang = DataCategories.BasePrefix + "heavy_boomerang";

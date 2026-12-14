@@ -7,6 +7,7 @@
   "generation": {
     "base_width": 50,
     "base_height": 50,
+    "middle_width": 53,
     "growth": 2,
     "density_scale": 0.35
   },

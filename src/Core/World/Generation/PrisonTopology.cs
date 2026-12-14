@@ -12,10 +12,11 @@ internal sealed class PrisonTopology : IRegionalTopology
         var rng = floor.Random;
         int w = map.Width, h = map.Height;
         int lane = Math.Clamp(floor.Options.CorridorWidth ?? rng.NextInt(2, 4), 2, 3);
-        int top = 7, bottom = h - 7 - lane;
+        int top = floor.Scheduled ? floor.North : 7, bottom = h - (floor.Scheduled ? floor.South : 7) - lane;
+        int middle = (top + bottom + lane) / 2;
         foreach (int x in new[] { 2, w - 2 - lane })
             floor.Fill(new(x, top, lane, bottom + lane - top));
-        floor.Fill(new(2, h / 2 - 1, w - 4, lane));
+        floor.Fill(new(2, middle - 1, w - 4, lane));
         int target = Math.Clamp(floor.Options.RoomCount ?? 32, 20, 48);
         int cellWidth = Math.Clamp(4 * (w - 10) / target - 1, 3, 5);
         foreach (int y in new[] { top, bottom })
@@ -23,7 +24,8 @@ internal sealed class PrisonTopology : IRegionalTopology
             floor.Fill(new(2, y, w - 4, lane));
             foreach (int sign in new[] { -1, 1 })
             {
-                int height = rng.NextInt(3, 6);
+                if (floor.Scheduled && (y == top) == (sign < 0)) continue;
+                int height = floor.Scheduled ? 3 : rng.NextInt(3, 6);
                 int wall = sign < 0 ? y - 1 : y + lane;
                 int row = sign < 0 ? wall - height : wall + 1;
                 for (int x = 3 + lane; x + cellWidth <= w - 3 - lane; x += cellWidth + 1)
@@ -41,7 +43,7 @@ internal sealed class PrisonTopology : IRegionalTopology
         {
             int width = rng.NextInt(10, Math.Min(16, span - 2) + 1);
             int height = rng.NextInt(10, 15);
-            GridRect hall = new(5 + i * span + (span - width) / 2, h / 2 - height / 2, width, height);
+            GridRect hall = new(5 + i * span + (span - width) / 2, middle - height / 2, width, height);
             floor.Fill(hall);
             floor.AddRoom(hall, RoomRole.Hall);
             foreach (int dx in new[] { 2, width - 3 })

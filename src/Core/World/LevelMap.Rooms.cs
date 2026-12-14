@@ -36,6 +36,12 @@ public sealed partial class LevelMap
     internal List<RoomDrop> RoomDrops { get; } = [];
     internal List<(GridPoint Position, string MobId)> RoomMobs { get; } = [];
     internal bool HasRoomSchedule { get; set; }
+    internal bool LargeFloor { get; init; }
+
+    /// <summary>箱子会挡路，周围需有完整绕行空间。已排定但尚未实例化的箱子同样按占位处理。</summary>
+    internal bool CanPlaceChest(GridPoint pos) => IsPassable(pos) && !HasFacilityAt(pos) && !this[pos].IsTrap()
+        && pos.Neighbors8().All(p => Contains(p) && IsPassable(p) && !this[p].IsTrap()
+            && !RoomDrops.Any(d => d.ChestState != null && d.Position == p));
 
     /// <summary>所有取得途径都只计入当前楼层，钥匙永远不挤占背包。</summary>
     internal bool CollectKey(string id, int count)

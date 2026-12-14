@@ -26,6 +26,8 @@ public sealed record RoomScheduleDef
     public double SecondRoomChance { get; init; } = 0.8;
     public double AbyssChance { get; init; } = 1.0 / 14;
     public double FissureRoomChance { get; init; } = 0.24;
+    public double LargeChance { get; init; } = 1.0 / 14;
+    public double ChestChance { get; init; } = 0.75;
 }
 public sealed record SpawnEntry(string MobId, int Weight, int MinDepth, int MaxDepth);
 
@@ -34,6 +36,8 @@ public sealed record RegionGenerationDef
 {
     public int? BaseWidth { get; init; }
     public int? BaseHeight { get; init; }
+    public int? MiddleWidth { get; init; }
+    public int? MiddleHeight { get; init; }
     public int Growth { get; init; } = 2;
     public int? CorridorWidth { get; init; }
     public RoomScheduleDef RoomSchedule { get; init; } = new();

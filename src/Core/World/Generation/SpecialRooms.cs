@@ -20,12 +20,15 @@ internal sealed class SpecialRooms(LevelMap map, IDefRegistry<FacilityDef>? defi
         var forward = new GridPoint(Math.Sign(d.X), Math.Sign(d.Y));
         GridPoint At(int x, int y) => room.Center + new GridPoint(forward.X*y-forward.Y*x, forward.Y*y+forward.X*x);
         void Reward(int x, int y, string? id = null, string? chest = null) => map.RoomDrops.Add(new(At(x,y), id, chest));
-        bool Supply(string id)
+        bool Supply(string id, int quantity = 1, bool chest = false)
         {
             if (supplies.Count == 0) return false;
-            var p = supplies[^1];
-            supplies.RemoveAt(supplies.Count-1);
-            map.RoomDrops.Add(new(p, id));
+            int index = chest ? supplies.FindLastIndex(map.CanPlaceChest) : supplies.Count - 1;
+            // 缺少能绕行的箱位时仍保证解法落地。
+            if (index < 0) { index = supplies.Count - 1; chest = false; }
+            var p = supplies[index];
+            supplies.RemoveAt(index);
+            map.RoomDrops.Add(new(p, id, chest ? FacilityStates.Closed : null, Quantity: quantity));
             map.ReservedRoomCells.Add(p);
             return true;
         }
@@ -46,12 +49,13 @@ internal sealed class SpecialRooms(LevelMap map, IDefRegistry<FacilityDef>? defi
             map[door - forward] = TerrainType.Floor;
             map[door] = TerrainType.Barricade;
         }
-        if (def.SupplyId is {} supply && !Supply(supply)) return false;
+        var requests = RoomPattern.Paint(catalog, map, def, room, door, definitions, rng);
+        foreach (var supply in requests)
+            if (!Supply(supply.ItemId, supply.Quantity, supply.Chest)) return false;
 
         switch (def.Painter)
         {
             case RoomPainter.Pattern:
-                RoomPattern.Paint(catalog, map, def, room, door, definitions, rng);
                 break;
             case RoomPainter.Armory:
                 map[At(rng.Chance(0.5) ? -3 : 3, 3)] = TerrainType.Statue;

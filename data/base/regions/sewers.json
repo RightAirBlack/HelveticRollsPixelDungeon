@@ -9,6 +9,8 @@
   "generation": {
     "base_width": 52,
     "base_height": 52,
+    "middle_width": 37,
+    "middle_height": 46,
     "growth": 2,
     "min_channels": 2,
     "max_channels": 4,
