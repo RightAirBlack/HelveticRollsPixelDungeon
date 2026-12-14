@@ -25,6 +25,7 @@ public sealed record ModScriptFile(string ModId, string Path, string? Source, st
 public sealed record LoadedGameData(GameDatabase Database, ImmutableList<ModManifest> LoadedMods,
     JsonLocalizationService Localization, IDefRegistry<RichTextStyleDef> Styles, RichTextFormatter RichText)
 {
+    public IDefRegistry<RichTextColorDef> Colors { get; init; } = new DefRegistry<RichTextColorDef>([]);
     public IDefRegistry<RichTextEmojiDef> Emojis { get; init; } = new DefRegistry<RichTextEmojiDef>([]);
     public ImmutableList<ModScriptFile> ScriptFiles { get; init; } = [];
 }

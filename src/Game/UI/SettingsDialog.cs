@@ -443,9 +443,9 @@ public partial class SettingsDialog : Control
 
         var modNames = string.Join("、", _app.Data.LoadedMods.Select(m => $"{m.Name} ({m.Id} v{m.Version})"));
         info.SetRichText(
-            "[color #FFE488]$ui.settings.data.saves_path[/color]\n{savesPath}\n\n" +
-            "[color #FFE488]$ui.settings.data.mods_path[/color]\n{modsPath}\n\n" +
-            "[color #FFE488]$ui.settings.data.loaded_mods[/color]\n{modNames}", new
+            "[color=#FFE488]$ui.settings.data.saves_path[/color]\n{savesPath}\n\n" +
+            "[color=#FFE488]$ui.settings.data.mods_path[/color]\n{modsPath}\n\n" +
+            "[color=#FFE488]$ui.settings.data.loaded_mods[/color]\n{modNames}", new
             {
                 savesPath = GameApp.EscapeRichTextLiteral(savesDir),
                 modsPath = GameApp.EscapeRichTextLiteral(_app.Files.GlobalizedModsPath),

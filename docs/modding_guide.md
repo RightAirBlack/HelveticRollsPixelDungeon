@@ -34,7 +34,7 @@ user://mods/my_awesome_mod/
 ├── sprites/*.json             # 可选，图集切片与分辨率无关缩放配置
 ├── music/*.json            # 可选，Ogg Vorbis 背景音乐
 ├── ui_icons/*.json         # 可选，独立 UI 图标或图集中的矩形区域
-├── richtext/*.json         # 可选，语义富文本样式覆盖
+├── richtext/*.json         # 可选，富文本样式、命名颜色与自定义表情定义（见 richtext_guide.md）
 ├── i18n/                   # 可选，zh_CN.json / en_US.json 等
 ├── assets/                 # 可选，Mod 自带高清 PNG 贴图
 └── scripts/*.js            # 可选，Jint JavaScript 扩展脚本
@@ -227,11 +227,12 @@ Mod 可以在 `sprites/*.json` 中为已有格子添加自己的帧名，物品�
 - `base:twinkle_sparkle` 为独立小闪点组件，可在 `sprite_effects` 或 `enchantment_effects` 中按需挂载，为槽位/快捷栏提供星芒闪点、为地面物品提供微粒闪烁（有附魔时自动采用附魔色）。
 - 同 ID 的 `components` 数组整体替换。空数组清除这一条配置的组件，其他来源的组件仍会生效。特效组合可用 `copy_from` 继承，物品或附魔本身的继承不会跨目录复制组合。
 
-## 4. i18n 与语义富文本（BBCode）
+## 4. i18n 与统一富文本系统
+
 - 语言文件 `i18n/zh_CN.json`、`i18n/en_US.json` 支持嵌套 JSON 或扁平 `"a.b.c"` 键，多 Mod 同名键按加载顺序覆盖。
-- 支持命名占位符 `{name}`、`{damage}`、回退链：`当前语言` -> `en_US` -> `原样 key`。
-- 文本中可使用语义标签（映射规则见 `data/base/richtext/styles.json`）：
-  - `<dmg>...</dmg>`、`<heal>...</heal>`、`<item>...</item>`、`<mob>...</mob>`、`<warn>...</warn>`、`<buff>...</buff>`，最终转为 Godot 原生 `RichTextLabel` BBCode 渲染。
+- 支持 `$key` 键引用、命名占位符 `{name}`、`{damage}`，回退链：`当前语言` -> `en_US` -> `原样 key`。
+- 文本统一使用 `=` 风格方括号富文本标签（`[color=#xxxxxx]` / `[color=gold /]...[color/]`、`[size=1.2x]`、`[b]`/`[i]`/`[u]`/`[s]`、`[url=...]`、`[emoji=...]`、`[sprite=... /]` 与 `[dmg]`/`[heal]`/`[item]`/`[mob]`/`[warn]`/`[info]` 等）。
+- 完整标签语法、`sprite` 寻址全表与 `richtext/*.json` Schema 见 [富文本系统指南](richtext_guide.md)。
 
 ---
 

@@ -1064,7 +1064,7 @@ public partial class InventoryDialog : Control
         {
             int minDmg = (int)amin + item.UpgradeLevel;
             int maxDmg = (int)amax + item.UpgradeLevel * 2;
-            yield return ("\n[color #B8D4FF]$ui.bag.stat_attack[/color]", new { min = Math.Max(0, minDmg), max = Math.Max(0, maxDmg) });
+            yield return ("\n[color=#B8D4FF]$ui.bag.stat_attack[/color]", new { min = Math.Max(0, minDmg), max = Math.Max(0, maxDmg) });
         }
 
         if (item.Def.BaseValues.TryGetValue(ItemValueKeys.DefenseMin, out double dmin)
@@ -1072,7 +1072,7 @@ public partial class InventoryDialog : Control
         {
             int minDef = (int)dmin + item.UpgradeLevel;
             int maxDef = (int)dmax + item.UpgradeLevel * 2;
-            yield return ("[color #B8D4FF]$ui.bag.stat_defense[/color]", new { min = Math.Max(0, minDef), max = Math.Max(0, maxDef) });
+            yield return ("[color=#B8D4FF]$ui.bag.stat_defense[/color]", new { min = Math.Max(0, minDef), max = Math.Max(0, maxDef) });
         }
 
         if (item.Def.StrengthRequirement > 0 && _session != null)
@@ -1080,7 +1080,7 @@ public partial class InventoryDialog : Control
             int heroStr = (int)_session.Hero.Stats.GetFinal(BaseStatIds.Strength);
             int req = item.Def.StrengthRequirement;
             string hex = heroStr >= req ? "#D2F4C8" : "#FF6464";
-            yield return ($"[color {hex}]$ui.bag.need_str[/color]", new { str = req });
+            yield return ($"[color={hex}]$ui.bag.need_str[/color]", new { str = req });
         }
 
         if ((item.BlessedTypeKnown || isEquipped) && item.BlessedType != BlessedType.Normal)
@@ -1091,7 +1091,7 @@ public partial class InventoryDialog : Control
                 BlessedType.Divine => "#FFE666",
                 _ => "#78D4FF"
             };
-            yield return ($"[color {blessColor}]$ui.bag.blessing[/color]",
+            yield return ($"[color={blessColor}]$ui.bag.blessing[/color]",
                 new { blessing = $"$blessing.{item.BlessedType.ToString().ToLowerInvariant()}" });
         }
 
@@ -1099,18 +1099,18 @@ public partial class InventoryDialog : Control
         {
             string eColor = ench.IsCurse ? "#FF6688"
                 : ench.ColorHex is { Length: 7 } color && color[0] == '#' && Color.HtmlIsValid(color) ? color : "#A6E2FF";
-            yield return ($"[color {eColor}]$ui.bag.enchantment[/color]",
+            yield return ($"[color={eColor}]$ui.bag.enchantment[/color]",
                 new { name = $"${ench.NameKey}", desc = $"${ench.DescriptionKey}" });
         }
 
         if (item.MaxCharges > 0)
-            yield return ("[color #8CE4FF]$ui.bag.charges[/color]", new { cur = item.Charges, max = item.MaxCharges });
+            yield return ("[color=#8CE4FF]$ui.bag.charges[/color]", new { cur = item.Charges, max = item.MaxCharges });
 
         if (item.MaxDurability > 0)
-            yield return ("[color #D8D8E4]$ui.bag.durability[/color]", new { cur = item.Durability, max = item.MaxDurability });
+            yield return ("[color=#D8D8E4]$ui.bag.durability[/color]", new { cur = item.Durability, max = item.MaxDurability });
 
         if (item.Aspects.Count > 0)
-            yield return ("[color #C0C4D4]$ui.bag.aspects[/color]", new { aspects = new AspectList(item.Aspects) });
+            yield return ("[color=#C0C4D4]$ui.bag.aspects[/color]", new { aspects = new AspectList(item.Aspects) });
     }
 
     private string FormatItemName(ItemInstance item) =>

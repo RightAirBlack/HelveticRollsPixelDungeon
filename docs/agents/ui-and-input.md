@@ -26,7 +26,8 @@
 
 - 同组按钮保持统一底板。独立纯图标使用 `PixelUiFactory.CreateIconButton`，直接以图标作为按钮纹理。详见 [UI、精灵与音乐审阅指南](../ui_resources_review.md)。
 - **`PixelUiFactory.cs`**：提供原版 9-slice Chrome 面板/按钮样式（强制 `ContentMargin >= TextureMargin`）、像素图标切分、`IsLandscape`、`ComputeAdaptiveWindowWidth`、`CreateExitButton`、`CreateFullscreenHeader`、`CreateOptionsModal`（顶层 `OptionsModalControl` + 无左图标纯文本选项按钮）及 `GetEffectiveUiScale`。
-- **`ThemeFactory.cs`**：`GetPixelBadgeFont()` 加载 `res://assets/fonts/pixel_font.ttf`，禁用抗锯齿/子像素定位/Mipmap，保证物品数字与 HUD 飘字 `FloatingText` 锐利。
+- **`ThemeFactory.cs`**：`GetPixelBadgeFont()` 加载 `res://assets/fonts/pixel_font.ttf`，禁用抗锯齿/子像素定位/Mipmap，保证物品数字与 HUD 飘字 `FloatingText` 锐利；同时通过 `FontVariation` 为默认、菜单与阅读三套主题提供粗/斜/粗斜体变体及 Emoji 回退链。
+- **`PixelRichText.cs` & `RichTextSpriteResolver.cs`**：统一富文本渲染控件与多前缀/图集定位精灵解析器，详见 [`richtext.md`](richtext.md)。
 - **物品角标布局**（在 `ItemSlotControl.cs` 与 `DungeonSceneController.cs` 的 `QuickSlotUi` 中统一）：
   - **右上角**：力量需求（`:STR`）
   - **右下角**：强化等级（`+N` / `-N`）

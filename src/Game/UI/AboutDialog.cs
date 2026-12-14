@@ -235,7 +235,7 @@ public partial class AboutDialog : Control
         }
 
         var authorLine = new PixelRichText { BaseFontSize = 16, MouseFilter = MouseFilterEnum.Ignore };
-        authorLine.SetRichText("[center][color #FFE488]Author:[/color] Right Air Black[/center]");
+        authorLine.SetRichText("[center][color=#FFE488]Author:[/color] Right Air Black[/center]");
         vbox.AddChild(authorLine);
 
         var poweredRow = new HBoxContainer { Alignment = BoxContainer.AlignmentMode.Center };

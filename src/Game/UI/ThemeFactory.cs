@@ -4,7 +4,7 @@ using HelveticRolls.Core.Data;
 namespace HelveticRollsPixelDungeon.UI;
 
 /// <summary>
-/// 统一构建像素风 UI 主题（使用原版 Chrome 九宫格贴图 + 中文回退字体 + 像素文字描边）。
+/// 统一构建像素风 UI 主题（使用原版 Chrome 九宫格贴图 + 中文/Emoji 回退字体 + 粗斜体变体 + 像素文字描边）。
 /// </summary>
 public static class ThemeFactory
 {
@@ -14,6 +14,8 @@ public static class ThemeFactory
     private static Font? _pixelBadgeFont;
     private static Font? _androidCjk;
     private const float MenuSampling = 3.25f;
+    private const float BoldEmbolden = 0.55f;
+    private static readonly Transform2D ItalicSkew = new(1f, 0f, -0.22f, 1f, 0f, 0f);
 
     /// <summary>菜单根节点已经承担整体缩放，未指定字号的控件沿用两倍素材对应的字号。</summary>
     public static Theme GetMenuTheme()
@@ -22,18 +24,18 @@ public static class ThemeFactory
         if (_menuTheme != null) return _menuTheme;
         _menuTheme = (Theme)GetDefaultTheme().Duplicate();
         _menuTheme.DefaultFontSize = 14;
-        _menuTheme.DefaultFont = BuildCompositeFont(MenuSampling);
+        var fonts = BuildFontVariants(MenuSampling, includePixelFont: true);
+        ApplyRichTextFonts(_menuTheme, fonts);
         return _menuTheme;
     }
 
-    /// <summary>署名和协议混排中文、重音拉丁字母和网址，单独使用系统正文与中文回退字体。</summary>
+    /// <summary>署名和协议混排中文、重音拉丁字母、Emoji 和网址，使用系统正文与中文/Emoji 回退字体并保留粗斜体。</summary>
     public static Theme GetReadingTheme()
     {
         if (_readingTheme != null) return _readingTheme;
         var theme = (Theme)GetMenuTheme().Duplicate();
-        var font = GamePlatform.IsAndroid ? AndroidCjkFont() : CreateCjkFont();
-        theme.DefaultFont = font;
-        theme.SetFont("normal_font", "RichTextLabel", font);
+        var fonts = BuildFontVariants(GamePlatform.IsAndroid ? MenuSampling : 0f, includePixelFont: false);
+        ApplyRichTextFonts(theme, fonts);
         theme.SetConstant("outline_size", "Label", 0);
         theme.SetConstant("outline_size", "RichTextLabel", 0);
         theme.SetConstant("outline_size", "Button", 0);
@@ -59,7 +61,7 @@ public static class ThemeFactory
             return _pixelBadgeFont;
         }
 
-        _pixelBadgeFont = BuildCompositeFont();
+        _pixelBadgeFont = BuildFontVariants().Normal;
         return _pixelBadgeFont;
     }
 
@@ -68,8 +70,8 @@ public static class ThemeFactory
         if (_cached != null) return _cached;
 
         var theme = new Theme();
-        var font = BuildCompositeFont();
-        theme.DefaultFont = font;
+        var fonts = BuildFontVariants();
+        ApplyRichTextFonts(theme, fonts);
         theme.DefaultFontSize = GamePlatform.IsAndroid ? 22 : 18;
 
         theme.SetStylebox("panel", "PanelContainer",
@@ -103,10 +105,24 @@ public static class ThemeFactory
         return theme;
     }
 
+    private static void ApplyRichTextFonts(Theme theme, (Font Normal, Font Bold, Font Italics, Font BoldItalics) fonts)
+    {
+        theme.DefaultFont = fonts.Normal;
+        theme.SetFont("normal_font", "RichTextLabel", fonts.Normal);
+        theme.SetFont("bold_font", "RichTextLabel", fonts.Bold);
+        theme.SetFont("italics_font", "RichTextLabel", fonts.Italics);
+        theme.SetFont("bold_italics_font", "RichTextLabel", fonts.BoldItalics);
+    }
+
     private static SystemFont CreateCjkFont(float sampling = 0f) => new()
     {
         Oversampling = sampling,
         FontNames = ["Noto Sans CJK SC", "Noto Sans SC", "Droid Sans Fallback", "Microsoft YaHei", "SimHei", "PingFang SC", "WenQuanYi Micro Hei", "Sans-Serif"]
+    };
+
+    private static SystemFont CreateEmojiFallback() => new()
+    {
+        FontNames = ["Segoe UI Emoji", "Apple Color Emoji", "Noto Color Emoji", "Noto Emoji", "Emoji"]
     };
 
     /// <summary>部分安卓系统按字体家族查询时仅返回拉丁字体。直接检查字库中的汉字和中文标点，所有页面共用同一份字库。</summary>
@@ -130,25 +146,42 @@ public static class ThemeFactory
         return _androidCjk = CreateCjkFont(MenuSampling);
     }
 
-    private static Font BuildCompositeFont(float sampling = 0f)
+    /// <summary>
+    /// Godot 4 的 FontVariation 不会把增粗和斜切传播到 Fallbacks，因此像素主字体与 CJK 回退须各自派生变体，
+    /// 末尾的 Emoji 字体保持不变形以免彩色图标模糊或倾斜错位。
+    /// </summary>
+    private static (Font Normal, Font Bold, Font Italics, Font BoldItalics) BuildFontVariants(
+        float sampling = 0f, bool includePixelFont = true)
     {
-        var cjkFallback = GamePlatform.IsAndroid ? AndroidCjkFont() : CreateCjkFont(sampling);
-        var emojiFallback = new SystemFont
-        {
-            FontNames = ["Segoe UI Emoji", "Apple Color Emoji", "Noto Color Emoji", "Noto Emoji", "Emoji"]
-        };
+        var cjkBase = GamePlatform.IsAndroid ? AndroidCjkFont() : CreateCjkFont(sampling);
+        var emojiFallback = CreateEmojiFallback();
 
-        var pixelFont = LoadPixelFontRaw();
+        var cjkNormal = WrapVariant(cjkBase, bold: false, italic: false, [emojiFallback]);
+        var cjkBold = WrapVariant(cjkBase, bold: true, italic: false, [emojiFallback]);
+        var cjkItalics = WrapVariant(cjkBase, bold: false, italic: true, [emojiFallback]);
+        var cjkBoldItalics = WrapVariant(cjkBase, bold: true, italic: true, [emojiFallback]);
+
+        var pixelFont = includePixelFont ? LoadPixelFontRaw() : null;
         if (pixelFont == null)
-        {
-            cjkFallback.Fallbacks = [emojiFallback];
-            return cjkFallback;
-        }
+            return (cjkNormal, cjkBold, cjkItalics, cjkBoldItalics);
+
         // 菜单的父控件还会放大约两倍，按屏幕像素预先栅格化字形。
         if (sampling > 0)
             pixelFont.Oversampling = sampling;
-        pixelFont.Fallbacks = [cjkFallback, emojiFallback];
-        return pixelFont;
+
+        pixelFont.Fallbacks = [cjkNormal, emojiFallback];
+        var pixelBold = WrapVariant(pixelFont, bold: true, italic: false, [cjkBold, emojiFallback]);
+        var pixelItalics = WrapVariant(pixelFont, bold: false, italic: true, [cjkItalics, emojiFallback]);
+        var pixelBoldItalics = WrapVariant(pixelFont, bold: true, italic: true, [cjkBoldItalics, emojiFallback]);
+        return (pixelFont, pixelBold, pixelItalics, pixelBoldItalics);
+
+        static FontVariation WrapVariant(Font baseFont, bool bold, bool italic, Font[] fallbacks) => new()
+        {
+            BaseFont = baseFont,
+            VariationEmbolden = bold ? BoldEmbolden : 0f,
+            VariationTransform = italic ? ItalicSkew : Transform2D.Identity,
+            Fallbacks = new Godot.Collections.Array<Font>(fallbacks)
+        };
     }
 
     private static FontFile? LoadPixelFontRaw()

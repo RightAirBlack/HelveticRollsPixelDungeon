@@ -1,0 +1,16 @@
+[
+  { "id": "white", "kind": "color", "color": "#FFFFFF" },
+  { "id": "light_gray", "kind": "color", "color": "#CCCCCC" },
+  { "id": "gray", "kind": "color", "color": "#999999" },
+  { "id": "dark_gray", "kind": "color", "color": "#666666" },
+  { "id": "black", "kind": "color", "color": "#000000" },
+  { "id": "red", "kind": "color", "color": "#FF5555" },
+  { "id": "green", "kind": "color", "color": "#55DD55" },
+  { "id": "blue", "kind": "color", "color": "#66AAFF" },
+  { "id": "yellow", "kind": "color", "color": "#FFE488" },
+  { "id": "gold", "kind": "color", "color": "#FFD966" },
+  { "id": "orange", "kind": "color", "color": "#FF8800" },
+  { "id": "purple", "kind": "color", "color": "#CC88FF" },
+  { "id": "cyan", "kind": "color", "color": "#55EEFF" },
+  { "id": "pink", "kind": "color", "color": "#FF99CC" }
+]

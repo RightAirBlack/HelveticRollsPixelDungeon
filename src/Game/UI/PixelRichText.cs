@@ -8,8 +8,10 @@ namespace HelveticRollsPixelDungeon.UI;
 /// <summary>将本地化模板的语法树直接绘制到标签栈，普通文字和参数均不作为 BBCode 执行。</summary>
 public partial class PixelRichText : RichTextLabel
 {
+    private readonly record struct MeasuredRun(string? Text, int ImageWidth, int FontSize, bool Bold, bool Italic);
+
     private readonly List<(string Source, object? Args)> _entries = [];
-    private readonly List<(string? Text, int ImageWidth)> _runs = [];
+    private readonly List<MeasuredRun> _runs = [];
     private string _entrySeparator = "\n";
     private ILocalizationService? _localization;
     private int _baseFontSize;
@@ -100,9 +102,10 @@ public partial class PixelRichText : RichTextLabel
         {
             Clear();
             if (IsInsideTree()) BindLocalization();
+            int baseSize = GetEffectiveFontSize();
             for (int i = 0; i < _entries.Count; i++)
             {
-                if (i > 0) WriteLiteral(_entrySeparator);
+                if (i > 0) WriteLiteral(_entrySeparator, baseSize, bold: false, italic: false);
                 var entry = _entries[i];
                 RenderDocument(GameApp.Instance.ParseRichText(entry.Source, entry.Args));
             }
@@ -112,59 +115,80 @@ public partial class PixelRichText : RichTextLabel
 
     private int GetEffectiveFontSize() => GetThemeFontSize("normal_font_size");
 
-    /// <summary>显式保存父节点的续读位置与入栈次数，深层嵌套也能逐层配对弹栈。</summary>
+    /// <summary>显式保存父节点的续读位置、字体状态与入栈次数，深层嵌套也能逐层配对弹栈。</summary>
     /// <param name="document">已完成本地化展开的语法树。</param>
     private void RenderDocument(RichTextDocument document)
     {
-        Stack<(IReadOnlyList<RichTextNode> Nodes, int Index, int Pops)> parents = new();
+        Stack<(IReadOnlyList<RichTextNode> Nodes, int Index, int Pops, bool Bold, bool Italic, int FontSize)> parents = new();
         var nodes = document.Nodes;
         int index = 0;
+        bool curBold = false;
+        bool curItalic = false;
+        int curFontSize = GetEffectiveFontSize();
+
         while (true)
         {
             if (index == nodes.Count)
             {
                 if (!parents.TryPop(out var parent)) break;
                 for (int i = 0; i < parent.Pops; i++) Pop();
-                (nodes, index) = (parent.Nodes, parent.Index);
+                (nodes, index, curBold, curItalic, curFontSize) =
+                    (parent.Nodes, parent.Index, parent.Bold, parent.Italic, parent.FontSize);
                 continue;
             }
 
             switch (nodes[index++])
             {
                 case RichTextTextNode text:
-                    WriteLiteral(text.Text);
+                    WriteLiteral(text.Text, curFontSize, curBold, curItalic);
                     break;
                 case RichTextStyleNode style:
-                    parents.Push((nodes, index, PushStyle(style.Style)));
+                {
+                    var (pops, nextBold, nextItalic, nextFontSize) =
+                        PushStyle(style.Style, curBold, curItalic, curFontSize);
+                    parents.Push((nodes, index, pops, curBold, curItalic, curFontSize));
+                    (curBold, curItalic, curFontSize) = (nextBold, nextItalic, nextFontSize);
                     nodes = style.Children;
                     index = 0;
                     break;
+                }
                 case RichTextLinkNode link:
                     PushColor(LinkColor);
                     PushMeta(link.Target, MetaUnderline.Always);
-                    parents.Push((nodes, index, 2));
+                    parents.Push((nodes, index, 2, curBold, curItalic, curFontSize));
                     nodes = link.Children;
                     index = 0;
                     break;
                 case RichTextSpriteNode sprite:
-                    WriteSprite(sprite.Target, sprite.Scale, sprite.Size, sprite.Trim);
+                    if (!WriteSprite(sprite.Target, curFontSize, sprite.Scale, sprite.Size, sprite.Trim)
+                        && !string.IsNullOrEmpty(sprite.Fallback))
+                    {
+                        WriteLiteral(sprite.Fallback, curFontSize, curBold, curItalic);
+                    }
                     break;
                 case RichTextEmojiNode emoji:
                     var def = emoji.Def;
                     if (!string.IsNullOrWhiteSpace(def?.Sprite) &&
-                        WriteSprite(def.Sprite, emoji.Scale ?? def.Scale, emoji.Size, emoji.Trim ?? def.Trim)) break;
-                    WriteLiteral(!string.IsNullOrEmpty(def?.Text) ? def.Text : $"[{Tags.Emoji} {emoji.EmojiId}]");
+                        WriteSprite(def.Sprite, curFontSize, emoji.Scale ?? def.Scale, emoji.Size, emoji.Trim ?? def.Trim))
+                        break;
+                    string fallback = !string.IsNullOrEmpty(def?.Text)
+                        ? def.Text
+                        : !string.IsNullOrEmpty(emoji.Fallback) ? emoji.Fallback : $"[{Tags.Emoji}={emoji.EmojiId}]";
+                    WriteLiteral(fallback, curFontSize, curBold, curItalic);
                     break;
             }
         }
     }
 
-    /// <summary>语义样式优先，仅在所有字段为空时尝试旧式标记。</summary>
-    /// <param name="style">当前样式范围。</param>
-    /// <returns>实际压入的标签数。</returns>
-    private int PushStyle(RichTextStyleSpan style)
+    /// <summary>语义样式优先，并将外层与内层的粗体、斜体合并为粗斜体，避免 Godot 单次 Push 互相覆盖。</summary>
+    private (int Pops, bool NextBold, bool NextItalic, int NextFontSize) PushStyle(
+        RichTextStyleSpan style, bool curBold, bool curItalic, int curFontSize)
     {
         int count = 0;
+        bool nextBold = curBold || style.Bold;
+        bool nextItalic = curItalic || style.Italic;
+        int nextFontSize = style.Size is { } sizeSpec ? sizeSpec.Resolve(curFontSize) : curFontSize;
+
         if (style.Align is { } align)
         {
             PushParagraph(align switch
@@ -180,20 +204,41 @@ public partial class PixelRichText : RichTextLabel
             PushColor(Color.FromHtml(style.Color));
             count++;
         }
-        if (style.Bold) { PushBold(); count++; }
-        if (style.Italic) { PushItalics(); count++; }
+        if (nextFontSize != curFontSize)
+        {
+            PushFontSize(nextFontSize);
+            count++;
+        }
+        if (nextBold != curBold || nextItalic != curItalic)
+        {
+            PushFontFace(nextBold, nextItalic);
+            count++;
+        }
         if (style.Underline) { PushUnderline(); count++; }
         if (style.Strikethrough) { PushStrikethrough(); count++; }
-        return count == 0 && string.IsNullOrEmpty(style.Color) && !string.IsNullOrWhiteSpace(style.LegacyOpen)
-            ? PushLegacyStyle(style.LegacyOpen) : count;
+
+        if (count == 0 && string.IsNullOrEmpty(style.Color) && style.Size is null
+            && !string.IsNullOrWhiteSpace(style.LegacyOpen))
+        {
+            return PushLegacyStyle(style.LegacyOpen, curBold, curItalic, curFontSize);
+        }
+        return (count, nextBold, nextItalic, nextFontSize);
+    }
+
+    private void PushFontFace(bool bold, bool italic)
+    {
+        if (bold && italic) PushBoldItalics();
+        else if (bold) PushBold();
+        else if (italic) PushItalics();
     }
 
     /// <summary>仅解析旧 Open 中的常用标签；Close 由实际压栈数替代，防止错误闭合影响外围样式。</summary>
-    /// <param name="open">旧模组提供的起始标签串。</param>
-    /// <returns>识别并成功压入的标签数。</returns>
-    private int PushLegacyStyle(string open)
+    private (int Pops, bool NextBold, bool NextItalic, int NextFontSize) PushLegacyStyle(
+        string open, bool curBold, bool curItalic, int curFontSize)
     {
         int count = 0;
+        bool nextBold = curBold;
+        bool nextItalic = curItalic;
         int start = 0;
         while ((start = open.IndexOf('[', start)) >= 0)
         {
@@ -203,64 +248,99 @@ public partial class PixelRichText : RichTextLabel
             start = end + 1;
             switch (tag)
             {
-                case Tags.Bold: PushBold(); break;
-                case Tags.Italic: PushItalics(); break;
-                case Tags.Underline: PushUnderline(); break;
-                case Tags.Strikethrough: PushStrikethrough(); break;
+                case Tags.Bold:
+                    if (!nextBold)
+                    {
+                        nextBold = true;
+                        PushFontFace(nextBold, nextItalic);
+                        count++;
+                    }
+                    break;
+                case Tags.Italic:
+                    if (!nextItalic)
+                    {
+                        nextItalic = true;
+                        PushFontFace(nextBold, nextItalic);
+                        count++;
+                    }
+                    break;
+                case Tags.Underline:
+                    PushUnderline();
+                    count++;
+                    break;
+                case Tags.Strikethrough:
+                    PushStrikethrough();
+                    count++;
+                    break;
                 default:
                     if (!tag.StartsWith(Tags.Color + "=", StringComparison.Ordinal)) continue;
                     var color = tag.AsSpan(Tags.Color.Length + 1);
                     if (!Color.HtmlIsValid(color)) continue;
                     PushColor(Color.FromHtml(color));
+                    count++;
                     break;
             }
-            count++;
         }
-        return count;
+        return (count, nextBold, nextItalic, curFontSize);
     }
 
-    private void WriteLiteral(string text)
+    private void WriteLiteral(string text, int fontSize, bool bold, bool italic)
     {
         AddText(text);
-        _runs.Add((text, 0));
+        _runs.Add(new(text, 0, fontSize, bold, italic));
     }
 
     /// <summary>使用预采样后的真实宽高绘制并记录测宽数据，缺图时留给调用方选择文字回退。</summary>
-    /// <param name="target">精灵地址。</param>
-    /// <param name="scale">附加倍率。</param>
-    /// <param name="size">指定的基准高度。</param>
-    /// <param name="trim">是否去除透明边。</param>
-    /// <returns>是否成功嵌入图片。</returns>
-    private bool WriteSprite(string target, float? scale, int? size, bool? trim)
+    private bool WriteSprite(string target, int fontSize, float? scale, int? size, bool? trim)
     {
-        var texture = RichTextSpriteResolver.Resolve(target, GetEffectiveFontSize(), InlineSpriteScale, scale, size, trim);
+        var texture = RichTextSpriteResolver.Resolve(target, fontSize, InlineSpriteScale, scale, size, trim);
         if (texture == null) return false;
         AddImage(texture, texture.GetWidth(), texture.GetHeight(), Colors.White, InlineAlignment.Center);
-        _runs.Add((null, texture.GetWidth()));
+        _runs.Add(new(null, texture.GetWidth(), fontSize, false, false));
         return true;
     }
 
-    /// <summary>复用解析时按绘制顺序保存的文字和图片宽度，只按显式换行断行，忽略当前容器的自动折行。</summary>
+    /// <summary>复用解析时按绘制顺序保存的文字字号、粗斜体与图片宽度，只按显式换行断行。</summary>
     /// <returns>最长逻辑行的像素宽度，含两侧描边及图片间距。</returns>
     public float MeasureNaturalSingleLineWidth()
     {
-        var font = GetThemeFont("normal_font");
-        int size = GetEffectiveFontSize();
+        var normalFont = GetThemeFont("normal_font");
+        var boldFont = GetThemeFont("bold_font");
+        var italicFont = GetThemeFont("italics_font");
+        var boldItalicFont = GetThemeFont("bold_italics_font");
+
+        int defaultSize = GetEffectiveFontSize();
         float line = 0, widest = 0;
-        if (Text.Length > 0) MeasureText(Text);
+        if (Text.Length > 0)
+        {
+            MeasureText(Text, normalFont, defaultSize);
+        }
         else
         {
             foreach (var run in _runs)
             {
-                if (run.Text != null) MeasureText(run.Text);
-                else line += run.ImageWidth + 2;
+                if (run.Text != null)
+                {
+                    var font = (run.Bold, run.Italic) switch
+                    {
+                        (true, true) => boldItalicFont,
+                        (true, false) => boldFont,
+                        (false, true) => italicFont,
+                        _ => normalFont
+                    };
+                    MeasureText(run.Text, font, run.FontSize);
+                }
+                else
+                {
+                    line += run.ImageWidth + 2;
+                }
             }
         }
 
         widest = MathF.Max(widest, line);
         return widest > 0 ? MathF.Ceiling(widest + GetThemeConstant("outline_size") * 2) : 0;
 
-        void MeasureText(string text)
+        void MeasureText(string text, Font font, int size)
         {
             int start = 0;
             while (start < text.Length)

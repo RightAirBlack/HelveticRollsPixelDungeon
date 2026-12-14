@@ -9,7 +9,6 @@ public static class DataCategories
     public const string Badges = "badges";
     public const string Buffs = "buffs";
     public const string Changelogs = "changelogs";
-    public const string Emojis = "emojis";
     public const string Enchantments = "enchantments";
     public const string Facilities = "facilities";
     public const string Guidebook = "guidebook";

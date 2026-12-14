@@ -61,15 +61,16 @@ public sealed class ModLoader(IDataFileProvider files)
                 hasSwing = true;
             }
         }
-        var styles = Registry<RichTextStyleDef>(DataCategories.RichText, packages);
-        var emojis = Registry<RichTextEmojiDef>(DataCategories.Emojis, packages);
+        var (styles, colors, emojis) = LoadRichTextRegistries(packages);
         var localization = new JsonLocalizationService(locale);
         foreach (var package in packages)
             foreach (string path in JsonFiles(package, DataCategories.I18n))
                 ReadObjects(path, obj => localization.Merge(Path.GetFileNameWithoutExtension(path), obj));
 
-        return new(database, packages.Select(p => p.Manifest).ToImmutableList(), localization, styles, new(styles, emojis))
+        return new(database, packages.Select(p => p.Manifest).ToImmutableList(), localization, styles,
+            new(styles, emojis, colors))
         {
+            Colors = colors,
             Emojis = emojis,
             ScriptFiles = packages.SelectMany(ReadScripts).ToImmutableList()
         };
@@ -246,23 +247,10 @@ public sealed class ModLoader(IDataFileProvider files)
                 ReadObjects(path, obj =>
                 {
                     string id = obj["id"]?.GetValue<string>() ?? throw new JsonException("Missing id.");
-                    if (category is DataCategories.RichText or DataCategories.Emojis)
-                    {
-                        if (!RichTextFormatter.IsTagName(id)) throw new JsonException($"Invalid semantic tag: {id}.");
-                    }
-                    else if (!IsNamespacedId(id))
+                    if (!IsNamespacedId(id))
                         throw new JsonException($"Entity ID {id} must use namespace:local_name format.");
 
-                    string mode = obj["merge_mode"]?.GetValue<string>() ?? "replace";
-                    obj.Remove("merge_mode");
-                    if (mode == "patch") ImportParent(id);
-                    if (obj["copy_from"] is JsonValue parent && parent.TryGetValue<string>(out var parentId))
-                        ImportParent(parentId);
-                    if (mode == "patch" && entries.TryGetValue(id, out var prior))
-                        obj = Patch(prior.Json, obj);
-                    else if (mode != "patch" && mode != "replace")
-                        throw new JsonException($"Invalid merge_mode: {mode}.");
-                    entries[id] = new(obj, package.Manifest.Id, path);
+                    MergeEntry(entries, id, obj, package.Manifest.Id, path, ImportParent);
                 });
         }
 
@@ -274,15 +262,6 @@ public sealed class ModLoader(IDataFileProvider files)
                 NormalizeGridFrames(entry, pair.Key);
             var def = Decode<T>(entry.Json, $"{entry.Path} ({pair.Key})");
             if (def is MobDef mob) MobAiValidation.Validate(mob, entry.Path);
-            if (def is RichTextStyleDef { Color: { } color } && !RichTextFormatter.IsColor(color))
-                throw new InvalidDataException($"{entry.Path} ({pair.Key}): Expected a #RRGGBB color.");
-            if (def is RichTextEmojiDef emoji)
-            {
-                if (string.IsNullOrWhiteSpace(emoji.Text) && string.IsNullOrWhiteSpace(emoji.Sprite))
-                    throw new InvalidDataException($"{entry.Path} ({pair.Key}): Emoji requires text or a sprite.");
-                if (emoji.Scale is float scale && (scale <= 0 || !float.IsFinite(scale)))
-                    throw new InvalidDataException($"{entry.Path} ({pair.Key}): Emoji scale must be positive and finite.");
-            }
             // 投影只检查相邻列，转角须小于 45°。相位导数必须始终为正，避免中途反转。
             if (def is SwingComponentDef swing && (SpriteEffectIds.IsBuiltInComponent(swing.Id) ||
                 !float.IsFinite(swing.Period) || swing.Period < 0.1f ||
@@ -327,6 +306,100 @@ public sealed class ModLoader(IDataFileProvider files)
         return new DefRegistry<T>(builtIns == null ? decoded : decoded.Concat(builtIns
             .Where(pair => !entries.ContainsKey(pair.Key))
             .Select(pair => (pair.Value, DataCategories.BaseNamespace))));
+    }
+
+    private static void MergeEntry(Dictionary<string, Entry> entries, string id, JsonObject obj, string source,
+        string path, Action<string>? importParent = null)
+    {
+        string mode = obj["merge_mode"]?.GetValue<string>() ?? "replace";
+        obj.Remove("merge_mode");
+        if (mode == "patch") importParent?.Invoke(id);
+        if (importParent != null && obj["copy_from"] is JsonValue parent && parent.TryGetValue<string>(out var parentId))
+            importParent(parentId);
+        if (mode == "patch" && entries.TryGetValue(id, out var prior))
+            obj = Patch(prior.Json, obj);
+        else if (mode != "patch" && mode != "replace")
+            throw new JsonException($"Invalid merge_mode: {mode}.");
+        entries[id] = new(obj, source, path);
+    }
+
+    /// <summary>统一读取各数据包 richtext/*.json，按 kind 分离为样式、命名颜色与表情三张独立注册表。</summary>
+    /// <param name="packages">已排序的数据包列表。</param>
+    /// <returns>互不重名冲突的三张富文本定义注册表。</returns>
+    private (IDefRegistry<RichTextStyleDef> Styles, IDefRegistry<RichTextColorDef> Colors, IDefRegistry<RichTextEmojiDef> Emojis)
+        LoadRichTextRegistries(List<Package> packages)
+    {
+        Dictionary<string, Entry> styleEntries = new(StringComparer.Ordinal);
+        Dictionary<string, Entry> colorEntries = new(StringComparer.Ordinal);
+        Dictionary<string, Entry> emojiEntries = new(StringComparer.Ordinal);
+
+        foreach (var package in packages)
+        {
+            foreach (string path in JsonFiles(package, DataCategories.RichText))
+                ReadObjects(path, obj =>
+                {
+                    string id = obj["id"]?.GetValue<string>() ?? throw new JsonException("Missing id.");
+                    if (!RichTextFormatter.IsTagName(id))
+                        throw new JsonException($"Invalid semantic tag: {id}.");
+
+                    string kind = RichTextConstants.KindStyle;
+                    if (obj.Remove(RichTextConstants.KindField, out var kindNode) && kindNode is not null)
+                    {
+                        if (kindNode is not JsonValue kindVal || !kindVal.TryGetValue<string>(out var parsedKind))
+                            throw new JsonException($"Expected a string for {RichTextConstants.KindField}.");
+                        kind = parsedKind;
+                    }
+
+                    Dictionary<string, Entry> target = kind switch
+                    {
+                        RichTextConstants.KindStyle => styleEntries,
+                        RichTextConstants.KindColor => colorEntries,
+                        RichTextConstants.KindEmoji => emojiEntries,
+                        _ => throw new JsonException($"Unknown richtext kind '{kind}' for '{id}'.")
+                    };
+                    if (kind == RichTextConstants.KindStyle && RichTextFormatter.IsReservedTag(id))
+                        throw new JsonException($"Reserved richtext tag cannot be defined as a style: {id}.");
+
+                    MergeEntry(target, id, obj, package.Manifest.Id, path);
+                });
+        }
+
+        var colors = BuildRegistry<RichTextColorDef>(colorEntries, (def, entry, id) =>
+        {
+            if (!RichTextFormatter.IsColor(def.Color))
+                throw new InvalidDataException($"{entry.Path} ({id}): Expected a #RGB, #RRGGBB, or #RRGGBBAA color.");
+        });
+
+        var styles = BuildRegistry<RichTextStyleDef>(styleEntries, (def, entry, id) =>
+        {
+            if (def.Color is not null && !RichTextFormatter.IsColor(def.Color) && !colors.TryGet(def.Color, out _))
+                throw new InvalidDataException($"{entry.Path} ({id}): Expected a hex color or registered color name.");
+            if (def.Size is not null && !RichTextSizeSpec.TryParse(def.Size, out _))
+                throw new InvalidDataException($"{entry.Path} ({id}): Invalid style font size '{def.Size}'.");
+        });
+
+        var emojis = BuildRegistry<RichTextEmojiDef>(emojiEntries, (def, entry, id) =>
+        {
+            if (string.IsNullOrWhiteSpace(def.Text) && string.IsNullOrWhiteSpace(def.Sprite))
+                throw new InvalidDataException($"{entry.Path} ({id}): Emoji requires text or a sprite.");
+            if (def.Scale is float scale && (scale <= 0 || !float.IsFinite(scale)))
+                throw new InvalidDataException($"{entry.Path} ({id}): Emoji scale must be positive and finite.");
+        });
+
+        return (styles, colors, emojis);
+
+        static DefRegistry<T> BuildRegistry<T>(Dictionary<string, Entry> entries, Action<T, Entry, string> validate)
+            where T : Def
+        {
+            var templates = ResolveInheritance(entries);
+            var decoded = entries.Where(pair => !templates.Contains(pair.Key)).Select(pair =>
+            {
+                var def = Decode<T>(pair.Value.Json, $"{pair.Value.Path} ({pair.Key})");
+                validate(def, pair.Value, pair.Key);
+                return (def, pair.Value.Source);
+            });
+            return new DefRegistry<T>(decoded);
+        }
     }
 
     /// <summary>还原内置图集的二维坐标，使继承后改列数与纯 JSON 图集遵循同一规则。</summary>

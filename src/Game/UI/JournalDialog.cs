@@ -550,12 +550,12 @@ public partial class JournalDialog : Control
                     }
                     var lines = new List<string> { $"${captured.DescriptionKey}" };
                     if (captured.Tier > 0)
-                        lines.Add("\n[color #B8D4FF]$ui.journal.stat_tier[/color]");
+                        lines.Add("\n[color=#B8D4FF]$ui.journal.stat_tier[/color]");
                     if (captured.StrengthRequirement > 0)
-                        lines.Add("[color #D2F4C8]$ui.bag.need_str[/color]");
+                        lines.Add("[color=#D2F4C8]$ui.bag.need_str[/color]");
                     if (captured.Aspects.Count > 0)
-                        lines.Add("[color #C8C8D8]$ui.bag.aspects[/color]");
-                    lines.Add("\n[color #FFE488]$ui.journal.use_count[/color]");
+                        lines.Add("[color=#C8C8D8]$ui.bag.aspects[/color]");
+                    lines.Add("\n[color=#FFE488]$ui.journal.use_count[/color]");
                     ShowEntryDetail(_app.Text(captured.NameKey), baseTex, cornerTex, string.Join("\n", lines), darken: false, new
                     {
                         tier = captured.Tier,
@@ -649,8 +649,8 @@ public partial class JournalDialog : Control
                         return;
                     }
                     double maxHp = captured.BaseStats.GetValueOrDefault(BaseStatIds.MaxHp, 0);
-                    string info = $"${captured.DescriptionKey}\n\n[color #B8D4FF]$ui.journal.mob_hp[/color]\n" +
-                                  "[color #FFE488]$ui.journal.kill_count[/color]";
+                    string info = $"${captured.DescriptionKey}\n\n[color=#B8D4FF]$ui.journal.mob_hp[/color]\n" +
+                                  "[color=#FFE488]$ui.journal.kill_count[/color]";
                     ShowEntryDetail(_app.Text(captured.NameKey), tex, null, info, darken: false, new { hp = (int)maxHp, count = kills });
                 };
                 grid.AddChild(slot);

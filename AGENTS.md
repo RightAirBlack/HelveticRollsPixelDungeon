@@ -52,6 +52,7 @@
 | 核心玩法、Actor/Buff/Blob、存档、数据包/Mod、Jint 脚本 | [`docs/agents/architecture-and-core.md`](docs/agents/architecture-and-core.md)、[`docs/modding_guide.md`](docs/modding_guide.md) |
 | 地图渲染、16×32 设施分层、精灵动画、FogOfWar、粒子与物品特效 | [`docs/agents/rendering-and-assets.md`](docs/agents/rendering-and-assets.md)、[`docs/assets_guide_for_codex.md`](docs/assets_guide_for_codex.md) |
 | 场景流、像素 UI、背包/设置、自定义按键、长按搜索与睡眠 | [`docs/agents/ui-and-input.md`](docs/agents/ui-and-input.md) |
+| 富文本语法、样式/颜色/表情数据驱动与渲染管线 | [`docs/agents/richtext.md`](docs/agents/richtext.md)、[`docs/richtext_guide.md`](docs/richtext_guide.md) |
 | 编码约定、PowerShell 技巧、已知非致命警告与待办路线图 | [`docs/agents/conventions-and-pitfalls.md`](docs/agents/conventions-and-pitfalls.md) |
 
 ## 常用验证命令（Windows PowerShell 5.1）

@@ -61,9 +61,13 @@ public sealed class ModTextureLoader
             frameIndex / cols * sheet.FrameHeight, sheet.FrameWidth, sheet.FrameHeight));
     }
 
-    private AtlasTexture? GetRegion(string path, Texture2D texture, Rect2I region)
+    internal AtlasTexture? GetRegion(string path, Rect2I region) =>
+        LoadTexture(path) is { } texture ? GetRegion(path, texture, region) : null;
+
+    internal AtlasTexture? GetRegion(string path, Texture2D texture, Rect2I region)
     {
-        if (region.Position.X < 0 || region.Position.Y < 0 || region.Position.X > texture.GetWidth() - region.Size.X
+        if (region.Position.X < 0 || region.Position.Y < 0 || region.Size.X <= 0 || region.Size.Y <= 0
+            || region.Position.X > texture.GetWidth() - region.Size.X
             || region.Position.Y > texture.GetHeight() - region.Size.Y) return null;
         var key = (path, region);
         if (_frames.TryGetValue(key, out var cached)) return cached;

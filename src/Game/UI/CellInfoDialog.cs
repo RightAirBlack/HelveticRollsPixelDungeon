@@ -65,7 +65,7 @@ public partial class CellInfoDialog : WndInfo
         });
 
         string stateKey = "ui.examine.mob_state_" + mob.State.ToString().ToLowerInvariant();
-        ShowDescription($"${mob.Def.DescriptionKey}\n\n[color #E6DCAA]${stateKey}[/color]");
+        ShowDescription($"${mob.Def.DescriptionKey}\n\n[color=#E6DCAA]${stateKey}[/color]");
     }
 
     public void OpenItem(ItemInstance item, GameSession session)

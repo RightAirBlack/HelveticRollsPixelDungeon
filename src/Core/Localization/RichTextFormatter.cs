@@ -8,16 +8,66 @@ using Tags = HelveticRolls.Core.Data.RichTextConstants;
 
 namespace HelveticRolls.Core.Localization;
 
-public sealed class RichTextFormatter(IDefRegistry<RichTextStyleDef> styles, IDefRegistry<RichTextEmojiDef>? emojis = null)
+public sealed class RichTextFormatter(
+    IDefRegistry<RichTextStyleDef> styles,
+    IDefRegistry<RichTextEmojiDef>? emojis = null,
+    IDefRegistry<RichTextColorDef>? colors = null)
 {
     private const int MaxLocalizationDepth = 8;
     private static readonly Regex Template = new(@"(?<!\\)\$([A-Za-z0-9_]+(?:\.[A-Za-z0-9_]+)*)|\{(\w+)\}",
         RegexOptions.CultureInvariant);
     private static readonly Regex Escape = new(@"\\([\[\]$])");
+
     private readonly IDefRegistry<RichTextEmojiDef> _emojis = emojis ?? new DefRegistry<RichTextEmojiDef>([]);
+    private readonly IDefRegistry<RichTextColorDef> _colors = colors ?? new DefRegistry<RichTextColorDef>([]);
 
     internal static bool IsTagName(string id) => Regex.IsMatch(id, @"\A[A-Za-z][A-Za-z0-9_.:-]*\z");
-    internal static bool IsColor(string value) => Regex.IsMatch(value, @"\A#[0-9a-fA-F]{6}\z");
+
+    internal static bool IsReservedTag(string name) => name is Tags.Color or Tags.Size or Tags.Bold or Tags.Italic
+        or Tags.Underline or Tags.Strikethrough or Tags.Left or Tags.Center or Tags.Right
+        or Tags.Sprite or Tags.Emoji or Tags.Url;
+
+    /// <summary>校验并规范化 #RGB、#RRGGBB 或 #RRGGBBAA 颜色字面量。</summary>
+    /// <param name="value">待校验的颜色文本。</param>
+    /// <param name="normalized">展开并转为大写的标准颜色串。</param>
+    /// <returns>格式合法时返回 true。</returns>
+    internal static bool TryNormalizeHexColor(ReadOnlySpan<char> value, out string normalized)
+    {
+        normalized = string.Empty;
+        if (value.Length < 4 || value[0] != '#') return false;
+        var hex = value[1..];
+        if (hex.Length is not (3 or 6 or 8)) return false;
+        foreach (char c in hex)
+        {
+            if (!Uri.IsHexDigit(c)) return false;
+        }
+
+        if (hex.Length == 3)
+        {
+            Span<char> expanded =
+            [
+                '#',
+                char.ToUpperInvariant(hex[0]), char.ToUpperInvariant(hex[0]),
+                char.ToUpperInvariant(hex[1]), char.ToUpperInvariant(hex[1]),
+                char.ToUpperInvariant(hex[2]), char.ToUpperInvariant(hex[2])
+            ];
+            normalized = new string(expanded);
+            return true;
+        }
+
+        normalized = "#" + hex.ToString().ToUpperInvariant();
+        return true;
+    }
+
+    internal static bool IsColor(string value) => TryNormalizeHexColor(value, out _);
+
+    private bool TryResolveColor(string value, out string normalized)
+    {
+        if (TryNormalizeHexColor(value, out normalized)) return true;
+        if (_colors.TryGet(value, out var def) && TryNormalizeHexColor(def.Color, out normalized)) return true;
+        normalized = string.Empty;
+        return false;
+    }
 
     /// <summary>
     /// 每条引用链最多展开八层，离开当前键时将其移出集合，允许兄弟位置重复引用。
@@ -73,14 +123,29 @@ public sealed class RichTextFormatter(IDefRegistry<RichTextStyleDef> styles, IDe
         return Convert.ToString(value, CultureInfo.InvariantCulture) ?? "";
     }
 
+    private enum FrameKind { Style, Link, Sprite, Emoji }
+
     /// <summary>
     /// 只在确认子节点有效后才截断父容器的文本区间，未知标记、错位闭标签和无目标链接
     /// 因而与相邻文字合并。容器出栈后不再修改其子节点。
     /// </summary>
-    private sealed class Frame(string name, int start, int contentStart, RichTextStyleSpan? style = null, string? target = null)
+    private sealed class Frame(
+        string name,
+        int start,
+        int contentStart,
+        FrameKind kind = FrameKind.Style,
+        RichTextStyleSpan? style = null,
+        string? target = null,
+        bool isStreamingColor = false,
+        float? inlineScale = null,
+        int? inlineSize = null,
+        bool? inlineTrim = null,
+        RichTextEmojiDef? emojiDef = null)
     {
         public string Name { get; } = name;
         public int Start { get; } = start;
+        public FrameKind Kind { get; } = kind;
+        public bool IsStreamingColor { get; } = isStreamingColor;
         private int _textStart = contentStart;
         private readonly List<RichTextNode> _children = [];
 
@@ -103,22 +168,47 @@ public sealed class RichTextFormatter(IDefRegistry<RichTextStyleDef> styles, IDe
             return _children.AsReadOnly();
         }
 
-        /// <summary>无参数链接从可显示的纯文本推导目标，无法推导时由父容器保留原文。</summary>
+        /// <summary>无参数链接从可显示的纯文本推导目标；成对精灵与表情从内部文本推导回退内容。</summary>
         /// <param name="source">展开后的文本。</param>
         /// <param name="end">闭标签起点或文本末尾。</param>
         /// <returns>完成的容器节点，或表示按字面处理的空值。</returns>
         public RichTextNode? Close(string source, int end)
         {
             var children = Finish(source, end);
-            if (style is not null) return new RichTextStyleNode(style, children);
-            string? link = target ?? PlainText(children);
-            return string.IsNullOrWhiteSpace(link) ? null : new RichTextLinkNode(link, children);
+            switch (Kind)
+            {
+                case FrameKind.Style:
+                    return style is not null ? new RichTextStyleNode(style, children) : null;
+                case FrameKind.Link:
+                    string? link = target ?? PlainText(children);
+                    return string.IsNullOrWhiteSpace(link) ? null : new RichTextLinkNode(link, children);
+                case FrameKind.Sprite:
+                {
+                    if (string.IsNullOrWhiteSpace(target)) return null;
+                    string? fallback = PlainText(children);
+                    return new RichTextSpriteNode(target, inlineScale, inlineSize, inlineTrim,
+                        string.IsNullOrEmpty(fallback) ? null : fallback);
+                }
+                case FrameKind.Emoji:
+                {
+                    if (string.IsNullOrWhiteSpace(target)) return null;
+                    string? fallback = PlainText(children);
+                    if (emojiDef is null && string.IsNullOrEmpty(fallback)) return null;
+                    return new RichTextEmojiNode(target, emojiDef, inlineScale, inlineSize, inlineTrim,
+                        string.IsNullOrEmpty(fallback) ? null : fallback);
+                }
+                default:
+                    return null;
+            }
         }
     }
 
     private static string Unescape(string text) => text.Contains('\\') ? Escape.Replace(text, "$1") : text;
 
-    /// <summary>跳过转义括号，仅允许栈顶同名标签闭合；文末从内向外补齐未闭合的容器。</summary>
+    /// <summary>
+    /// 跳过转义括号，统一解析 "=" 风格标签与 [color/]/[color=... /] 流式颜色切换；
+    /// 闭合外层容器时自动收拢挂在其下的流式颜色帧，文末从内向外补齐未闭合容器。
+    /// </summary>
     /// <param name="source">待解析的原文或本地化引用。</param>
     /// <param name="localization">可选的本地化服务。</param>
     /// <param name="args">模板参数。</param>
@@ -143,24 +233,31 @@ public sealed class RichTextFormatter(IDefRegistry<RichTextStyleDef> styles, IDe
             string tag = Unescape(text[(start + 1)..i]);
             if (tag.StartsWith('/'))
             {
-                if (stack.Count > 1 && tag.AsSpan(1).SequenceEqual(stack.Peek().Name))
-                    CloseTop(start, i + 1);
+                string closeName = tag[1..];
+                if (closeName.Length > 0)
+                    TryCloseTag(closeName, start, i + 1);
             }
             else if (tag.Length > 0 && !char.IsWhiteSpace(tag[0]) && !char.IsWhiteSpace(tag[^1]))
             {
-                string[] parts = tag.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries);
-                if (parts[0] is Tags.Sprite or Tags.Emoji)
+                bool selfClosing = false;
+                string body = tag;
+                if (body.EndsWith('/'))
                 {
-                    if (ParseInline(parts) is { } inline)
-                        stack.Peek().Add(text, start, i + 1, inline);
+                    selfClosing = true;
+                    body = body[..^1].TrimEnd();
                 }
-                else if (parts[0] == Tags.Url)
+
+                if (selfClosing && body == Tags.Color)
                 {
-                    if (parts.Length <= 2)
-                        stack.Push(new(Tags.Url, start, i + 1, target: parts.ElementAtOrDefault(1)));
+                    if (stack.Count > 1 && stack.Peek().Name == Tags.Color)
+                        CloseTop(start, i + 1);
                 }
-                else if (ParseStyle(parts) is { } style)
-                    stack.Push(new(parts[0], start, i + 1, style));
+                else if (body.Length > 0)
+                {
+                    string[] parts = body.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries);
+                    if (parts.Length > 0)
+                        ProcessOpenTag(parts, selfClosing, start, i + 1);
+                }
             }
             start = -1;
         }
@@ -174,38 +271,149 @@ public sealed class RichTextFormatter(IDefRegistry<RichTextStyleDef> styles, IDe
             if (frame.Close(text, end) is { } node)
                 stack.Peek().Add(text, frame.Start, until, node);
         }
+
+        void TryCloseTag(string closeName, int tagStart, int tagUntil)
+        {
+            if (stack.Count <= 1) return;
+            if (stack.Peek().Name == closeName)
+            {
+                CloseTop(tagStart, tagUntil);
+                return;
+            }
+
+            // 若栈顶是一段未手动 [color/] 的流式切色，允许外层闭合标签顺带收口。
+            int streamingDepth = 0;
+            bool foundTarget = false;
+            foreach (var frame in stack)
+            {
+                if (frame.Name.Length == 0) break;
+                if (frame.IsStreamingColor)
+                {
+                    streamingDepth++;
+                    continue;
+                }
+                foundTarget = frame.Name == closeName;
+                break;
+            }
+
+            if (!foundTarget || streamingDepth == 0) return;
+            for (int k = 0; k < streamingDepth; k++) CloseTop(tagStart, tagStart);
+            CloseTop(tagStart, tagUntil);
+        }
+
+        void ProcessOpenTag(string[] parts, bool selfClosing, int tagStart, int tagUntil)
+        {
+            string head = parts[0];
+            int eq = head.IndexOf('=');
+            string tagName = eq >= 0 ? head[..eq] : head;
+            string? primaryValue = eq >= 0 ? head[(eq + 1)..] : null;
+            if (tagName.Length == 0 || (eq >= 0 && string.IsNullOrEmpty(primaryValue))) return;
+
+            switch (tagName)
+            {
+                case Tags.Color:
+                {
+                    if (parts.Length != 1 || primaryValue is null || !TryResolveColor(primaryValue, out var resolvedColor))
+                        return;
+                    if (selfClosing)
+                    {
+                        if (stack.Count > 1 && stack.Peek().IsStreamingColor)
+                            CloseTop(tagStart, tagStart);
+                        stack.Push(new(Tags.Color, tagStart, tagUntil, FrameKind.Style,
+                            style: new(Color: resolvedColor), isStreamingColor: true));
+                    }
+                    else
+                    {
+                        stack.Push(new(Tags.Color, tagStart, tagUntil, FrameKind.Style,
+                            style: new(Color: resolvedColor)));
+                    }
+                    return;
+                }
+                case Tags.Size:
+                {
+                    if (selfClosing || parts.Length != 1 || primaryValue is null
+                        || !RichTextSizeSpec.TryParse(primaryValue, out var sizeSpec))
+                        return;
+                    stack.Push(new(Tags.Size, tagStart, tagUntil, FrameKind.Style, style: new(Size: sizeSpec)));
+                    return;
+                }
+                case Tags.Url:
+                {
+                    if (selfClosing || parts.Length != 1) return;
+                    stack.Push(new(Tags.Url, tagStart, tagUntil, FrameKind.Link, target: primaryValue));
+                    return;
+                }
+                case Tags.Sprite:
+                {
+                    if (primaryValue is null || !TryParseInlineOptions(parts, out var scale, out var size, out var trim))
+                        return;
+                    if (selfClosing)
+                        stack.Peek().Add(text, tagStart, tagUntil, new RichTextSpriteNode(primaryValue, scale, size, trim));
+                    else
+                        stack.Push(new(Tags.Sprite, tagStart, tagUntil, FrameKind.Sprite, target: primaryValue,
+                            inlineScale: scale, inlineSize: size, inlineTrim: trim));
+                    return;
+                }
+                case Tags.Emoji:
+                {
+                    if (primaryValue is null || !TryParseInlineOptions(parts, out var scale, out var size, out var trim))
+                        return;
+                    _emojis.TryGet(primaryValue, out var emojiDef);
+                    if (selfClosing)
+                    {
+                        if (emojiDef is not null)
+                            stack.Peek().Add(text, tagStart, tagUntil,
+                                new RichTextEmojiNode(primaryValue, emojiDef, scale, size, trim));
+                    }
+                    else
+                    {
+                        stack.Push(new(Tags.Emoji, tagStart, tagUntil, FrameKind.Emoji, target: primaryValue,
+                            inlineScale: scale, inlineSize: size, inlineTrim: trim, emojiDef: emojiDef));
+                    }
+                    return;
+                }
+                default:
+                {
+                    if (selfClosing || eq >= 0 || parts.Length != 1) return;
+                    if (ParseBuiltInOrCustomStyle(tagName) is { } style)
+                        stack.Push(new(tagName, tagStart, tagUntil, FrameKind.Style, style: style));
+                    return;
+                }
+            }
+        }
     }
 
-    /// <summary>内置标签优先，参数不合法时不能回退到同名样式。</summary>
-    /// <param name="parts">按空白切分的标签名与参数。</param>
-    /// <returns>语义样式，未知或无效标签返回空值。</returns>
-    private RichTextStyleSpan? ParseStyle(string[] parts) => parts switch
+    /// <summary>解析无参数内置标签或数据包中定义的语义样式。</summary>
+    /// <param name="name">标签名。</param>
+    /// <returns>对应样式，未知标签返回空值。</returns>
+    private RichTextStyleSpan? ParseBuiltInOrCustomStyle(string name) => name switch
     {
-        [Tags.Color, var color] when IsColor(color) => new(Color: color),
-        [Tags.Bold] => new(Bold: true),
-        [Tags.Italic] => new(Italic: true),
-        [Tags.Underline] => new(Underline: true),
-        [Tags.Strikethrough] => new(Strikethrough: true),
-        [Tags.Left] => new(Align: RichTextAlign.Left),
-        [Tags.Center] => new(Align: RichTextAlign.Center),
-        [Tags.Right] => new(Align: RichTextAlign.Right),
-        [var name] when name != Tags.Color && styles.TryGet(name, out var def) => def.ToStyleSpan(),
+        Tags.Bold => new(Bold: true),
+        Tags.Italic => new(Italic: true),
+        Tags.Underline => new(Underline: true),
+        Tags.Strikethrough => new(Strikethrough: true),
+        Tags.Left => new(Align: RichTextAlign.Left),
+        Tags.Center => new(Align: RichTextAlign.Center),
+        Tags.Right => new(Align: RichTextAlign.Right),
+        _ when !IsReservedTag(name) && styles.TryGet(name, out var def) => def.ToStyleSpan(_colors),
         _ => null
     };
 
-    /// <summary>整体验证内嵌标签，缺失目标、未知表情、重复或非法属性均保留为原文。</summary>
-    /// <param name="parts">标签名、目标及可选属性。</param>
-    /// <returns>完整有效的贴图或表情节点。</returns>
-    private RichTextNode? ParseInline(string[] parts)
+    /// <summary>解析 sprite / emoji 标签的可选 scale=、size=、trim= 属性，非法或重复均拒绝。</summary>
+    /// <param name="parts">标签头及后续属性片段。</param>
+    /// <param name="scale">附加倍率。</param>
+    /// <param name="size">显式像素基准高度。</param>
+    /// <param name="trim">是否去除透明留白。</param>
+    /// <returns>全部可选属性有效时返回 true。</returns>
+    private static bool TryParseInlineOptions(string[] parts, out float? scale, out int? size, out bool? trim)
     {
-        if (parts.Length < 2 || parts[1].Contains('=')) return null;
-        float? scale = null;
-        int? size = null;
-        bool? trim = null;
-        for (int i = 2; i < parts.Length; i++)
+        scale = null;
+        size = null;
+        trim = null;
+        for (int i = 1; i < parts.Length; i++)
         {
             int separator = parts[i].IndexOf('=');
-            if (separator <= 0) return null;
+            if (separator <= 0) return false;
             var value = parts[i].AsSpan(separator + 1);
             switch (parts[i][..separator])
             {
@@ -222,13 +430,10 @@ public sealed class RichTextFormatter(IDefRegistry<RichTextStyleDef> styles, IDe
                     trim = flag;
                     break;
                 default:
-                    return null;
+                    return false;
             }
         }
-
-        string target = parts[1];
-        if (parts[0] == Tags.Sprite) return new RichTextSpriteNode(target, scale, size, trim);
-        return _emojis.TryGet(target, out var emoji) ? new RichTextEmojiNode(target, emoji, scale, size, trim) : null;
+        return true;
     }
 
     /// <summary>使用显式栈按文档顺序遍历，容器在子节点前后各返回一次，避免深层嵌套耗尽调用栈。</summary>
@@ -259,11 +464,12 @@ public sealed class RichTextFormatter(IDefRegistry<RichTextStyleDef> styles, IDe
         }
     }
 
-    /// <summary>提取链接的可见文字，纯贴图无法无损转换为目标。</summary>
-    /// <param name="nodes">链接内的节点。</param>
-    /// <returns>去除样式的文本，含纯贴图时返回空值。</returns>
+    /// <summary>提取容器内的纯文本（用于无参数链接或表情/精灵回退文本）。</summary>
+    /// <param name="nodes">容器子节点。</param>
+    /// <returns>纯文本串；包含无文字贴图时返回空值。</returns>
     private static string? PlainText(IReadOnlyList<RichTextNode> nodes)
     {
+        if (nodes.Count == 0) return string.Empty;
         if (nodes is [RichTextTextNode single]) return single.Text;
         var text = new StringBuilder();
         foreach (var (node, _) in Walk(nodes))
@@ -272,6 +478,8 @@ public sealed class RichTextFormatter(IDefRegistry<RichTextStyleDef> styles, IDe
             {
                 case RichTextTextNode literal: text.Append(literal.Text); break;
                 case RichTextEmojiNode { Def.Text: { Length: > 0 } unicode }: text.Append(unicode); break;
+                case RichTextEmojiNode { Fallback: { Length: > 0 } fallback }: text.Append(fallback); break;
+                case RichTextSpriteNode { Fallback: { Length: > 0 } spriteFallback }: text.Append(spriteFallback); break;
                 case RichTextEmojiNode or RichTextSpriteNode: return null;
             }
         }
@@ -280,7 +488,7 @@ public sealed class RichTextFormatter(IDefRegistry<RichTextStyleDef> styles, IDe
 
     public string FormatToBbCode(string text) => FormatToBbCode(text, null, null);
 
-    /// <summary>将节点树降级为 BBCode，保留文字表情，跳过依赖图形资源的节点。</summary>
+    /// <summary>将节点树降级为 BBCode，保留文字表情和回退文字，跳过依赖图形资源的节点。</summary>
     /// <param name="text">富文本原文。</param>
     /// <param name="localization">可选的本地化服务。</param>
     /// <param name="args">模板参数。</param>
@@ -295,8 +503,12 @@ public sealed class RichTextFormatter(IDefRegistry<RichTextStyleDef> styles, IDe
                 case RichTextTextNode literal:
                     AppendLiteral(output, literal.Text);
                     break;
-                case RichTextEmojiNode { Def.Text: { Length: > 0 } unicode }:
-                    AppendLiteral(output, unicode);
+                case RichTextEmojiNode emoji:
+                    string? emojiText = !string.IsNullOrEmpty(emoji.Def?.Text) ? emoji.Def.Text : emoji.Fallback;
+                    if (!string.IsNullOrEmpty(emojiText)) AppendLiteral(output, emojiText);
+                    break;
+                case RichTextSpriteNode { Fallback: { Length: > 0 } spriteFallback }:
+                    AppendLiteral(output, spriteFallback);
                     break;
                 case RichTextStyleNode style:
                     AppendStyle(output, style.Style, closing);
