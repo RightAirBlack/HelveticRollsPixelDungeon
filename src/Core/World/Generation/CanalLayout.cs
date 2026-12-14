@@ -143,17 +143,24 @@ internal sealed class CanalLayout(LevelMap map, RegionDef region, IRandomSource 
 
     private static GridPoint Direction(GridPoint a, GridPoint b) => new(Math.Sign(b.X - a.X), Math.Sign(b.Y - a.Y));
 
-    /// <summary>水面与岸线分别取并集，转角和汇水口不会被后一段覆盖。浅滩横穿深水但保持水系连续。</summary>
+    /// <summary>先合并主渠与支流的水面，再在深渠直段铺桥。桥面算干地，两岸之间没有浅水过渡。</summary>
     private void PaintChannel()
     {
-        HashSet<GridPoint> crossings = [];
+        List<GridPoint> bridgeDecks = [];
         foreach (var (a, b) in channels)
         {
             var from = Center(a);
             var to = Center(b);
             var step = Direction(from, to);
             int radius = rng.NextInt(1, 3);
-            int ford = rng.NextInt(3, (int)from.ManhattanDistance(to) - 2);
+            // 汇水口半径为两格，再留一格水面，避免桥头贴着转角或支流。
+            int offset = rng.NextInt(4, (int)from.ManhattanDistance(to) - 3);
+            if (schedule.Deep)
+            {
+                var center = new GridPoint(from.X + step.X * offset, from.Y + step.Y * offset);
+                for (int i = -radius; i <= radius; i++)
+                    bridgeDecks.Add(center + new GridPoint(step.Y * i, step.X * i));
+            }
             for (var p = from; ; p += step)
             {
                 int r = p == from || p == to ? 2 : radius;
@@ -161,14 +168,15 @@ internal sealed class CanalLayout(LevelMap map, RegionDef region, IRandomSource 
                 {
                     banks.Add(q);
                     if (q.ChebyshevDistance(p) <= r) water.Add(q);
-                    if ((q.X-from.X)*step.X + (q.Y-from.Y)*step.Y == ford) crossings.Add(q);
                 }
                 if (p == to) break;
             }
         }
+        var channel = schedule.Deep ? TerrainType.DeepWater : TerrainType.Water;
         foreach (var p in banks)
-            map[p] = !water.Contains(p) ? TerrainType.Floor :
-                schedule.Deep && !crossings.Contains(p) ? TerrainType.DeepWater : TerrainType.Water;
+            map[p] = water.Contains(p) ? channel : TerrainType.Floor;
+        foreach (var p in bridgeDecks)
+            map[p] = TerrainType.WoodenBridge;
     }
 
     /// <summary>按房间边界开窗布门，普通装饰先完成，最后放置谜题与奖励，避免水草覆盖机关。</summary>

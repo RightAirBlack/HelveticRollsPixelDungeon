@@ -21,7 +21,7 @@
 - `Pathfinding/Ballistica.cs` & `ConeAOE.cs`：原版直线弹道碰撞检测（穿墙/停格/反弹）与锥形范围扩散。
 - `Pathfinding/AStarPathfinder.cs`：支持避开已知陷阱的 A* 自动寻路。
 - `Common/DungeonSeed.cs`：统一原版 `XXX-XXX-XXX` 26 进制种子编码与解析。
-- `Generation/CanalLayout.cs` 负责下水道 1–4 层。先铺连续干渠、浅滩和岸路，再把陆地连通块接回水系。普通房、楼梯和解谜道具必须在不搜暗门、不开锁的情况下可达。全图几何连通检查另计暗门、锁门和可烧路障。第 5 层仍用 `SewerBossLevelGenerator`。
+- `Generation/CanalLayout.cs` 负责下水道 1–4 层。先铺连续干渠和岸路，再把陆地连通块接回水系。深渠直段以木桥连接两岸，桥面按干地通行，桥侧水面不绘制岸线。普通房、楼梯和解谜道具必须在不搜暗门、不开锁的情况下可达。全图几何连通检查另计暗门、锁门和可烧路障。第 5 层仍用 `SewerBossLevelGenerator`。
 - `Generation/SpecialRooms.cs` 按局种子重放区域房表，配对断井与下一层坑房。房间奖励与解谜道具在首次填充时单独投放。楼层保存钥匙、门锁、井口和落点，浮空结束时结算陷阱或坠落，落地伤害在换层存档前结算。
 - `GameSession.Chests.cs` 只对普通掉落抽拟态。箱内物品随设施存档，揭露后转移到怪物。铁、金、水晶、骷髅钥匙按层计数，粘咕掉落骷髅钥匙，解锁出口与下楼分两步。
 - `GameSession.Traps.cs` 处理夹伤、传送和羊群连锁。房间机关的种类按坐标保存，触发后地形恢复地面，保留灰色机关图案。

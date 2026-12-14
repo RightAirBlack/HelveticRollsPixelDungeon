@@ -62,6 +62,7 @@ internal static class InfoSprites
             TerrainType.Exit => locked ? SpriteKeys.LockedExit
                 : app.CurrentSession?.IsSpecialExit == true ? SpriteKeys.UnlockedExit : SpriteKeys.Exit,
             TerrainType.Pedestal => SpriteKeys.Pedestal,
+            TerrainType.WoodenBridge => SpriteKeys.FloorSp,
             _ => SpriteKeys.Floor
         };
         return app.Textures.GetNamedFrame(sheet, frame) ?? Trim(null);

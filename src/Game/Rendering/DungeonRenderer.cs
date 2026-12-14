@@ -583,11 +583,18 @@ public partial class DungeonRenderer : Node2D
                 _groundLayer.AddChild(waterRect);
                 bucket.Add(waterRect);
             }
+            // 水道从木桥下穿过，桥侧不拼接石质岸线。
+            bool IsBank(GridPoint q)
+            {
+                if (!map.Contains(q)) return false;
+                var tile = map.GroundAt(q);
+                return !tile.IsWater() && tile != TerrainType.WoodenBridge;
+            }
             int waterMask =
-                (map.Contains(new(p.X, p.Y - 1)) && !map.GroundAt(new(p.X, p.Y - 1)).IsWater() ? 1 : 0) +
-                (map.Contains(new(p.X + 1, p.Y)) && !map.GroundAt(new(p.X + 1, p.Y)).IsWater() ? 2 : 0) +
-                (map.Contains(new(p.X, p.Y + 1)) && !map.GroundAt(new(p.X, p.Y + 1)).IsWater() ? 4 : 0) +
-                (map.Contains(new(p.X - 1, p.Y)) && !map.GroundAt(new(p.X - 1, p.Y)).IsWater() ? 8 : 0);
+                (IsBank(new(p.X, p.Y - 1)) ? 1 : 0) +
+                (IsBank(new(p.X + 1, p.Y)) ? 2 : 0) +
+                (IsBank(new(p.X, p.Y + 1)) ? 4 : 0) +
+                (IsBank(new(p.X - 1, p.Y)) ? 8 : 0);
             AddStaticTile(_groundLayer, _terrainSheet, $"{SpriteKeys.WaterMaskPrefix}{waterMask}", worldOrigin, bucket);
         }
         else if (terrain == TerrainType.Chasm)
@@ -617,6 +624,7 @@ public partial class DungeonRenderer : Node2D
                 TerrainType.Exit => map.IsExitLocked ? SpriteKeys.LockedExit
                     : isBossExitFloor ? SpriteKeys.UnlockedExit : SpriteKeys.Exit,
                 TerrainType.Pedestal => SpriteKeys.Pedestal,
+                TerrainType.WoodenBridge => ((p.X * 7 + p.Y * 13) & 3) == 0 ? SpriteKeys.FloorSpAlt : SpriteKeys.FloorSp,
                 _ => ((p.X * 7 + p.Y * 13) & 3) == 0 ? SpriteKeys.FloorAlt1
                     : ((p.X * 11 + p.Y * 5) & 7) == 0 ? SpriteKeys.FloorDeco
                     : SpriteKeys.Floor

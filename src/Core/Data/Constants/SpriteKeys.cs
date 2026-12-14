@@ -63,6 +63,8 @@ public static class SpriteKeys
     public const string Floor = DataCategories.BasePrefix + "floor";
     public const string FloorAlt1 = DataCategories.BasePrefix + "floor_alt_1";
     public const string FloorDeco = DataCategories.BasePrefix + "floor_deco";
+    public const string FloorSp = DataCategories.BasePrefix + "floor_sp";
+    public const string FloorSpAlt = DataCategories.BasePrefix + "floor_sp_alt";
     public const string Grass = DataCategories.BasePrefix + "grass";
     public const string GrassAlt = DataCategories.BasePrefix + "grass_alt";
     public const string HighGrass = DataCategories.BasePrefix + "high_grass";
