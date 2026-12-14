@@ -636,11 +636,8 @@ public partial class InventoryDialog : Control
     /// <summary>只保存绑定时可见的名称键和等级，之后鉴定物品或切换语言都不会改写历史状态。</summary>
     private string QuickSlotNameSource(ItemInstance item)
     {
-        if (!item.IsIdentified && item.Def.Identifiable == true && !string.IsNullOrEmpty(item.AppearanceKey))
-        {
-            string key = $"appearance.{item.AppearanceKey}";
-            return _app.Text(key) == key ? $"${item.Def.NameKey}" : $"${key}";
-        }
+        if (ItemDisplayHelper.IsHidden(item.Def, item.IsIdentified))
+            return "$" + ItemDisplayHelper.NameKey(_app, item.Def, item.IsIdentified, item.AppearanceKey);
         string suffix = item.UpgradeLevel == 0 ? "" : $" {item.UpgradeLevel:+0;-0}";
         return $"${item.Def.NameKey}{suffix}";
     }
@@ -652,7 +649,7 @@ public partial class InventoryDialog : Control
         bool isEquipped = _session.Hero.Inventory.EquippedSlotOf(item) != null;
 
         // 1. IconTitle：物品图标 + 物品标题（含未鉴定外观与祝福颜色）
-        _useIcon.BindItem(item);
+        _useIcon.BindItemDetail(item);
         _useIcon.Visible = _useIcon.HasTexture;
 
         _useTitle.Text = FormatItemName(item);
@@ -988,9 +985,9 @@ public partial class InventoryDialog : Control
 
             string cat = target.Def.Category;
             var candidates = _session.Database.Items
-                .Where(d => !d.IsDeveloper && d.Category == cat && !_session.IdentificationState.IsTypeIdentified(d.Id))
+                .Where(d => !d.IsDeveloper && d.Category == cat && d.Subcategory == target.Def.Subcategory
+                    && !_session.IdentificationState.IsTypeIdentified(d.Id))
                 .OrderBy(d => d.Id, StringComparer.Ordinal)
-                .Take(6)
                 .ToList();
             if (candidates.Count == 0)
             {
@@ -1052,7 +1049,7 @@ public partial class InventoryDialog : Control
     /// <summary>保留每行的翻译键和独立参数，避免数值占位符相互覆盖。</summary>
     private IEnumerable<(string Source, object? Args)> BuildItemInfoRichText(ItemInstance item, bool isEquipped)
     {
-        if (!item.IsIdentified && item.Def.Identifiable == true)
+        if (ItemDisplayHelper.IsHidden(item.Def, item.IsIdentified))
         {
             yield return ("$ui.bag.unidentified_desc", null);
             yield break;

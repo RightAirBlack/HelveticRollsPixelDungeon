@@ -11,7 +11,8 @@
   "sprite_sheet_id": "base:items_sheet",
   "icon_key": "base:scroll_divination",
   "stackable": true,
-  "identified": true,
+  "identifiable": true,
+  "identification_base_id": "base:scroll_identify",
   "behaviors": [
     {
       "behavior_id": "divination",

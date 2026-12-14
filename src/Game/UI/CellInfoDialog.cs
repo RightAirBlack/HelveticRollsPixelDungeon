@@ -72,14 +72,10 @@ public partial class CellInfoDialog : WndInfo
     {
         SetItemIcon(item);
 
-        string title = _app.Text(item.Def.NameKey);
-        if (item.UpgradeLevel > 0) title += $" +{item.UpgradeLevel}";
-        else if (item.UpgradeLevel < 0) title += $" {item.UpgradeLevel}";
-        if (item.Quantity > 1) title += $" ({item.Quantity})";
-        _titleLabel.Text = title;
-
+        _titleLabel.Text = ItemDisplayHelper.ResolveDisplayName(_app, item);
         _hpBarWrap.Visible = false;
-        ShowDescription($"${item.Def.DescriptionKey}");
+        ShowDescription(ItemDisplayHelper.IsHidden(item.Def, item.IsIdentified)
+            ? "$ui.bag.unidentified_desc" : $"${item.Def.DescriptionKey}");
     }
 
     public void OpenFacility(FacilityInstance facility)

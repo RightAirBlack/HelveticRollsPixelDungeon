@@ -18,26 +18,43 @@ public static class ItemDisplayHelper
     public static readonly Color ColorDivine = new(1f, 0.90f, 0.40f);
     public static readonly Color ColorCursed = new(0.88f, 0.32f, 0.48f);
 
-    public static Texture2D? ResolveItemIcon(GameApp app, ItemInstance item)
-    {
-        string sheetId = item.Def.SpriteSheetId ?? BaseVisualIds.ItemsSheet;
-        if (!app.Data.Database.Sprites.TryGet(sheetId, out var sheet))
-            return null;
+    public static Texture2D? ResolveItemIcon(GameApp app, ItemInstance item) =>
+        ResolveDefIcon(app, item.Def, item.AppearanceKey);
 
-        string key = !item.IsIdentified && item.Def.Identifiable == true && !string.IsNullOrEmpty(item.AppearanceKey)
-            ? item.AppearanceKey
-            : (item.Def.IconKey ?? SpriteKeys.Default);
-        return app.Textures.GetNamedFrame(sheet, key)
-            ?? app.Textures.GetNamedFrame(sheet, item.Def.IconKey ?? SpriteKeys.Default);
+    /// <summary>局内优先使用分配的底图，图鉴等静态预览直接使用定义帧。</summary>
+    /// <param name="app">图集与纹理服务。</param>
+    /// <param name="def">物品定义。</param>
+    /// <param name="appearanceKey">本局帧名，缺失时回退到定义帧。</param>
+    /// <returns>物品底图，不含鉴定角标。</returns>
+    public static Texture2D? ResolveDefIcon(GameApp app, ItemDef def, string? appearanceKey = null)
+    {
+        if (!app.Data.Database.Sprites.TryGet(def.SpriteSheetId ?? BaseVisualIds.ItemsSheet, out var sheet))
+            return null;
+        string key = def.IconKey ?? SpriteKeys.Default;
+        return appearanceKey != null && appearanceKey != key
+            ? app.Textures.GetNamedFrame(sheet, appearanceKey) ?? app.Textures.GetNamedFrame(sheet, key)
+            : app.Textures.GetNamedFrame(sheet, key);
     }
 
-    public static Texture2D? ResolveDefIcon(GameApp app, ItemDef def)
+    public static bool IsHidden(ItemDef def, bool identified) =>
+        !identified && (def.Identifiable == true ||
+            (def.Identifiable != false && def.Category is ItemCategories.Potion or ItemCategories.Scroll));
+
+    /// <summary>外观译名缺失时只显示未鉴定，避免通过提示或日志泄露真实效果。</summary>
+    /// <param name="app">当前本地化服务。</param>
+    /// <param name="def">物品定义。</param>
+    /// <param name="identified">实例或类型是否已鉴定。</param>
+    /// <param name="appearanceKey">当局底图帧名。</param>
+    /// <returns>当前可见名称的翻译键。</returns>
+    public static string NameKey(GameApp app, ItemDef def, bool identified, string? appearanceKey)
     {
-        string sheetId = def.SpriteSheetId ?? BaseVisualIds.ItemsSheet;
-        if (!app.Data.Database.Sprites.TryGet(sheetId, out var sheet))
-            return null;
-        return app.Textures.GetNamedFrame(sheet, def.IconKey ?? SpriteKeys.Default);
+        if (!IsHidden(def, identified)) return def.NameKey;
+        string key = $"appearance.{appearanceKey}";
+        return app.Text(key) == key ? "ui.bag.unidentified" : key;
     }
+
+    public static string RunNameKey(GameApp app, ItemDef def, RunIdentificationState state) =>
+        NameKey(app, def, def.Identified || state.IsTypeIdentified(def.Id), state.GetAppearanceKey(def.Id));
 
     public static int ResolveCornerIconIndex(ItemDef def) =>
         def.CornerIconKey is { } key
@@ -58,14 +75,7 @@ public static class ItemDisplayHelper
 
     public static string? ResolveCatalogHolderFrame(ItemDef def)
     {
-        if (ResolveCornerIconIndex(def) < 0) return null;
-        return def.Category switch
-        {
-            ItemCategories.Potion => SpriteKeys.HolderPotion,
-            ItemCategories.Scroll => SpriteKeys.HolderScroll,
-            ItemCategories.Ring => SpriteKeys.HolderRing,
-            _ => null
-        };
+        return def.Category == ItemCategories.Ring && ResolveCornerIconIndex(def) >= 0 ? SpriteKeys.HolderRing : null;
     }
 
     public static string? BuildSlotStatusBadge(ItemInstance item, bool isEquipped, out Color color) =>
@@ -98,16 +108,9 @@ public static class ItemDisplayHelper
 
     public static string ResolveDisplayName(GameApp app, ItemInstance item, bool includeCount = true)
     {
-        string baseName;
-        if (!item.IsIdentified && item.Def.Identifiable == true && !string.IsNullOrEmpty(item.AppearanceKey))
+        string baseName = app.Text(NameKey(app, item.Def, item.IsIdentified, item.AppearanceKey));
+        if (!IsHidden(item.Def, item.IsIdentified))
         {
-            string appKey = $"appearance.{item.AppearanceKey}";
-            string localized = app.Text(appKey);
-            baseName = localized == appKey ? app.Text(item.Def.NameKey) : localized;
-        }
-        else
-        {
-            baseName = app.Text(item.Def.NameKey);
             if (item.UpgradeLevel > 0) baseName += $" +{item.UpgradeLevel}";
             else if (item.UpgradeLevel < 0) baseName += $" {item.UpgradeLevel}";
         }

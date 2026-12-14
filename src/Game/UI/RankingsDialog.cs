@@ -1003,7 +1003,7 @@ public partial class RankingsDialog : Control
     {
         ItemDef? def = null;
         bool hasDef = !string.IsNullOrEmpty(snap.DefId) && _app.Data.Database.Items.TryGet(snap.DefId, out def);
-        string name = hasDef ? _app.Text(def!.NameKey)
+        string name = hasDef ? _app.Text(ItemDisplayHelper.NameKey(_app, def!, snap.IsIdentified, snap.AppearanceKey))
             : !string.IsNullOrEmpty(snap.DefId) ? snap.DefId : _app.Text("aspect.unknown");
         if (snap.UpgradeLevel > 0) name += $" +{snap.UpgradeLevel}";
         else if (snap.UpgradeLevel < 0) name += $" {snap.UpgradeLevel}";
@@ -1029,6 +1029,7 @@ public partial class RankingsDialog : Control
 
         var lines = new List<(string Source, object? Args)>
         {
+            hasDef && ItemDisplayHelper.IsHidden(def!, snap.IsIdentified) ? ("$ui.bag.unidentified_desc", null) :
             hasDef && !string.IsNullOrEmpty(def!.DescriptionKey)
                 ? ($"${def.DescriptionKey}", null)
                 : ("{name}", new { name = GameApp.EscapeRichTextLiteral(name) }),

@@ -12,6 +12,7 @@ using HelveticRolls.Core.Mods;
 using HelveticRolls.Core.Rankings;
 using HelveticRolls.Core.Save;
 using HelveticRolls.Core.Scripting;
+using HelveticRollsPixelDungeon.UI;
 
 namespace HelveticRollsPixelDungeon.Bootstrap;
 
@@ -246,7 +247,7 @@ public sealed class GameApp : IDisposable
         session.Events.Subscribe<ItemPickedUpEvent>(e =>
         {
             if (Data.Database.Items.TryGet(e.DefId, out var def)
-                && (def.Identifiable != true || session.IdentificationState.IsTypeIdentified(e.DefId)))
+                && !ItemDisplayHelper.IsHidden(def, def.Identified || session.IdentificationState.IsTypeIdentified(e.DefId)))
             {
                 Journal.RecordItemSeen(e.DefId);
                 SaveJournalSafe();
@@ -275,7 +276,9 @@ public sealed class GameApp : IDisposable
         session.Events.Subscribe<AlchemyCraftedEvent>(e =>
         {
             Journal.RecordAlchemyCrafted(e.OutputCount);
-            Journal.RecordItemSeen(e.OutputItemId);
+            if (Data.Database.Items.TryGet(e.OutputItemId, out var def)
+                && !ItemDisplayHelper.IsHidden(def, def.Identified || session.IdentificationState.IsTypeIdentified(e.OutputItemId)))
+                Journal.RecordItemSeen(e.OutputItemId);
             SaveJournalSafe();
         });
         session.Events.Subscribe<FloorChangedEvent>(e =>

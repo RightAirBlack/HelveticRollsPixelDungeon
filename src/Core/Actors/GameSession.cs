@@ -563,7 +563,8 @@ public sealed partial class GameSession : IDisposable
                 _ground.Remove(gi.ItemInstanceId);
                 Map.GroundItems.Remove(gi);
                 var ctx = new ItemUse(this, item, null, Map.BlockingActorAt(p) as Mob) { TargetPosition = p };
-                RunItemHooks(ctx, BehaviorTriggers.Shatter);
+                bool visible = Hero.FieldOfView.Contains(p);
+                if (RunItemHooks(ctx, BehaviorTriggers.Shatter) && visible) Identify(item);
                 Events.Publish(new SplashVisualEvent(p, "#88EEFF", 8));
                 Events.Publish(new ItemVisualActionEvent("env", item.Def.Id, "shatter", p, "shatter"));
             }

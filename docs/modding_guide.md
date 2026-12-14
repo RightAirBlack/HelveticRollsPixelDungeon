@@ -108,6 +108,8 @@ Mod 可以在 `sprites/*.json` 中为已有格子添加自己的帧名，物品�
 - 角色预览优先取 `base:idle`。动画名称仍为 `idle`，`animations.idle.frames` 保留整数播放序列。缺少待机命名帧时使用待机动画首帧。
 - 设施的 `default_frame` 和 `states.*.frame` 使用完整帧 ID，例如 `base:open`。状态名仍为 `open`。
 - 物品的 `corner_icon_key` 指定角标帧，例如 `base:potion_healing`。`corner_sprite_sheet_id` 默认为 `base:item_icons_sheet`。
+- `base:items_sheet` 的 `appearance_pools` 按 `potion`、`scroll`、`ring` 列出可随机分配的命名帧。每种普通药水或卷轴需要一个独立外观，译名键为 `appearance.<完整帧名>`。物品的 `icon_key` 保留给图鉴等固定预览。
+- 合剂或秘卷设置 `identifiable: true`，用 `identification_base_id` 引用普通款。两者共用鉴定进度，特殊款使用普通款外观帧名加 `_exotic` 的帧及译名。英雄的 `starting_known_items` 指定新局已知的物品 ID，不会向背包发放物品。
 - Buff 的 `icon_key` 指定图标帧，例如 `base:healing`。默认使用 `base:buff_icons` 和 `base:small_buff_icons`，设置 `sprite_sheet_id` 可让大小图标都使用自定义图集。
 - 地形按完整帧 ID 取图，例如 `base:floor`、`base:water_mask_3`。富文本可用 `[sprite sheet:base:sewers_terrain/base:floor]` 指定图集和帧。
 

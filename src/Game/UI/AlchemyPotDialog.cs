@@ -255,9 +255,12 @@ public partial class AlchemyPotDialog : Control
                 var outSlot = new ItemSlotControl(slotSide, Math.Max(2, scale - 1));
                 if (_app.Data.Database.Items.TryGet(recipe.OutputItemId, out var outDef))
                 {
-                    var tex = ItemDisplayHelper.ResolveDefIcon(_app, outDef);
-                    var corner = ItemDisplayHelper.ResolveCornerIconTexture(outDef.Id);
-                    string title = _app.Text(outDef.NameKey);
+                    var state = _session.IdentificationState;
+                    bool hidden = ItemDisplayHelper.IsHidden(outDef, outDef.Identified || state.IsTypeIdentified(outDef.Id));
+                    var tex = ItemDisplayHelper.ResolveDefIcon(_app, outDef, state.ResolveIconKey(outDef));
+                    var corner = hidden ? null : ItemDisplayHelper.ResolveCornerIconTexture(outDef.Id);
+                    string title = _app.Text(ItemDisplayHelper.RunNameKey(_app, outDef, state));
+                    string desc = hidden ? "$ui.bag.unidentified_desc" : $"${outDef.DescriptionKey}";
                     int previewCount = EstimatePreviewCount(recipe, outDef);
                     outSlot.BindCustomVisual(
                         tex,
@@ -268,7 +271,7 @@ public partial class AlchemyPotDialog : Control
                         clickable: true,
                         qtyBadge: previewCount > 1 ? previewCount.ToString() : null,
                         tooltip: title);
-                    outSlot.SlotPressed += () => OpenItemInfoModal(title, tex, corner, $"${outDef.DescriptionKey}", outDef.Id);
+                    outSlot.SlotPressed += () => OpenItemInfoModal(title, tex, corner, desc, outDef.Id);
                 }
                 else
                 {

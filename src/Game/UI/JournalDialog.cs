@@ -529,7 +529,8 @@ public partial class JournalDialog : Control
                 bool seen = unlockAll || progress.SeenItems.ContainsKey(def.Id);
                 int uses = progress.SeenItems.GetValueOrDefault(def.Id);
                 string? holderFrame = ItemDisplayHelper.ResolveCatalogHolderFrame(def);
-                Texture2D? cornerTex = ItemDisplayHelper.ResolveCornerIconTexture(def.Id);
+                Texture2D? cornerTex = seen || def.Category is not (ItemCategories.Potion or ItemCategories.Scroll)
+                    ? ItemDisplayHelper.ResolveCornerIconTexture(def.Id) : null;
                 Texture2D? baseTex = holderFrame != null
                     ? PixelUiFactory.GetTrimmedItemSheetFrame(holderFrame, 1)
                     : ItemDisplayHelper.ResolveDefIcon(_app, def);

@@ -96,6 +96,8 @@ public sealed record GameDatabase(
                 Check(DataCategories.Heroes, hero, source, $"starting_equipment[{i}]", DataCategories.Items, Items, hero.StartingEquipment[i]);
             for (int i = 0; i < hero.StartingInventory.Count; i++)
                 Check(DataCategories.Heroes, hero, source, $"starting_inventory[{i}]", DataCategories.Items, Items, hero.StartingInventory[i]);
+            for (int i = 0; i < hero.StartingKnownItems.Count; i++)
+                Check(DataCategories.Heroes, hero, source, $"starting_known_items[{i}]", DataCategories.Items, Items, hero.StartingKnownItems[i]);
             for (int i = 0; i < hero.QuickSlots.Count; i++)
                 if (hero.QuickSlots[i] is {} item)
                     Check(DataCategories.Heroes, hero, source, $"quick_slots[{i}]", DataCategories.Items, Items, item);
@@ -112,6 +114,8 @@ public sealed record GameDatabase(
         foreach (var item in Items)
         {
             var source = Items.SourceModId(item.Id);
+            if (item.IdentificationBaseId is { } regular)
+                Check(DataCategories.Items, item, source, "identification_base_id", DataCategories.Items, Items, regular);
             if (item.DefaultEnchantmentId is {} enchantment)
                 Check(DataCategories.Items, item, source, "default_enchantment_id", DataCategories.Enchantments, Enchantments, enchantment);
             foreach (var id in item.StatBonuses.Keys)

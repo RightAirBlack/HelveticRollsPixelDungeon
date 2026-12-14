@@ -93,7 +93,8 @@ public sealed partial class GameSession
         }
         else if (cat == ItemCategories.Scroll)
         {
-            Events.Publish(new ItemVisualActionEvent(Hero.Id, item.Def.Id, "read", Hero.Position, "read"));
+            string sound = item.Def.Id == BaseItemIds.ScrollRetribution ? "blast" : "read";
+            Events.Publish(new ItemVisualActionEvent(Hero.Id, item.Def.Id, "read", Hero.Position, sound));
         }
         else if (cat is ItemCategories.Stone or ItemCategories.Runestone)
         {
@@ -157,13 +158,16 @@ public sealed partial class GameSession
         }
 
         var context = new ItemUse(this, projectile, null, enemy) { TargetPosition = position };
+        bool visible = Hero.FieldOfView.Contains(position);
         bool hitEffect = enemy != null && RunItemHooks(context, BehaviorTriggers.ThrowHit);
 
         double returnTurns = projectile.ExtraNumber(ItemValueKeys.BoomerangReturnTurns);
         if (shatters)
         {
-            if (!hitEffect) RunItemHooks(context, BehaviorTriggers.Shatter);
-            RecordUse(projectile);
+            // 只有亲眼看到碎裂产生的效果才能认出药水，单纯摔碎瓶子不会揭示类型。
+            bool reacted = hitEffect || RunItemHooks(context, BehaviorTriggers.Shatter);
+            if (projectile.Def.Category != ItemCategories.Potion || projectile.IsIdentified || (visible && reacted))
+                RecordUse(projectile);
             if (projectile.Def.Category == ItemCategories.Potion)
             {
                 Events.Publish(new SplashVisualEvent(position, ResolvePotionSplashColor(projectile.Def.Id), 10));

@@ -38,7 +38,7 @@ public sealed class RankingsManager(string directory, ISaveStorage? storage = nu
             return Data;
         }
 
-        Data = SaveManager.DeserializeCompat<RankingsData>(_storage.ReadText(_path))
+        Data = JsonSerializer.Deserialize<RankingsData>(_storage.ReadText(_path), SaveManager.JsonOptions)
             ?? throw new InvalidDataException("Rankings file contains no data.");
         return Data;
     }
@@ -187,5 +187,5 @@ public sealed class RankingsManager(string directory, ISaveStorage? storage = nu
     private static RankingItemSnapshot ToSnapshot(ItemInstance item, EquipmentSlot? slot) =>
         new(slot, item.Def.Id, item.UpgradeLevel, item.Quantity,
             item.BlessedType, item.EnchantmentId, item.Charges, item.MaxCharges,
-            item.IsIdentified, item.BlessedTypeKnown);
+            item.IsIdentified, item.BlessedTypeKnown, item.AppearanceKey);
 }

@@ -179,9 +179,7 @@ public partial class StartSceneController : Control
     private void OpenDetails(SaveSlotInfo slot)
     {
         if (_details != null || _confirmation != null) return;
-        var metadata = new SaveGameData { SaveVersion = slot.SaveVersion, HeroId = slot.HeroId ?? "",
-            RegionId = slot.RegionId ?? "", LoadedMods = [.. slot.LoadedMods], Hero = null! };
-        var warnings = SaveManager.CheckCompatibility(metadata, _app.Data.LoadedMods);
+        var warnings = SaveManager.CheckCompatibility(slot.LoadedMods, _app.Data.LoadedMods);
         PixelRichText? warning = warnings.Count > 0 ? new PixelRichText() : null;
         warning?.SetRichText("$ui.slots.mod_warning", new
         {

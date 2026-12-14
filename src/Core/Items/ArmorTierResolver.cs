@@ -19,13 +19,6 @@ public static class ArmorTierResolver
         return KnownTier(armor.Id) ?? (int)Math.Clamp(((long)armor.StrengthRequirement - 8) / 2, 1, 5);
     }
 
-    public static int ResolveById(string? armorDefId, GameDatabase? db = null)
-    {
-        if (armorDefId != null && db != null && db.Items.TryGet(armorDefId, out var armor))
-            return Resolve(armor);
-        return KnownTier(armorDefId) ?? 0;
-    }
-
     private static int? KnownTier(string? id) => id switch
     {
         BaseItemIds.ClothArmor => 1,

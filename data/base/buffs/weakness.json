@@ -1,0 +1,8 @@
+{
+  "id": "base:weakness",
+  "name_key": "buffs.weakness.name",
+  "description_key": "buffs.weakness.description",
+  "default_duration": 20,
+  "is_negative": true,
+  "icon_key": "base:weakness"
+}

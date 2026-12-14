@@ -118,6 +118,8 @@ public sealed class CombatResolver(GameSession session, IScriptHookDispatcher? s
         int defense = Roll(target, armor, ItemValueKeys.DefenseMin, ItemValueKeys.DefenseMax);
         if (armor?.Augment == "defense") defense = (int)Math.Round(defense * 1.35);
         else if (armor?.Augment == "evasion") defense = (int)Math.Round(defense * 0.70);
+        if (attacker.Buffs.Any(b => b.Def.Id == BaseBuffIds.Weakness))
+            raw = (int)Math.Round(raw * (2d / 3d));
         int mitigated = Math.Max(0, raw - defense);
         if (FinalDamage(attacker, target, mitigated, kind) is not int damage) return;
         if (damage > 0)

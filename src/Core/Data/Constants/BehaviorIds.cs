@@ -16,6 +16,7 @@ public static class BehaviorIds
     public const string ApplyBuffOnUse = "apply_buff_on_use";
     public const string AugmentEquipment = "augment_equipment";
     public const string BlastVisible = "blast_visible";
+    public const string Retribution = "retribution";
     public const string Blazing = "blazing";
     public const string BleedingDot = "bleeding_dot";
     public const string Blink = "blink";

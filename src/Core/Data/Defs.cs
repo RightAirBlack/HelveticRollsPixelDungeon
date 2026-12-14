@@ -67,6 +67,7 @@ public sealed record HeroDef : ActorDef
     public ImmutableDictionary<string, double> PerLevelStats { get; init; } = ImmutableDictionary<string, double>.Empty;
     public ImmutableList<string> StartingEquipment { get; init; } = [];
     public ImmutableList<string> StartingInventory { get; init; } = [];
+    public ImmutableList<string> StartingKnownItems { get; init; } = [];
     // 数组下标是快捷栏槽位，null 表示空槽。
     [AllowNullElements]
     public ImmutableList<string?> QuickSlots { get; init; } = [];
@@ -116,6 +117,8 @@ public sealed record ItemDef : NamedDef
     public int BaseDurability { get; init; }
     public bool? Identifiable { get; init; }
     public bool Identified { get; init; }
+    /// <summary>合剂和秘卷共享对应普通物品的外观编号与鉴定进度。</summary>
+    public string? IdentificationBaseId { get; init; }
     public ImmutableDictionary<string, int> Aspects { get; init; } = ImmutableDictionary<string, int>.Empty;
     public bool Stackable { get; init; }
     public string? EquipSlot { get; init; }
@@ -208,6 +211,7 @@ public sealed record SpriteSheetDef : Def
     public bool HasFrame(string key) => Frames.ContainsKey(key) || Regions.ContainsKey(key);
 
     public ImmutableDictionary<string, int> Frames { get; init; } = ImmutableDictionary<string, int>.Empty;
+    public ImmutableDictionary<string, ImmutableList<string>> AppearancePools { get; init; } = ImmutableDictionary<string, ImmutableList<string>>.Empty;
     public ImmutableDictionary<string, SpriteAnimation> Animations { get; init; } = ImmutableDictionary<string, SpriteAnimation>.Empty;
 }
 

@@ -21,6 +21,7 @@
     "base:accuracy": 2,
     "base:evasion": 1
   },
+  "starting_known_items": ["base:potion_healing", "base:scroll_identify"],
   "starting_equipment": [
     "base:worn_shortsword",
     "base:cloth_armor"

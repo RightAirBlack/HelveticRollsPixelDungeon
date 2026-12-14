@@ -116,7 +116,7 @@ public abstract partial class WndInfo : Control
 
     protected void SetItemIcon(ItemInstance item)
     {
-        _iconRect.BindItem(item);
+        _iconRect.BindItemDetail(item);
         _iconRect.Visible = _iconRect.HasTexture;
     }
 }

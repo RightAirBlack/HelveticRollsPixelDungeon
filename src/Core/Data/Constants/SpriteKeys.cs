@@ -3,6 +3,7 @@ namespace HelveticRolls.Core.Data;
 /// <summary>精灵图集的动画名、命名帧和动态帧名前缀。</summary>
 public static class SpriteKeys
 {
+    public const string ExoticAppearanceSuffix = "_exotic";
     public const string HolderWeapon = DataCategories.BasePrefix + "holder_weapon";
     public const string HolderArmor = DataCategories.BasePrefix + "holder_armor";
     public const string HolderMissile = DataCategories.BasePrefix + "holder_missile";

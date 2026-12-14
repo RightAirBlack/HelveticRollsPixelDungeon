@@ -27,7 +27,6 @@ public sealed partial class GameSession
             Time = Hero.Time,
             TickRemainder = Hero.TickRemainder,
             JustMoved = _heroJustMoved,
-            HungerStage = Hero.HungerStage,
             BaseStats = new Dictionary<string, double>(Hero.Stats.ExportBaseValues(), StringComparer.Ordinal),
             Modifiers = [.. Hero.Stats.ExportModifiers().Select(m => new SavedStatModifier(m.SourceId, m.StatId, m.Operation, m.Value, m.Priority))],
             Buffs = [.. Hero.Buffs.Select(b => new SavedBuff(b.Def.Id, b.Remaining, b.Age, MissileBleeding.GetLevel(b)))],
@@ -96,21 +95,20 @@ public sealed partial class GameSession
     /// <param name="inventory">英雄背包。地面容器没有英雄归属，不恢复装备或快捷栏。</param>
     /// <param name="destination">本层所属容器。</param>
     /// <param name="items">本层直接成员。</param>
-    /// <param name="version">存档版本。</param>
-    private void RestoreContents(Inventory? inventory, Bag destination, List<SavedItem> items, int version)
+    private void RestoreContents(Inventory? inventory, Bag destination, List<SavedItem> items)
     {
         foreach (var saved in items)
         {
             if (Database.Items[saved.DefId].IsDeveloper) continue;
-            var item = RestoreItem(saved, version);
+            var item = RestoreItem(saved);
             if (inventory == null) destination.Insert(item);
             else inventory.RestoreItem(destination, item, saved.EquippedSlot);
             if (saved.Bag != null)
-                RestoreContents(inventory, item.Bag!, saved.Bag.Items, version);
+                RestoreContents(inventory, item.Bag!, saved.Bag.Items);
         }
     }
 
-    private ItemInstance RestoreItem(SavedItem saved, int version)
+    private ItemInstance RestoreItem(SavedItem saved)
     {
         var item = new ItemInstance(saved.Id, Database.Items[saved.DefId], saved.Quantity)
         {
@@ -121,32 +119,18 @@ public sealed partial class GameSession
             if (item.Bag == null) throw new InvalidDataException($"Missing bag definition for {saved.DefId}.");
             item.Bag = new Bag(saved.Bag.Rules, item);
         }
-        if (version < 2 && saved.IsIdentified) IdentificationState.IdentifyType(saved.DefId);
-        if (version >= 2)
-        {
-            item.BlessedType = saved.BlessedType;
-            item.BlessedTypeKnown = saved.BlessedTypeKnown;
-            item.EnchantmentId = saved.EnchantmentId;
-            item.Charges = saved.Charges;
-            item.MaxCharges = saved.MaxCharges;
-            item.PartialCharge = saved.PartialCharge;
-            item.Durability = saved.Durability;
-            item.MaxDurability = saved.MaxDurability;
-            if (item.IsMissile)
-            {
-                item.MaxDurability = 100f;
-                if (saved.MaxDurability <= 0) item.Durability = 100f;
-                else if (saved.MaxDurability <= item.Def.BaseDurability && saved.MaxDurability != 100f)
-                    item.Durability = Math.Clamp(saved.Durability / saved.MaxDurability, 0f, 1f) * 100f;
-            }
-            item.Augment = saved.Augment;
-            item.FuseRemaining = saved.FuseRemaining;
-            if (saved.Aspects != null)
-            {
-                item.Aspects.Clear();
-                foreach (var (key, value) in saved.Aspects) item.Aspects[AspectExtensions.Parse(key)] = value;
-            }
-        }
+        item.BlessedType = saved.BlessedType;
+        item.BlessedTypeKnown = saved.BlessedTypeKnown;
+        item.EnchantmentId = saved.EnchantmentId;
+        item.Charges = saved.Charges;
+        item.MaxCharges = saved.MaxCharges;
+        item.PartialCharge = saved.PartialCharge;
+        item.Durability = saved.Durability;
+        item.MaxDurability = saved.MaxDurability;
+        item.Augment = saved.Augment;
+        item.FuseRemaining = saved.FuseRemaining;
+        item.Aspects.Clear();
+        foreach (var (key, value) in saved.Aspects) item.Aspects[AspectExtensions.Parse(key)] = value;
         return item;
     }
 
@@ -276,11 +260,17 @@ public sealed partial class GameSession
         ArgumentNullException.ThrowIfNull(database);
         ArgumentNullException.ThrowIfNull(localization);
 
+        if (save.SaveVersion != SaveConstants.CurrentSaveVersion)
+            throw new InvalidDataException($"Unsupported save version: {save.SaveVersion}.");
+        if (save.Hero.Inventory.QuickSlots.Length != Inventory.QuickSlotCount ||
+            save.Hero.Inventory.QuickSlotPlaceholders.Length != Inventory.QuickSlotCount)
+            throw new InvalidDataException("Invalid quick slot count.");
+
         var session = new GameSession(true, database, localization, save.Seed, save.RegionId,
             behaviors, events, generators, scriptHooks, save.IsDeveloperMode)
         {
             IsInvincible = save.IsDeveloperMode && save.IsInvincible,
-            // 工具实例按固定编号重新发放，单独恢复仍在注册表中的选择，兼容旧档和卸载的 Mod。
+            // 工具实例按固定编号重新发放，单独恢复仍在注册表中的选择。
             DeveloperMobId = save.IsDeveloperMode && save.DeveloperMobId is { } id && database.Mobs.TryGet(id, out _) ? id : null,
             DeveloperTerrain = save.IsDeveloperMode && save.DeveloperTerrain is { } tile && Enum.IsDefined(tile) ? tile : null
         };
@@ -302,35 +292,28 @@ public sealed partial class GameSession
                 TickRemainder = save.Hero.TickRemainder
             };
             hero.AlchemyEnergy = save.AlchemyEnergy;
-            if (save.IdentificationState is {} knowledge) session.IdentificationState.RestoreSnapshot(knowledge);
-            if (save.RunStats is {} stats)
-            {
-                session.RunStats.DeepestFloor = Math.Max(1, stats.DeepestFloor);
-                session.RunStats.EnemiesSlain = stats.EnemiesSlain;
-                session.RunStats.BossesSlain = stats.BossesSlain;
-                session.RunStats.GoldCollected = stats.GoldCollected;
-                session.RunStats.FoodEaten = stats.FoodEaten;
-                session.RunStats.ItemsCrafted = stats.ItemsCrafted;
-                session.RunStats.DeathCauseId = stats.DeathCauseId;
-                session.RunStats.DeathCauseKind = stats.DeathCauseKind;
-            }
-            else
-            {
-                session.RunStats.DeepestFloor = Math.Max(1, save.Depth);
-            }
+            session.IdentificationState.RestoreSnapshot(save.IdentificationState);
+            var stats = save.RunStats;
+            session.RunStats.DeepestFloor = stats.DeepestFloor;
+            session.RunStats.EnemiesSlain = stats.EnemiesSlain;
+            session.RunStats.BossesSlain = stats.BossesSlain;
+            session.RunStats.GoldCollected = stats.GoldCollected;
+            session.RunStats.FoodEaten = stats.FoodEaten;
+            session.RunStats.ItemsCrafted = stats.ItemsCrafted;
+            session.RunStats.DeathCauseId = stats.DeathCauseId;
+            session.RunStats.DeathCauseKind = stats.DeathCauseKind;
             session._heroJustMoved = save.Hero.JustMoved;
             RestoreStatsAndBuffs(hero, save.Hero.BaseStats, save.Hero.Modifiers, save.Hero.Buffs, database);
 
             if (save.Hero.Inventory.Capacity <= 0)
-                throw new InvalidDataException("Missing backpack capacity. Start a new game with the current save format.");
+                throw new InvalidDataException("Invalid backpack capacity.");
             hero.Inventory.RestoreBackpack(save.Hero.Inventory.Capacity);
-            session.RestoreContents(hero.Inventory, hero.Inventory.Backpack, save.Hero.Inventory.Items, save.SaveVersion);
+            session.RestoreContents(hero.Inventory, hero.Inventory.Backpack, save.Hero.Inventory.Items);
             session.Hero = hero;
-            hero.ChangeHunger(0, announce: false);
             if (session.IsDeveloperMode) session.GrantDeveloperTools();
             for (int i = 0; i < save.Hero.Inventory.QuickSlots.Length; i++)
             {
-                var placeholder = save.Hero.Inventory.QuickSlotPlaceholders?.ElementAtOrDefault(i);
+                var placeholder = save.Hero.Inventory.QuickSlotPlaceholders[i];
                 hero.Inventory.RestoreQuickSlot(i, save.Hero.Inventory.QuickSlots[i],
                     placeholder != null && database.Items.TryGet(placeholder, out var def) && !def.IsDeveloper && def.CanQuickSlot ? placeholder : null);
             }
@@ -361,16 +344,16 @@ public sealed partial class GameSession
                 foreach (var gi in sf.GroundItems)
                 {
                     if (database.Items[gi.Item.DefId].IsDeveloper) continue;
-                    var item = session.RestoreItem(gi.Item, save.SaveVersion);
+                    var item = session.RestoreItem(gi.Item);
                     if (gi.Item.Bag != null)
-                        session.RestoreContents(null, item.Bag!, gi.Item.Bag.Items, save.SaveVersion);
+                        session.RestoreContents(null, item.Bag!, gi.Item.Bag.Items);
                     session._ground[gi.ItemInstanceId] = item;
                     map.GroundItems.Add(new GroundItem(gi.ItemInstanceId, gi.Position));
                 }
 
                 var floor = new Floor(map) { PausedAt = sf.PausedAt };
                 foreach (var b in sf.PendingBoomerangs.Where(b => !database.Items[b.Item.DefId].IsDeveloper))
-                    floor.PendingBoomerangs.Add((session.RestoreItem(b.Item, save.SaveVersion), b.From, b.TurnsLeft));
+                    floor.PendingBoomerangs.Add((session.RestoreItem(b.Item), b.From, b.TurnsLeft));
                 foreach (var sm in sf.Mobs)
                 {
                     var mob = new Mob(session, database.Mobs[sm.DefId], sm.Id)
@@ -393,7 +376,7 @@ public sealed partial class GameSession
                     if (!map.TryPlaceActor(mob, sm.Position))
                         throw new InvalidOperationException($"Could not restore mob {sm.Id} at {sm.Position}.");
                     mob.AttachedMissiles.AddRange(sm.AttachedMissiles.Where(i => !database.Items[i.DefId].IsDeveloper)
-                        .Select(i => session.RestoreItem(i, save.SaveVersion)));
+                        .Select(i => session.RestoreItem(i)));
                     floor.Mobs.Add(mob);
                 }
                 // 先放置整层角色再按实例 ID 还原仇恨，目标可能排在追击者之后。
@@ -404,16 +387,13 @@ public sealed partial class GameSession
                     if (sm.CurrentTargetId is { } targetId) mob.CurrentTarget = actors.GetValueOrDefault(targetId);
                     if (sm.RecentlyAttackedById is { } attackerId) mob.RecentlyAttackedBy = actors.GetValueOrDefault(attackerId);
                 }
-                if (sf.Blobs != null)
+                foreach (var sb in sf.Blobs)
                 {
-                    foreach (var sb in sf.Blobs)
-                    {
-                        if (sb.Cells == null || sb.Cells.Count == 0) continue;
-                        var blob = new Blob($"blob:{sf.Depth}:{sb.BlobTypeId}:{session.NextSerial()}", sb.BlobTypeId, session);
-                        foreach (var cell in sb.Cells)
-                            blob.Seed(map, cell.Cell, cell.Volume);
-                        floor.Blobs[sb.BlobTypeId] = blob;
-                    }
+                    if (sb.Cells.Count == 0) continue;
+                    var blob = new Blob($"blob:{sf.Depth}:{sb.BlobTypeId}:{session.NextSerial()}", sb.BlobTypeId, session);
+                    foreach (var cell in sb.Cells)
+                        blob.Seed(map, cell.Cell, cell.Volume);
+                    floor.Blobs[sb.BlobTypeId] = blob;
                 }
                 session._floors.Add(sf.Depth, floor);
             }

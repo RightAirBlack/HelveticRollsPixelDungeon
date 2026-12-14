@@ -1453,12 +1453,12 @@ public partial class DungeonSceneController : Control
         _subscriptions.Add(_session.Events.Subscribe<AlchemyCraftedEvent>(e =>
         {
             if (_app.Data.Database.Items.TryGet(e.OutputItemId, out var def))
-                AppendLog("$log.alchemy_crafted", new { item = $"${def.NameKey}", count = e.OutputCount });
+                AppendLog("$log.alchemy_crafted", new { item = $"${ItemDisplayHelper.RunNameKey(_app, def, _session.IdentificationState)}", count = e.OutputCount });
         }));
         _subscriptions.Add(_session.Events.Subscribe<ItemEnergizedEvent>(e =>
         {
             if (_app.Data.Database.Items.TryGet(e.ItemDefId, out var def))
-                AppendLog("$log.alchemy_energized", new { item = $"${def.NameKey}", energy = e.EnergyGained });
+                AppendLog("$log.alchemy_energized", new { item = $"${ItemDisplayHelper.RunNameKey(_app, def, _session.IdentificationState)}", energy = e.EnergyGained });
         }));
         _subscriptions.Add(_session.Events.Subscribe<EnchantmentTriggeredEvent>(e =>
         {
@@ -1616,7 +1616,7 @@ public partial class DungeonSceneController : Control
                     : null;
 
                 BadgeEntry? strengthBadge = null;
-                bool showCorner = item.IsIdentified || item.Def.Identifiable != true;
+                bool showCorner = !ItemDisplayHelper.IsHidden(item.Def, item.IsIdentified);
                 Texture2D? cornerTex = showCorner ? ItemDisplayHelper.ResolveCornerIconTexture(item.Def.Id) : null;
                 if (cornerTex != null)
                 {
@@ -1650,14 +1650,11 @@ public partial class DungeonSceneController : Control
                 var greyTint = new Color(0.55f, 0.55f, 0.55f, 0.45f);
                 slotUi.ItemSprite.BindPlainTexture(ResolvePlaceholderIcon(placeholderDef), greyTint, trim: true);
                 slotUi.Badges.Clear();
-                bool showCorner = placeholderDef.Identified
-                    || placeholderDef.Identifiable != true
-                    || _session.IdentificationState.IsTypeIdentified(placeholderDef.Id);
+                bool showCorner = !ItemDisplayHelper.IsHidden(placeholderDef,
+                    placeholderDef.Identified || _session.IdentificationState.IsTypeIdentified(placeholderDef.Id));
                 Texture2D? cornerTex = showCorner ? ItemDisplayHelper.ResolveCornerIconTexture(placeholderDef.Id) : null;
                 slotUi.Badges.SetTopRightIcon(cornerTex, greyTint);
-                string defName = placeholderDef.Identifiable == true && !_session.IdentificationState.IsTypeIdentified(placeholderDef.Id)
-                    ? _app.Text("ui.bag.unidentified")
-                    : _app.Text(placeholderDef.NameKey);
+                string defName = _app.Text(ItemDisplayHelper.RunNameKey(_app, placeholderDef, _session.IdentificationState));
                 slotUi.Button.TooltipText = FormatActionTooltip(defName, slotAction);
             }
             else
@@ -1756,19 +1753,8 @@ public partial class DungeonSceneController : Control
         GetViewport().SetInputAsHandled();
     }
 
-    private Texture2D? ResolvePlaceholderIcon(ItemDef def)
-    {
-        string sheetId = def.SpriteSheetId ?? BaseVisualIds.ItemsSheet;
-        if (!_app.Data.Database.Sprites.TryGet(sheetId, out var sheet))
-            return null;
-
-        bool identified = def.Identified || def.Identifiable != true || _session.IdentificationState.IsTypeIdentified(def.Id);
-        string key = !identified
-            ? (_session.IdentificationState.GetAppearanceKey(def.Id) ?? def.IconKey ?? SpriteKeys.Default)
-            : (def.IconKey ?? SpriteKeys.Default);
-        return _app.Textures.GetNamedFrame(sheet, key)
-            ?? _app.Textures.GetNamedFrame(sheet, def.IconKey ?? SpriteKeys.Default);
-    }
+    private Texture2D? ResolvePlaceholderIcon(ItemDef def) =>
+        ItemDisplayHelper.ResolveDefIcon(_app, def, _session.IdentificationState.ResolveIconKey(def));
 
     private void HandleQuickSlotLeftClick(int index)
     {
@@ -1926,9 +1912,7 @@ public partial class DungeonSceneController : Control
     /// <summary>原版拾取抛物线飞向背包按钮动画。</summary>
     private void PlayPickupFlightAnimation(ItemInstance item, GridPoint worldCell)
     {
-        string sid = item.Def.SpriteSheetId ?? BaseVisualIds.ItemsSheet;
-        if (!_app.Data.Database.Sprites.TryGet(sid, out var sheet)) return;
-        var tex = _app.Textures.GetNamedFrame(sheet, item.Def.IconKey ?? SpriteKeys.Default);
+        var tex = ItemDisplayHelper.ResolveItemIcon(_app, item);
         if (tex == null) return;
 
         Vector2 startScreen = _renderer.GridToScreenPosition(worldCell);

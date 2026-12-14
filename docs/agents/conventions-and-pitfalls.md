@@ -45,11 +45,11 @@
 - **动画锁与自动行动分离**：不要把 `IsVisualTimelineBusy` 混入 `DungeonInputController.IsUiBlocking`，否则 `_Process` 会把飞行期间当成弹窗阻塞并中断自动寻路或睡眠；应使用独立的 `IsAnimationBlocking` 仅在 `_UnhandledInput` 和即时指令入口处拦截新输入。
 - **音频与附魔事件判断细节**：`AudioManager` 在监听英雄 `BuffChangedEvent` 时，必须先查 `BuffDef.IsNegative` 再播放 `"debuff"`（避免回血、疾行、护盾等正面 Buff 误播负面音效）；`DungeonRenderer.OnEnchantmentTriggered` 检查武器附魔的事件类型为 `ev.Kind == "weapon_enchant"`（而非 `"weapon"`）。
 
-### 数据驱动、种子与存档兼容
+### 数据驱动、种子与存档
 
 - **先核对 JSON `behavior` 再写 Core 逻辑**：改造物品效果前务必检查 `data/base/items/*.json` 实际绑定的 `behavior`（防止旧占位绑定如误指向 `upgrade_equipment`、`divination`、`identify_item`、`base:haste` 等导致逻辑错位）。
 - **统一种子格式**：所有种子展示、录入与解析统一使用原版 26 进制 9 位大写格式 `XXX-XXX-XXX`（`DungeonSeed`，总空间 `5_429_503_678_976L`，随机生成跳过元音 `AEIOU`）。
-- **存档字段向后兼容**：新增存档字段（如 `SavedItem.Augment`、`SavedItem.FuseRemaining`、`SavedFloor.Blobs`）必须保留安全默认值，确保旧槽位 JSON 可直接反序列化。
+- **存档格式** 统一使用版本 1。存取两端按当前结构读写完整快照，不迁移旧档或推算缺失字段。
 
 ### 历史遗留与日常 API
 

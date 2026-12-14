@@ -238,6 +238,12 @@
       "max_depth": 5
     },
     {
+      "item_id": "base:scroll_retribution",
+      "weight": 1,
+      "min_depth": 1,
+      "max_depth": 5
+    },
+    {
       "item_id": "base:scroll_terror",
       "weight": 1,
       "min_depth": 1,

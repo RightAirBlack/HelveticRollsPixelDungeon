@@ -46,7 +46,7 @@ public sealed class ItemInstance
         get => _identified || Identification?.IsTypeIdentified(Def.Id) == true;
         internal set => _identified = value;
     }
-    public string? AppearanceKey => IsIdentified ? Def.IconKey : Identification?.GetAppearanceKey(Def.Id) ?? Def.IconKey;
+    public string? AppearanceKey => Identification?.ResolveIconKey(Def, IsIdentified) ?? Def.IconKey;
     public BlessedType BlessedType { get; internal set; }
     public bool BlessedTypeKnown { get; internal set; }
     public string? EnchantmentId { get; internal set; }

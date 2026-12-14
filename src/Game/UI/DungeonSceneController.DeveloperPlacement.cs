@@ -324,7 +324,8 @@ public partial class DungeonSceneController
                     && !def.Id.Contains(query, StringComparison.OrdinalIgnoreCase))
                     continue;
 
-                var icon = InfoSprites.Item(_app, def);
+                var icon = PixelUiFactory.GetTrimmedTexture(ItemDisplayHelper.ResolveDefIcon(
+                    _app, def, _session.IdentificationState.ResolveIconKey(def)));
                 AddItemSprite(grid, def, icon, name + "\n" + def.Id, () => InspectSpawnItem(item, def, icon, name));
             }
             error.Visible = grid.GetChildCount() == 0;

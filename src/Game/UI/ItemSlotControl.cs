@@ -164,7 +164,7 @@ public partial class ItemSlotControl : Control
         }
 
         BadgeEntry? extraBadge = null;
-        bool showCorner = item.IsIdentified || item.Def.Identifiable != true;
+        bool showCorner = !ItemDisplayHelper.IsHidden(item.Def, item.IsIdentified);
         Texture2D? cornerTex = showCorner ? ItemDisplayHelper.ResolveCornerIconTexture(item.Def.Id) : null;
         if (cornerTex != null)
         {
@@ -235,7 +235,7 @@ public partial class ItemSlotControl : Control
             : null;
 
         BadgeEntry? extraBadge = null;
-        bool showCorner = hasDef && (snap.IsIdentified || def!.Identifiable != true);
+        bool showCorner = hasDef && !ItemDisplayHelper.IsHidden(def!, snap.IsIdentified);
         Texture2D? cornerTex = showCorner ? ItemDisplayHelper.ResolveCornerIconTexture(snap.DefId) : null;
         if (cornerTex != null)
         {

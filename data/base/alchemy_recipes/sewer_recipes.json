@@ -63,7 +63,7 @@
     "id": "base:craft_scroll_psionic_blast",
     "category": "exotic_scroll",
     "ingredients": [
-      "base:scroll_terror"
+      "base:scroll_retribution"
     ],
     "energy_cost": 6,
     "output_item_id": "base:scroll_psionic_blast",

@@ -11,7 +11,8 @@
   "sprite_sheet_id": "base:items_sheet",
   "icon_key": "base:scroll_anti_magic",
   "stackable": true,
-  "identified": true,
+  "identifiable": true,
+  "identification_base_id": "base:scroll_remove_curse",
   "behaviors": [
     {
       "behavior_id": "apply_buff_on_use",

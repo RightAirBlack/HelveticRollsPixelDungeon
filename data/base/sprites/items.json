@@ -1,6 +1,23 @@
 [
   {
     "id": "base:items_sheet",
+    "appearance_pools": {
+      "potion": [
+        "base:potion_crimson", "base:potion_amber", "base:potion_jade", "base:potion_azure",
+        "base:potion_violet", "base:potion_magenta", "base:potion_silver", "base:potion_golden",
+        "base:potion_indigo", "base:potion_charcoal", "base:potion_ivory", "base:potion_bistre"
+      ],
+      "scroll": [
+        "base:scroll_kaunan", "base:scroll_sowilo", "base:scroll_laguz", "base:scroll_yngvi",
+        "base:scroll_gyfu", "base:scroll_raido", "base:scroll_isaz", "base:scroll_mannaz",
+        "base:scroll_naudhiz", "base:scroll_berkanan", "base:scroll_odal", "base:scroll_tiwaz"
+      ],
+      "ring": [
+        "base:ring_ruby", "base:ring_emerald", "base:ring_sapphire", "base:ring_amethyst",
+        "base:ring_topaz", "base:ring_onyx", "base:ring_diamond", "base:ring_tourmaline",
+        "base:ring_quartz", "base:ring_garnet", "base:ring_agate", "base:ring_opal"
+      ]
+    },
     "texture_path": "res://assets/sprites/items.png",
     "frame_width": 16,
     "frame_height": 16,
@@ -130,6 +147,7 @@
       "base:scroll_magic_mapping": [7, 18],
       "base:scroll_recharging": [4, 18],
       "base:scroll_lullaby": [6, 18],
+      "base:scroll_retribution": [9, 18],
       "base:scroll_terror": [10, 18],
       "base:scroll_transmutation": [11, 18],
       "base:scroll_enchantment": [0, 19],
@@ -187,6 +205,30 @@
       "base:scroll_berkanan": [9, 18],
       "base:scroll_odal": [10, 18],
       "base:scroll_tiwaz": [11, 18],
+      "base:potion_crimson_exotic": [0, 22],
+      "base:potion_amber_exotic": [1, 22],
+      "base:potion_jade_exotic": [3, 22],
+      "base:potion_azure_exotic": [5, 22],
+      "base:potion_violet_exotic": [4, 22],
+      "base:potion_magenta_exotic": [7, 22],
+      "base:potion_silver_exotic": [10, 22],
+      "base:potion_golden_exotic": [2, 22],
+      "base:potion_indigo_exotic": [6, 22],
+      "base:potion_charcoal_exotic": [9, 22],
+      "base:potion_ivory_exotic": [11, 22],
+      "base:potion_bistre_exotic": [8, 22],
+      "base:scroll_kaunan_exotic": [0, 19],
+      "base:scroll_sowilo_exotic": [1, 19],
+      "base:scroll_laguz_exotic": [2, 19],
+      "base:scroll_yngvi_exotic": [3, 19],
+      "base:scroll_gyfu_exotic": [4, 19],
+      "base:scroll_raido_exotic": [5, 19],
+      "base:scroll_isaz_exotic": [6, 19],
+      "base:scroll_mannaz_exotic": [7, 19],
+      "base:scroll_naudhiz_exotic": [8, 19],
+      "base:scroll_berkanan_exotic": [9, 19],
+      "base:scroll_odal_exotic": [10, 19],
+      "base:scroll_tiwaz_exotic": [11, 19],
       "base:ring_ruby": [1, 14],
       "base:ring_emerald": [3, 14],
       "base:ring_sapphire": [7, 14],
@@ -510,6 +552,7 @@
       "base:scroll_magic_mapping": [7, 2],
       "base:scroll_recharging": [4, 2],
       "base:scroll_lullaby": [6, 2],
+      "base:scroll_retribution": [9, 2],
       "base:scroll_terror": [10, 2],
       "base:scroll_transmutation": [11, 2],
       "base:scroll_enchantment": [0, 3],

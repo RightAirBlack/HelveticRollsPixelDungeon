@@ -10,7 +10,8 @@
 - **领域视觉/音效事件**：`src/Core/Events/DungeonEvents.cs` 以纯 C# 事件向表现层广播投射物、光束、锥区、附魔、爆炸、Buff 变更等表现信号，保持 Core 与 Godot 解耦。
 - **战斗与饥饿**：
   - `src/Core/Combat/CombatResolver.cs` 负责命中、闪避、减伤及 SPD 伏击（Surprise Attack，必中）。
-  - `Hero.HungerStage` 由饥饿 Buff 推导。饱腹时不挂效果，饥饿与饥肠辘辘互斥，仅后者阻断自然恢复并扣血。读档按饱食度补齐效果，净化保留饥饿计时。
+  - `Hero.HungerStage` 由饥饿 Buff 推导。饱腹时不挂效果，饥饿与饥肠辘辘互斥，仅后者阻断自然恢复并扣血。读档直接恢复效果和计时，净化保留饥饿计时。
+  - `RunIdentificationState` 按地牢种子独立打乱药水与卷轴外观。存档记录普通款映射和已知类型，合剂和秘卷由对应普通款推导。鉴定后保留底图，图鉴始终按定义配图。
 - **物品与背包**：`src/Core/Items/Inventory.cs`、`LootRoller.cs`。装备槽位使用 `EquipmentSlot.Weapon` / `EquipmentSlot.Armor`，读取接口为 `hero.Inventory.Equipped(EquipmentSlot.Armor)`。
 
 ## 世界、视野、弹道与寻路（`src/Core/World/`）

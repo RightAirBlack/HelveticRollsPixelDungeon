@@ -13,14 +13,14 @@ namespace HelveticRolls.Core.Save;
 /// <summary>当前存档数据格式版本号。结构发生不兼容变更时递增此常量。</summary>
 public static class SaveConstants
 {
-    public const int CurrentSaveVersion = 3;
+    public const int CurrentSaveVersion = 1;
     public const int MaxSlots = 4;
 }
 
 /// <summary>记录开局/存档时已启用的 Mod ID 与版本，用于读档兼容性校验。</summary>
 public sealed record SavedModRef(string Id, string Version);
 
-/// <summary>读档时的结构化告警（例如存档版本较新/较旧、原 Mod 缺失或版本变化）。</summary>
+/// <summary>读档时的 Mod 缺失或版本变化告警。</summary>
 public sealed record SaveWarning(string Code, string Message, string? ModId = null, string? ExpectedVersion = null,
     string? ActualVersion = null);
 
@@ -56,10 +56,10 @@ public sealed record SavedStatModifier(string SourceId, string StatId, StatOpera
 public sealed record SavedBuff(string DefId, int Remaining, int Age, float? BleedLevel = null);
 
 public sealed record SavedItem(string Id, string DefId, int Quantity, int UpgradeLevel, bool IsIdentified,
-    EquipmentSlot? EquippedSlot = null, BlessedType BlessedType = BlessedType.Normal, bool BlessedTypeKnown = false,
-    string? EnchantmentId = null, int Charges = 0, int MaxCharges = 0, double PartialCharge = 0,
-    float Durability = 0, float MaxDurability = 0, Dictionary<string, int>? Aspects = null,
-    string? Augment = null, int FuseRemaining = 0, SavedBag? Bag = null);
+    EquipmentSlot? EquippedSlot, BlessedType BlessedType, bool BlessedTypeKnown,
+    string? EnchantmentId, int Charges, int MaxCharges, double PartialCharge,
+    float Durability, float MaxDurability, Dictionary<string, int> Aspects,
+    string? Augment, int FuseRemaining, SavedBag? Bag);
 
 public sealed record SavedBag(BagDef Rules, List<SavedItem> Items);
 
@@ -68,20 +68,7 @@ public sealed record SavedBlob(string BlobTypeId, List<SavedBlobCell> Cells);
 
 public sealed record SavedIdentificationState(Dictionary<string, string> Appearances, HashSet<string> IdentifiedTypes);
 
-public sealed record SavedInventory(int Capacity, List<SavedItem> Items, string?[] QuickSlots, string?[]? QuickSlotPlaceholders = null)
-{
-    /// <summary>槽位预览可跨袋查找装备，无须创建游戏会话。</summary>
-    /// <returns>主包及子袋内的全部物品快照。</returns>
-    public IEnumerable<SavedItem> AllItems()
-    {
-        foreach (var item in Items)
-        {
-            yield return item;
-            if (item.Bag != null)
-                foreach (var child in item.Bag.Items) yield return child;
-        }
-    }
-}
+public sealed record SavedInventory(int Capacity, List<SavedItem> Items, string?[] QuickSlots, string?[] QuickSlotPlaceholders);
 
 public sealed record SavedHero
 {
@@ -90,7 +77,6 @@ public sealed record SavedHero
     public double Time { get; init; }
     public double TickRemainder { get; init; }
     public bool JustMoved { get; init; }
-    public HungerStage HungerStage { get; init; }
     public Dictionary<string, double> BaseStats { get; init; } = new(StringComparer.Ordinal);
     public List<SavedStatModifier> Modifiers { get; init; } = [];
     public List<SavedBuff> Buffs { get; init; } = [];
@@ -177,7 +163,7 @@ public sealed record SaveGameData
     public bool IsInvincible { get; init; }
     public string? DeveloperMobId { get; init; }
     public TerrainType? DeveloperTerrain { get; init; }
-    [JsonPropertyName("save_version")]
+    [JsonPropertyName("save_version"), JsonRequired]
     public int SaveVersion { get; init; } = SaveConstants.CurrentSaveVersion;
 
     [JsonPropertyName("saved_at")]
@@ -186,11 +172,8 @@ public sealed record SaveGameData
     [JsonPropertyName("hero_id")]
     public required string HeroId { get; init; }
 
-    // An explicitly saved tier of zero overrides the legacy equipment lookup.
-    internal int? SavedArmorTier { get; private init; }
-
-    [JsonPropertyName("armor_tier")]
-    public int ArmorTier { get => SavedArmorTier ?? 0; init => SavedArmorTier = value; }
+    [JsonPropertyName("armor_tier"), JsonRequired]
+    public int ArmorTier { get; init; }
 
     [JsonPropertyName("hp")]
     public int Hp { get; init; }
@@ -221,8 +204,8 @@ public sealed record SaveGameData
 
     public long Seed { get; init; }
     public int AlchemyEnergy { get; init; }
-    public SavedIdentificationState? IdentificationState { get; init; }
-    public SavedRunStatistics? RunStats { get; init; }
+    public required SavedIdentificationState IdentificationState { get; init; }
+    public required SavedRunStatistics RunStats { get; init; }
     public long RandomState { get; init; }
     public long Serial { get; init; }
     public long Actions { get; init; }

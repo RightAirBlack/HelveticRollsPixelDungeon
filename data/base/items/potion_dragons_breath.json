@@ -11,7 +11,8 @@
   "sprite_sheet_id": "base:items_sheet",
   "icon_key": "base:potion_dragons_breath",
   "stackable": true,
-  "identified": true,
+  "identifiable": true,
+  "identification_base_id": "base:potion_liquid_flame",
   "behaviors": [
     {
       "behavior_id": "dragons_breath",

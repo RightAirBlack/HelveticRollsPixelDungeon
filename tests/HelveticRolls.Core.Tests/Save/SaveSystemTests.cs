@@ -50,7 +50,7 @@ public sealed class SaveSystemTests
     [InlineData("cloth_armor", 1)]
     [InlineData("leather_armor", 2)]
     [InlineData("mail_armor", 3)]
-    public void SlotSummary_UsesCurrentStatsAndFallsBackToLegacyEquipmentAndBaseStats(string? armor, int tier)
+    public void SlotSummary_UsesCurrentStatsAndRequiresArmorTier(string? armor, int tier)
     {
         using var game = DungeonScenario.Start(inventory: ["leather_armor", "mail_armor"]);
         var hero = game.Hero;
@@ -76,16 +76,7 @@ public sealed class SaveSystemTests
         Assert.Equal(0, manager.ListSlots()[0].ArmorTier);
         Assert.True(json.Remove("armor_tier"));
         storage.Files[path] = json.ToJsonString();
-        Assert.Equal(tier, manager.ListSlots()[0].ArmorTier);
-
-        foreach (string key in new[] { "hp", "max_hp", "strength", "exp", "max_exp" })
-            Assert.True(json.Remove(key));
-        storage.Files[path] = json.ToJsonString();
-        slot = manager.ListSlots()[0];
-        Assert.False(slot.IsCorrupted, slot.ErrorMessage);
-        Assert.Equal(tier, slot.ArmorTier);
-        Assert.Equal((7, (int)hero.Stats.GetBase("base:max_hp"), (int)hero.Stats.GetBase("base:strength"), 3),
-            (slot.Hp, slot.MaxHp, slot.Strength, slot.Experience));
+        Assert.True(manager.ListSlots()[0].IsCorrupted);
     }
 
     [Fact]

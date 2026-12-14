@@ -11,7 +11,8 @@
   "sprite_sheet_id": "base:items_sheet",
   "icon_key": "base:potion_stamina",
   "stackable": true,
-  "identified": true,
+  "identifiable": true,
+  "identification_base_id": "base:potion_haste",
   "behaviors": [
     {
       "behavior_id": "apply_buff_on_use",

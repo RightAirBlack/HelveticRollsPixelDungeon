@@ -40,7 +40,7 @@ public sealed partial class GameSession
             .ToArray();
     }
 
-    /// <summary>按定义复核面板参数。只设置实例鉴定状态，避免改变同类物品的全局认知；整叠无法收纳时走普通掉落流程。</summary>
+    /// <summary>按定义复核面板参数。药水与卷轴按类型鉴定，其他物品只修改实例；整叠无法收纳时走普通掉落流程。</summary>
     /// <param name="id">生成器实例编号。</param>
     /// <param name="defId">目标定义编号。</param>
     /// <param name="count">生成数量。</param>
@@ -72,7 +72,10 @@ public sealed partial class GameSession
 
         var item = CreateItem(defId, count);
         item.UpgradeLevel = level;
-        if (CanChooseIdentification(def)) item.IsIdentified = identified;
+        if (CanChooseIdentification(def) && identified && def.Category is ItemCategories.Potion or ItemCategories.Scroll)
+            Identify(item);
+        else if (CanChooseIdentification(def))
+            item.IsIdentified = identified;
         if (def.CanBeCursed)
         {
             item.BlessedType = blessedType;

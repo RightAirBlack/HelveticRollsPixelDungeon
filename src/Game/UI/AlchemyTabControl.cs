@@ -436,6 +436,7 @@ public partial class AlchemyTabControl : VBoxContainer
             var candidate = inv.Items.FirstOrDefault(item =>
             {
                 if (inv.EquippedSlotOf(item) != null || item.IsCursed) return false;
+                if (ItemDisplayHelper.IsHidden(item.Def, item.IsIdentified) && req == item.Def.Id) return false;
                 if (usedCounts.GetValueOrDefault(item.Id) >= item.Quantity) return false;
                 return AlchemyRecipeMatcher.MatchesIngredient(req, item.Def);
             });

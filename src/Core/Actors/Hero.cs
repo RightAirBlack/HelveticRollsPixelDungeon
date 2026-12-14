@@ -25,7 +25,7 @@ public sealed class Hero : Character
     /// <summary>状态栏、人物页与自动行动统一读取当前挂载的饥饿效果。</summary>
     public HungerStage HungerStage => ReadHungerBuffs().Stage;
 
-    /// <summary>同时读取两档效果，以便在旧存档中清理重复状态并保留正确的计时。</summary>
+    /// <summary>同时读取两档效果，阶段不变时保留现有效果的计时。</summary>
     /// <returns>当前阶段及两档效果的实例。</returns>
     private (HungerStage Stage, Buff? Mild, Buff? Severe) ReadHungerBuffs()
     {
@@ -53,6 +53,8 @@ public sealed class Hero : Character
         foreach (var (behavior, p) in session.Behaviors.Bind<IHeroSetupBehavior>(def.Behaviors, BehaviorTriggers.Setup))
             behavior.Configure(this, p);
         if (Inventory == null) throw new InvalidDataException($"{def.Id}: Missing hero starting configuration.");
+        foreach (string id in def.StartingKnownItems)
+            session.IdentificationState.IdentifyType(id);
         foreach (string id in def.StartingEquipment.Concat(def.StartingInventory))
         {
             if (session.Database.Items[id].IsDeveloper) continue;
@@ -92,10 +94,9 @@ public sealed class Hero : Character
         if (Inventory == null) throw new InvalidDataException($"{def.Id}: Missing hero starting configuration.");
     }
 
-    /// <summary>按饱食度互斥挂载两档效果，读档时保留已有的饥饿伤害计时。</summary>
+    /// <summary>按饱食度互斥挂载两档效果。</summary>
     /// <param name="amount">饱食度变化量，允许小数。</param>
-    /// <param name="announce">读档补齐旧版缺失的效果时关闭日志。</param>
-    internal void ChangeHunger(double amount, bool announce = true)
+    internal void ChangeHunger(double amount)
     {
         // 基础饱食度保留小数，快行动只扣实际耗时；面板的整数舍入不参与下一次扣减。
         // 先判最低阈值，再判饥饿阈值。只有跨越阈值才增删饥饿 Buff、发出提示。
@@ -108,7 +109,7 @@ public sealed class Hero : Character
         if (severe != null && stage != HungerStage.Starving) RemoveBuff(severe);
         if (stage == HungerStage.Hungry && mild == null) ApplyBuff(HungryBuffId);
         if (stage == HungerStage.Starving && severe == null) ApplyBuff(StarvingBuffId);
-        if (announce && previous != stage)
+        if (previous != stage)
             Session.Events.Publish(new GameMessageEvent("hunger." + stage.ToString().ToLowerInvariant()));
     }
 

@@ -1,13 +1,11 @@
 using System.Collections.Immutable;
 using System.Text;
 using System.Text.Json;
-using System.Text.Json.Nodes;
 using System.Text.Json.Serialization;
 using HelveticRolls.Core.Actors;
 using HelveticRolls.Core.Behaviors;
 using HelveticRolls.Core.Data;
 using HelveticRolls.Core.Events;
-using HelveticRolls.Core.Items;
 using HelveticRolls.Core.Mods;
 using HelveticRolls.Core.Scripting;
 using HelveticRolls.Core.World.Generation;
@@ -75,43 +73,6 @@ public sealed class SaveManager
         return Path.Combine(_savesDirectory, $"slot_{slot}.json");
     }
 
-    /// <summary>兼容 DefinitionId 改名为 DefId 前写入的存档和排行榜，避免旧键 definition_id 导致定义 ID 丢失。</summary>
-    /// <typeparam name="T">存档或排行榜的数据类型。</typeparam>
-    /// <param name="json">文件中的原始 JSON 文本。</param>
-    /// <returns>反序列化后的数据，根节点为空时返回默认值。</returns>
-    internal static T? DeserializeCompat<T>(string json)
-    {
-        if (!json.Contains("\"definition_id\"", StringComparison.Ordinal))
-            return JsonSerializer.Deserialize<T>(json, JsonOptions);
-
-        var root = JsonNode.Parse(json);
-        if (root is null) return default;
-
-        MigrateDefinitionIds(root);
-        return root.Deserialize<T>(JsonOptions);
-    }
-
-    /// <summary>递归迁移嵌套对象和数组中的旧键，已有 def_id 时保留其原值。</summary>
-    /// <param name="node">当前待迁移的 JSON 节点。</param>
-    private static void MigrateDefinitionIds(JsonNode? node)
-    {
-        if (node is JsonObject obj)
-        {
-            if (obj.TryGetPropertyValue("definition_id", out var id) && !obj.ContainsKey("def_id"))
-            {
-                obj.Remove("definition_id");
-                obj["def_id"] = id;
-            }
-            foreach (var property in obj)
-                MigrateDefinitionIds(property.Value);
-        }
-        else if (node is JsonArray array)
-        {
-            foreach (var child in array)
-                MigrateDefinitionIds(child);
-        }
-    }
-
     /// <summary>枚举全部 4 个槽位摘要，损坏的 JSON 会标记 IsCorrupted 而不会抛出异常。</summary>
     public IReadOnlyList<SaveSlotInfo> ListSlots()
     {
@@ -126,14 +87,14 @@ public sealed class SaveManager
             }
             try
             {
-                var data = DeserializeCompat<SaveGameData>(_storage.ReadText(path));
+                var data = JsonSerializer.Deserialize<SaveGameData>(_storage.ReadText(path), JsonOptions);
                 if (data == null)
                 {
                     list.Add(new SaveSlotInfo { Slot = slot, Exists = true, IsCorrupted = true, ErrorMessage = "Save content is empty." });
                     continue;
                 }
-                var stats = data.Hero.BaseStats;
-                bool legacyStats = data.MaxHp <= 0;
+                if (data.SaveVersion != SaveConstants.CurrentSaveVersion)
+                    throw new InvalidDataException($"Unsupported save version: {data.SaveVersion}.");
                 list.Add(new SaveSlotInfo
                 {
                     Slot = slot,
@@ -143,12 +104,11 @@ public sealed class SaveManager
                     HeroId = data.HeroId,
                     Level = data.Level,
                     Seed = data.Seed,
-                    ArmorTier = data.SavedArmorTier ?? ArmorTierResolver.ResolveById(
-                        data.Hero.Inventory.AllItems().FirstOrDefault(i => i.EquippedSlot == EquipmentSlot.Armor)?.DefId),
-                    Hp = legacyStats ? (int)stats.GetValueOrDefault(BaseStatIds.Hp) : data.Hp,
-                    MaxHp = legacyStats ? (int)stats.GetValueOrDefault(BaseStatIds.MaxHp) : data.MaxHp,
-                    Strength = legacyStats ? (int)stats.GetValueOrDefault(BaseStatIds.Strength) : data.Strength,
-                    Experience = legacyStats ? (int)stats.GetValueOrDefault(BaseStatIds.Exp) : data.Experience,
+                    ArmorTier = data.ArmorTier,
+                    Hp = data.Hp,
+                    MaxHp = data.MaxHp,
+                    Strength = data.Strength,
+                    Experience = data.Experience,
                     ExperienceToNextLevel = data.ExperienceToNextLevel,
                     Depth = data.Depth,
                     RegionId = data.RegionId,
@@ -189,7 +149,7 @@ public sealed class SaveManager
         SaveGameData? data;
         try
         {
-            data = DeserializeCompat<SaveGameData>(_storage.ReadText(path));
+            data = JsonSerializer.Deserialize<SaveGameData>(_storage.ReadText(path), JsonOptions);
         }
         catch (Exception ex)
         {
@@ -198,7 +158,7 @@ public sealed class SaveManager
         if (data == null)
             return new(false, null, null, [], "Save data is empty.");
 
-        var warnings = CheckCompatibility(data, gameData.LoadedMods);
+        var warnings = CheckCompatibility(data.LoadedMods, gameData.LoadedMods);
         try
         {
             var session = GameSession.Restore(data, gameData, behaviors, events, generators, sandbox);
@@ -226,20 +186,14 @@ public sealed class SaveManager
         });
     }
 
-    /// <summary>比对存档版本与 Mod 清单，生成结构化警告而不强行阻断加载。</summary>
-    public static List<SaveWarning> CheckCompatibility(SaveGameData data, IReadOnlyList<ModManifest> currentMods)
+    /// <summary>比对存档与当前的 Mod 清单，生成结构化警告而不强行阻断加载。</summary>
+    public static List<SaveWarning> CheckCompatibility(IReadOnlyList<SavedModRef> savedMods, IReadOnlyList<ModManifest> currentMods)
     {
         var warnings = new List<SaveWarning>();
-        if (data.SaveVersion != SaveConstants.CurrentSaveVersion)
-        {
-            warnings.Add(new SaveWarning("save_version_mismatch",
-                $"Save version is v{data.SaveVersion}. The game supports v{SaveConstants.CurrentSaveVersion}."));
-        }
-
         var currentMap = currentMods.ToDictionary(m => m.Id, m => m.Version, StringComparer.Ordinal);
         var savedIds = new HashSet<string>(StringComparer.Ordinal);
 
-        foreach (var saved in data.LoadedMods)
+        foreach (var saved in savedMods)
         {
             savedIds.Add(saved.Id);
             if (!currentMap.TryGetValue(saved.Id, out string? actualVersion))

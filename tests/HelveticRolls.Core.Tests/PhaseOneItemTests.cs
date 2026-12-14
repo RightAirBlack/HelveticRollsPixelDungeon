@@ -153,21 +153,21 @@ public sealed class PhaseOneItemTests
     [Fact]
     public void AspectNamesAndIdentificationAreStableAcrossSessions()
     {
-        using var game = Start("gun", "potion_healing", "potion_healing");
+        using var game = Start("gun", "potion_strength", "potion_strength");
         Assert.Equal(26, Enum.GetValues<Aspect>().Length);
         Assert.Equal(99, Aspect.Sugar.Priority());
         Assert.Equal(3, game.Item("gun").Aspects[Aspect.BossMinion]);
         Assert.Equal(Aspect.BossMinion, AspectExtensions.Parse("BossMinion"));
         Assert.Equal(Aspect.Unknown, AspectExtensions.Parse("99"));
         var other = new RunIdentificationState(game.Database, 42);
-        var potion = game.Item("potion_healing");
+        var potion = game.Item("potion_strength");
         Assert.False(potion.IsIdentified);
         Assert.Equal(other.GetAppearanceKey(potion.Def.Id), potion.AppearanceKey);
         List<ItemIdentifiedEvent> events = [];
         game.Events.Subscribe<ItemIdentifiedEvent>(events.Add);
         Assert.True(game.Execute(new UseItemCommand(potion.Id)));
         Assert.True(potion.IsIdentified);
-        Assert.Equal(potion.Def.IconKey, potion.AppearanceKey);
+        Assert.Equal(other.GetAppearanceKey(potion.Def.Id), potion.AppearanceKey);
         Assert.True(game.Execute(new UseItemCommand(potion.Id)));
         Assert.Single(events);
         Assert.False(other.IsTypeIdentified(potion.Def.Id));
@@ -356,7 +356,7 @@ public sealed class PhaseOneItemTests
     }
 
     [Fact]
-    public void SaveVersionTwoRestoresAllSixSlotsGroundItemsAndUnknownAppearances()
+    public void SaveRestoresAllSixSlotsGroundItemsAndUnknownAppearances()
     {
         using var initial = Start("gun", "horn", "cloak", "ring", "wand", "acid");
         foreach (var item in initial.Hero.Inventory.Items.Where(i => i.Def.EquipSlot != null && initial.Hero.Inventory.EquippedSlotOf(i) == null))
@@ -376,7 +376,7 @@ public sealed class PhaseOneItemTests
         var result = manager.Load(1, pack);
         Assert.True(result.Success, result.ErrorMessage);
         using var restored = result.Session!;
-        Assert.Equal(2, result.Data!.SaveVersion);
+        Assert.Equal(SaveConstants.CurrentSaveVersion, result.Data!.SaveVersion);
         Assert.Equal(7, restored.Hero.AlchemyEnergy);
         Assert.Equal(game.Hero.Inventory.AllEquipped.OrderBy(p => p.Key).Select(p => (p.Key, p.Value.Id)),
             restored.Hero.Inventory.AllEquipped.OrderBy(p => p.Key).Select(p => (p.Key, p.Value.Id)));
@@ -393,20 +393,11 @@ public sealed class PhaseOneItemTests
         Assert.Equal(game.Item("acid").AppearanceKey, restored.Item("acid").AppearanceKey);
 
         var json = JsonNode.Parse(store.ReadText(manager.SlotPath(1)))!.AsObject();
-        json["save_version"] = 1;
-        json.Remove("identification_state");
-        json.Remove("alchemy_energy");
-        foreach (var item in json["hero"]!["inventory"]!["items"]!.AsArray())
-            foreach (var key in new[] { "blessed_type", "blessed_type_known", "enchantment_id", "charges", "max_charges",
-                "partial_charge", "durability", "max_durability", "aspects" }) item!.AsObject().Remove(key);
+        json["save_version"] = 3;
         store.WriteText(manager.SlotPath(1), json.ToJsonString());
         var legacy = manager.Load(1, pack);
-        Assert.True(legacy.Success, legacy.ErrorMessage);
-        using var migrated = legacy.Session!;
-        Assert.Equal(0, migrated.Hero.AlchemyEnergy);
-        Assert.Equal(BlessedType.Normal, migrated.Item("gun").BlessedType);
-        Assert.Equal(5, migrated.Item("gun").MaxCharges);
-        Assert.Equal(3, migrated.Item("gun").Aspects[Aspect.BossMinion]);
+        Assert.False(legacy.Success);
+        Assert.Null(legacy.Session);
     }
 
     [Fact]

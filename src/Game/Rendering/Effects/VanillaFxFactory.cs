@@ -43,7 +43,7 @@ public sealed class VanillaFxFactory
         tween.TweenCallback(Callable.From(mark.QueueFree));
     }
 
-    public float SpawnMissileFlight(Node2D fxLayer, string itemDefId, Vector2 from, Vector2 to, Action? onArrived = null)
+    public float SpawnMissileFlight(Node2D fxLayer, string itemDefId, Vector2 from, Vector2 to, string? appearanceKey, Action? onArrived = null)
     {
         var app = GameApp.Instance;
         float dist = from.DistanceTo(to);
@@ -51,7 +51,7 @@ public sealed class VanillaFxFactory
 
         Texture2D? tex = null;
         if (app.Data.Database.Items.TryGet(itemDefId, out var def))
-            tex = ItemDisplayHelper.ResolveDefIcon(app, def);
+            tex = ItemDisplayHelper.ResolveDefIcon(app, def, appearanceKey);
 
         var root = new Node2D { Position = from, ZIndex = 12 };
         var visual = new Sprite2D

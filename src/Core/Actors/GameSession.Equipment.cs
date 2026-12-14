@@ -241,6 +241,8 @@ public sealed partial class GameSession
         if (item.Def.IsDeveloper || Locked(item) || Hero.Inventory.EquippedSlotOf(item) != null) return 0;
         int gained = AlchemyRecipeMatcher.GetEnergyValue(item.Def);
         if (gained <= 0) return 0;
+        if (item.Def.Category is ItemCategories.Potion or ItemCategories.Scroll)
+            Identify(item);
         Hero.Inventory.Consume(item);
         Hero.AlchemyEnergy += gained;
         Events.Publish(new ItemEnergizedEvent(item.Def.Id, gained, Hero.AlchemyEnergy));

@@ -1248,7 +1248,8 @@ public partial class DungeonRenderer : Node2D
 
         if (ev.Kind is "throw" or "throw_return")
         {
-            float dur = _vanillaFx.SpawnMissileFlight(_fxLayer, ev.ItemDefId, fromWorld, toWorld);
+            float dur = _vanillaFx.SpawnMissileFlight(_fxLayer, ev.ItemDefId, fromWorld, toWorld,
+                _session.IdentificationState.GetAppearanceKey(ev.ItemDefId));
             if (ev.Kind == "throw")
             {
                 _sequenceQueue.BeginFlight(dur);

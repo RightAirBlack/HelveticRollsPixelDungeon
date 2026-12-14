@@ -24,6 +24,7 @@ public partial class ItemSpriteControl : Control
 {
     private readonly TextureRect _iconRect;
     private readonly ColorRect _twinkleDot;
+    private ItemSlotBadgeOverlay? _detailBadge;
     private ItemVisualEffects.ItemTwinkleSpec? _twinkleSpec;
     private float _twinkleTimer;
     private int _iconScale = 1;
@@ -82,7 +83,24 @@ public partial class ItemSpriteControl : Control
         AddChild(_twinkleDot);
     }
 
-    /// <summary>绑定实时物品实例，解析未鉴定外观并应用完整物品特效。</summary>
+    /// <summary>详情窗没有外层物品槽，单独在标题图标上叠加已鉴定角标。</summary>
+    /// <param name="item">正在检视的物品。</param>
+    public void BindItemDetail(ItemInstance item)
+    {
+        BindItem(item);
+        if (ItemDisplayHelper.IsHidden(item.Def, item.IsIdentified) ||
+            ItemDisplayHelper.ResolveCornerIconTexture(item.Def.Id) is not { } corner) return;
+        if (_detailBadge == null)
+        {
+            _detailBadge = new ItemSlotBadgeOverlay(1);
+            AddChild(_detailBadge);
+            _detailBadge.SetAnchorsAndOffsetsPreset(LayoutPreset.FullRect);
+        }
+        _detailBadge.SetTopRightIcon(corner);
+        LayoutIcon();
+    }
+
+    /// <summary>绑定实时物品实例，解析当局外观并应用完整物品特效。</summary>
     /// <param name="item">要展示的物品实例。</param>
     /// <param name="tint">可选整体染色与透明度，默认不染色。</param>
     public void BindItem(ItemInstance item, Color? tint = null)
@@ -101,7 +119,7 @@ public partial class ItemSpriteControl : Control
         ItemDef? def = null;
         bool hasDef = !string.IsNullOrEmpty(snap.DefId) && app.Data.Database.Items.TryGet(snap.DefId, out def);
         Texture2D? itemTex = hasDef
-            ? ItemDisplayHelper.ResolveDefIcon(app, def!)
+            ? ItemDisplayHelper.ResolveDefIcon(app, def!, snap.AppearanceKey)
             : PixelUiFactory.GetTrimmedItemSheetFrame(SpriteKeys.Default, 1);
         var trimmed = PixelUiFactory.GetTrimmedTexture(itemTex);
         var effects = hasDef
@@ -136,6 +154,7 @@ public partial class ItemSpriteControl : Control
     /// <summary>清空贴图、材质与闪点状态。</summary>
     public void Clear()
     {
+        _detailBadge?.Clear();
         _iconRect.Texture = null;
         _iconRect.Material = null;
         _iconRect.Modulate = Colors.White;
@@ -189,6 +208,7 @@ public partial class ItemSpriteControl : Control
 
     private void ApplyVisual(Texture2D? tex, ItemVisualEffects.SpriteEffects effects, Color? tint)
     {
+        _detailBadge?.Clear();
         _iconRect.Texture = tex;
         _iconRect.Material = ItemVisualEffects.GetMaterial(effects);
         _iconRect.Modulate = tint ?? Colors.White;
@@ -199,6 +219,7 @@ public partial class ItemSpriteControl : Control
 
     private void LayoutIcon()
     {
+        _detailBadge?.SetBasePixelScale(Math.Max(1, MathF.Floor(MathF.Min(Size.X, Size.Y) / 16f)));
         var tex = _iconRect.Texture;
         if (tex == null)
         {

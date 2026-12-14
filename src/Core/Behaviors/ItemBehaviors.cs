@@ -190,6 +190,7 @@ internal static class ItemBehaviors
         });
         Add(BehaviorIds.VisibleBuff, ApplyVisibleBuff);
         Add(BehaviorIds.BlastVisible, ApplyPsionicBlast);
+        Add(BehaviorIds.Retribution, ApplyRetribution);
         Add(BehaviorIds.Cleanse, (u, _) =>
         {
             u.Session.Hero.CleanseNegativeBuffs();
@@ -226,7 +227,10 @@ internal static class ItemBehaviors
         }, u => CursePool(u).Length > 0);
         Add(BehaviorIds.Alchemize, (u, _) =>
         {
-            u.Session.Hero.Inventory.Consume(u.TargetItem!);
+            var target = u.TargetItem!;
+            if (target.Def.Category is ItemCategories.Potion or ItemCategories.Scroll)
+                u.Session.Identify(target);
+            u.Session.Hero.Inventory.Consume(target);
             u.Session.Hero.AlchemyEnergy++;
         }, HasLooseTarget);
         Add(BehaviorIds.Transmute, (u, _) =>
@@ -683,6 +687,26 @@ internal static class ItemBehaviors
 
         if (u.Item.Def.Id == BaseItemIds.ScrollTerror)
             u.Session.Events.Publish(new FlareVisualEvent(u.Session.Hero.Position, 14, 34f, 0.45f, "#FF4433"));
+    }
+
+    /// <summary>复仇先锁定视野内的目标，再按英雄失血比例结算伤害，避免致盲改变后续目标。</summary>
+    /// <param name="u">本次阅读卷轴的上下文。</param>
+    /// <param name="_">此行为无额外参数。</param>
+    private static void ApplyRetribution(ItemUse u, JsonElement _)
+    {
+        var hero = u.Session.Hero;
+        float power = Math.Min(4f, 4.45f * ((hero.MaxHp - hero.Hp) / (float)hero.MaxHp));
+        var targets = u.Session.Mobs.Where(m => m.IsAlive && hero.FieldOfView.Contains(m.Position)).ToArray();
+        u.Session.Events.Publish(new GameMessageEvent("items.scroll_retribution.blast"));
+        u.Session.Events.Publish(new ScreenFlashEvent("#FFFFFF", 0.30f));
+        foreach (var mob in targets)
+        {
+            int damage = (int)MathF.Floor(mob.MaxHp / 10f + mob.Hp * power * 0.225f + 0.5f);
+            mob.Damage(damage, "magic", hero);
+            if (mob.IsAlive) mob.ApplyBuff(BaseBuffIds.Blindness);
+        }
+        hero.ApplyBuff(BaseBuffIds.Weakness);
+        hero.ApplyBuff(BaseBuffIds.Blindness);
     }
 
     private static void ApplyPsionicBlast(ItemUse u, JsonElement p)

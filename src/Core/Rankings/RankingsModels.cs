@@ -21,7 +21,8 @@ public sealed record RankingItemSnapshot(
     int Charges,
     int MaxCharges,
     bool IsIdentified = true,
-    bool BlessedTypeKnown = true);
+    bool BlessedTypeKnown = true,
+    string? AppearanceKey = null);
 
 public sealed record RankingRecord
 {
