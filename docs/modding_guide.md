@@ -5,7 +5,7 @@
 工作区内有两个可独立安装的示例。把对应文件夹复制到主菜单「模组管理」页面底部显示的目录，确保每个文件夹的第一层有 `mod.json`。重新进入管理页，启用后选择「保存并应用」。
 
 - [例子装备包](../examples/mods/example_equipment/) 的 `items/` 用 `copy_from` 继承基础装备。启用后新建战士，背包里会有例子剑、例子枪和例子法杖。旧存档不会补发。示例的 `heroes/warrior.json` 会整体替换初始背包数组，多个包修改该数组时，以最后加载的包为准。
-- [瑞士卷示例扩展包](../examples/mods/swiss_roll_sample_mod/) 演示物品、怪物、设施、高清贴图和脚本。可同时安装两个包，调整顺序后通过信息按钮查看当前实际加载序号。
+- [房间示例](../examples/mods/example_rooms/) 演示普通房、上锁特殊房与纯 JSON 隐藏房。详见[房间定义与 JS 画笔](room_modding.md)。
 
 ---
 
@@ -22,6 +22,7 @@ user://mods/my_awesome_mod/
 ├── mod.json                # 必需，Mod 元数据与依赖清单
 ├── stats/*.json            # 可选，自定义属性定义
 ├── regions/*.json          # 可选，大区配置
+├── rooms/*.json            # 可选，房间抽取条件、静态布局和脚本画笔
 ├── heroes/*.json           # 可选，英雄定义
 ├── mobs/*.json             # 可选，怪物定义
 ├── items/*.json            # 可选，武器/护甲/药水/卷轴/食物/投掷物

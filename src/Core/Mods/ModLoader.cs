@@ -4,6 +4,7 @@ using System.Text.Json.Nodes;
 using HelveticRolls.Core.Data;
 using HelveticRolls.Core.Localization;
 using HelveticRolls.Core.Stats;
+using HelveticRolls.Core.World.Generation;
 
 namespace HelveticRolls.Core.Mods;
 
@@ -45,8 +46,10 @@ public sealed class ModLoader(IDataFileProvider files)
             GuideEntries = Registry<GuideEntryDef>(DataCategories.Guidebook, packages),
             Badges = Registry<BadgeDef>(DataCategories.Badges, packages),
             Changelogs = Registry<ChangelogVersionDef>(DataCategories.Changelogs, packages),
+            Rooms = Registry<RoomDef>(DataCategories.Rooms, packages),
             Facilities = Registry<FacilityDef>(DataCategories.Facilities, packages)
         };
+        foreach (var room in database.Rooms) RoomPattern.ValidateStatic(room, database);
         // 先合并全部数据包，再解析组件，允许物品和附魔引用其他包提供的摆动。
         foreach (var effect in database.SpriteEffects.Concat(database.EnchantmentEffects))
         {
@@ -262,6 +265,7 @@ public sealed class ModLoader(IDataFileProvider files)
                 NormalizeGridFrames(entry, pair.Key);
             var def = Decode<T>(entry.Json, $"{entry.Path} ({pair.Key})");
             if (def is MobDef mob) MobAiValidation.Validate(mob, entry.Path);
+            if (def is RoomDef room) room.Validate();
             // 投影只检查相邻列，转角须小于 45°。相位导数必须始终为正，避免中途反转。
             if (def is SwingComponentDef swing && (SpriteEffectIds.IsBuiltInComponent(swing.Id) ||
                 !float.IsFinite(swing.Period) || swing.Period < 0.1f ||

@@ -78,7 +78,10 @@ public sealed class LevelGeneratorRegistry
         Generate(region, depth, new SeededRandom(seed), facilities);
 
     public LevelMap Generate(RegionDef region, int depth, IRandomSource source,
-        IDefRegistry<FacilityDef>? facilities = null)
+        IDefRegistry<FacilityDef>? facilities = null) => Generate(region, depth, source, facilities, new RoomCatalog());
+
+    internal LevelMap Generate(RegionDef region, int depth, IRandomSource source,
+        IDefRegistry<FacilityDef>? facilities, RoomCatalog catalog)
     {
         if (depth < region.MinDepth || depth > region.MaxDepth) throw new ArgumentOutOfRangeException(nameof(depth));
         bool boss = depth == region.BossDepth;
@@ -95,7 +98,7 @@ public sealed class LevelGeneratorRegistry
         long seed = stream.State;
         var random = new SeededRandom(unchecked(DrawSeed(stream) + depth * (long)0x9E3779B97F4A7C15UL));
         if (!boss && strategy is ModularLevelGenerator modular && modular.RegionalLayout is {} layout)
-            return RegionalFloor.Generate(layout, region, depth, seed, random, facilities);
+            return RegionalFloor.Generate(layout, region, depth, seed, random, facilities, catalog);
 
         var size = region.MapSize ?? new MapSize(36, 44, 30, 38);
         int width = RollDimension(size.MinWidth, size.MaxWidth);

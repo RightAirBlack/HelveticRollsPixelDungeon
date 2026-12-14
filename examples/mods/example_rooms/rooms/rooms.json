@@ -1,0 +1,35 @@
+[
+  {
+    "id": "example_rooms:crossing",
+    "pool": "ordinary",
+    "regions": ["base:sewers", "base:prison"],
+    "size": 3,
+    "weight": 5,
+    "cells": [{ "x": 0, "y": 0, "tile": "wooden_bridge" }],
+    "script_id": "example_rooms:channel"
+  },
+  {
+    "id": "example_rooms:store",
+    "pool": "equipment",
+    "min_depth": 2,
+    "max_depth": 9,
+    "weight": 3,
+    "size": 7,
+    "entrance": "iron",
+    "cells": [
+      { "x": 0, "y": 2, "random_loot": true, "chest": true }
+    ],
+    "script_id": "example_rooms:columns",
+    "params": { "bonus": "base:ration" }
+  },
+  {
+    "id": "example_rooms:garden",
+    "pool": "secret",
+    "size": 5,
+    "cells": [
+      { "x": -1, "y": 0, "tile": "high_grass" },
+      { "x": 1, "y": 0, "tile": "high_grass" },
+      { "x": 0, "y": 1, "item_id": "base:potion_healing" }
+    ]
+  }
+]

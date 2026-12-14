@@ -5,7 +5,7 @@ using HelveticRolls.Core.World.Fov;
 namespace HelveticRolls.Core.World.Generation;
 
 /// <summary>外廊串起两翼，横廊中途换线。牢区、岗哨和院落使用普通空间，特殊房只接外墙。</summary>
-internal sealed class PrisonLayout(LevelMap map, IRandomSource rng, bool transpose)
+internal sealed class PrisonLayout(LevelMap map, IRandomSource rng, bool transpose, RoomCatalog catalog)
 {
     private enum Wing { Reception, Patrol, Cells, Lockdown }
     private readonly List<GridRect> halls = [];
@@ -15,18 +15,18 @@ internal sealed class PrisonLayout(LevelMap map, IRandomSource rng, bool transpo
 
     /// <summary>每局洗一次建筑主题。层深只影响敌人和房间计划，不决定哪一层出现长廊。</summary>
     internal static LevelMap Generate(RegionDef region, int depth, long seed, IRandomSource rng,
-        IDefRegistry<FacilityDef>? defs)
+        IDefRegistry<FacilityDef>? defs, RoomCatalog catalog)
     {
         int index = depth - region.MinDepth;
         var options = region.Generation ?? new();
-        var plan = RoomSchedule.ForFloor(seed, index, options.RoomSchedule, true);
+        var plan = RoomSchedule.ForFloor(catalog, region, seed, depth, true);
         var themes = Enum.GetValues<Wing>().ToList();
         new SeededRandom(seed ^ 0x52E6401D).Shuffle(themes);
         int size = Math.Clamp(options.BaseWidth ?? 64, 64, 88) + rng.NextInt(5);
         for (int attempt = 0; attempt < 24; attempt++)
         {
             var map = new LevelMap(size, size, region.Id, depth, seed, defs);
-            var layout = new PrisonLayout(map, rng, rng.Chance(0.5));
+            var layout = new PrisonLayout(map, rng, rng.Chance(0.5), catalog);
             if (layout.Build(region, plan, themes[index], defs)) return map;
         }
         throw new InvalidOperationException($"Could not connect prison floor {depth}.");
@@ -40,6 +40,7 @@ internal sealed class PrisonLayout(LevelMap map, IRandomSource rng, bool transpo
     /// <summary>先开两条不依赖机关的路线，再放主厅与单入口支房。房位和方向使用同一坐标变换。</summary>
     private bool Build(RegionDef region, RoomSchedule plan, Wing theme, IDefRegistry<FacilityDef>? defs)
     {
+        map.HasRoomSchedule = true;
         int end = map.Width - 1;
         int[] x = [rng.NextInt(10, 12), end / 2 + rng.NextInt(-1, 2), end - rng.NextInt(10, 12)];
         int[] y = [rng.NextInt(22, 24), end - rng.NextInt(22, 24)];
@@ -102,6 +103,8 @@ internal sealed class PrisonLayout(LevelMap map, IRandomSource rng, bool transpo
             map.Rooms.Add(hall);
             Fill(hall);
             if (order >= 0) CellRow(cx, cy, order < linked, theme);
+            else if (i != entry && i != exit && catalog.Ordinary(map, hall, rng) is { Painter: RoomPainter.Pattern } def)
+                RoomPattern.Paint(catalog, map, def, hall, null, defs, rng);
             else if (i == 3 * fast + 1) Yard(hall);
             else if (i != small) GuardRoom(cx, cy, theme, i != entry && i != exit);
         }
@@ -119,7 +122,7 @@ internal sealed class PrisonLayout(LevelMap map, IRandomSource rng, bool transpo
             slots.Remove(entry);
         }
         // 空出的外墙接短尽头，给巡逻绕行留出可退守的空间。
-        foreach (int i in slots.Skip(plan.Kinds.Count))
+        foreach (int i in slots.Skip(plan.Specials.Count))
         {
             int cx = x[i%3], cy = y[i/3], sign = i < 3 ? -1 : 1;
             int length = rng.NextInt(9, 14);
@@ -135,14 +138,14 @@ internal sealed class PrisonLayout(LevelMap map, IRandomSource rng, bool transpo
         if (!open.Contains(map.ExitPos) || map.CellBlocks.SelectMany(b => b.Gates)
                 .Any(g => !g.Door.Neighbors4().Any(p => !g.Cell.Contains(p) && open.Contains(p)))) return false;
         var sites = halls.SelectMany(h => h.InteriorPoints()).Where(p => open.Contains(p) &&
-            map[p] == TerrainType.Floor && !cells.Contains(p) && p.ChebyshevDistance(map.EntrancePos) > 3
+            map[p] == TerrainType.Floor && !cells.Contains(p) && !map.ReservedRoomCells.Contains(p) && p.ChebyshevDistance(map.EntrancePos) > 3
             && p.ChebyshevDistance(map.ExitPos) > 1 && !p.Neighbors8().Any(q => map[q].IsDoor())).ToList();
         rng.Shuffle(sites);
-        var painter = new SpecialRooms(map, defs, sites, rng);
-        for (int i = 0; i < plan.Kinds.Count; i++)
+        var painter = new SpecialRooms(map, defs, sites, rng, catalog);
+        for (int i = 0; i < plan.Specials.Count; i++)
         {
-            var kind = plan.Kinds[i];
-            var room = Annex(slots[i], kind == SpecialKind.Maze ? 6 : 3, out var door);
+            var kind = plan.Specials[i];
+            var room = Annex(slots[i], kind.Size / 2, out var door);
             if (!painter.Paint(kind, room, door)) return false;
         }
         PlaceGrowth(sites);

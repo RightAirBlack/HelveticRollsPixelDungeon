@@ -28,6 +28,7 @@ public sealed record GameDatabase(
     public IDefRegistry<BadgeDef> Badges { get; init; } = new DefRegistry<BadgeDef>([]);
     public IDefRegistry<ChangelogVersionDef> Changelogs { get; init; } = new DefRegistry<ChangelogVersionDef>([]);
     public IDefRegistry<FacilityDef> Facilities { get; init; } = new DefRegistry<FacilityDef>([]);
+    public IDefRegistry<RoomDef> Rooms { get; init; } = new DefRegistry<RoomDef>([]);
 
     /// <summary>在所有数据包合并后检查跨定义引用，允许目标来自后加载的数据包。</summary>
     /// <returns>包含来源和字段位置的全部诊断。引用均有效时返回空列表。</returns>
@@ -49,6 +50,27 @@ public sealed record GameDatabase(
             if (effect.Id != SpriteEffectIds.DefaultEnchantment)
                 Check(DataCategories.EnchantmentEffects, effect, EnchantmentEffects.SourceModId(effect.Id),
                     "id", DataCategories.Enchantments, Enchantments, effect.Id);
+
+        foreach (var room in Rooms)
+        {
+            var source = Rooms.SourceModId(room.Id);
+            foreach (var id in room.Regions)
+                Check(DataCategories.Rooms, room, source, "regions", DataCategories.Regions, Regions, id);
+            foreach (var variant in room.Minefields)
+                if (variant.RegionId != null)
+                    Check(DataCategories.Rooms, room, source, "minefields.region_id", DataCategories.Regions, Regions, variant.RegionId);
+            if (room.SupplyId != null)
+                Check(DataCategories.Rooms, room, source, "supply_id", DataCategories.Items, Items, room.SupplyId);
+            foreach (var cell in room.Cells)
+            {
+                if (cell.ItemId != null)
+                    Check(DataCategories.Rooms, room, source, "cells.item_id", DataCategories.Items, Items, cell.ItemId);
+                if (cell.MobId != null)
+                    Check(DataCategories.Rooms, room, source, "cells.mob_id", DataCategories.Mobs, Mobs, cell.MobId);
+                if (cell.FacilityId != null)
+                    Check(DataCategories.Rooms, room, source, "cells.facility_id", DataCategories.Facilities, Facilities, cell.FacilityId);
+            }
+        }
 
         foreach (var region in Regions)
         {

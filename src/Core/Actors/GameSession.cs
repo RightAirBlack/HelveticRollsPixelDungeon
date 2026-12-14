@@ -385,7 +385,8 @@ public sealed partial class GameSession : IDisposable
     {
         _floors.TryGetValue(depth, out var floor);
         region = floor == null ? region ?? Region : Database.Regions[floor.Map.RegionId];
-        var map = floor?.Map ?? _generators.Generate(region, depth, _seed, Database.Facilities);
+        var map = floor?.Map ?? _generators.Generate(region, depth, new SeededRandom(_seed), Database.Facilities,
+            new RoomCatalog(Database, ScriptHooks as ModScriptHost));
         var stair = descending ? map.EntrancePos : map.ExitPos;
         if (falling && depth != region.BossDepth)
         {
@@ -493,6 +494,7 @@ public sealed partial class GameSession : IDisposable
             if (Map.HasRoomSchedule) PlaceFloorLoot(cells, count, loot);
             else foreach (var q in cells.Take(count)) RollLoot(loot, q);
         }
+        foreach (var (pos, mobId) in Map.RoomMobs) SpawnMob(mobId, pos);
         foreach (var drop in Map.RoomDrops) PlaceRoomLoot(drop);
         foreach (var pos in Map.GasCells) SeedBlob(BaseBlobIds.ToxicGas, pos, 30);
         if (!Map.HasRoomSchedule) PlaceGuaranteedAlchemyPot(depth);

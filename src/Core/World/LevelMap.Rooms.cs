@@ -34,6 +34,7 @@ public sealed partial class LevelMap
     public GridRect? Well { get; internal set; }
     internal List<RoomLock> RoomLocks { get; } = [];
     internal List<RoomDrop> RoomDrops { get; } = [];
+    internal List<(GridPoint Position, string MobId)> RoomMobs { get; } = [];
     internal bool HasRoomSchedule { get; set; }
 
     /// <summary>所有取得途径都只计入当前楼层，钥匙永远不挤占背包。</summary>

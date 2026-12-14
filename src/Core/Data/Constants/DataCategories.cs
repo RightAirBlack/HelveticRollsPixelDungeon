@@ -19,6 +19,7 @@ public static class DataCategories
     public const string Mobs = "mobs";
     public const string Mods = "mods";
     public const string Regions = "regions";
+    public const string Rooms = "rooms";
     public const string RichText = "richtext";
     public const string Scripts = "scripts";
     public const string SwingComponents = "swing_components";

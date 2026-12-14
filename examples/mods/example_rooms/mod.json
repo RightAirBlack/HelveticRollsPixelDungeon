@@ -1,0 +1,11 @@
+{
+  "id": "example_rooms",
+  "name": "房间示例",
+  "version": "1.0.0",
+  "author": "HelveticRoll",
+  "description": "在下水道和监狱加入水道、上锁的储藏室与隐藏花圃。",
+  "load_order": 30,
+  "dependencies": [],
+  "scripts": ["scripts/rooms.js"],
+  "enabled": true
+}

@@ -29,7 +29,9 @@ internal sealed class ModScriptContext : IDisposable
         // 原生函数只接收 JsValue；闭包持有的会话和 API 从未成为脚本属性。
         // 安装器保存 JSON.parse / Object.freeze 等原始函数，不依赖 Mod 改写后的全局变量。
         var install = _engine.Evaluate(Bootstrap);
-        var game = new ClrFunction(_engine, "gameCall", (_, a) => api.Call(a[0].AsString(), a));
+        var game = new ClrFunction(_engine, "gameCall", (_, a) => _host.DrawingRoom
+            ? throw new InvalidOperationException("The live game API is unavailable while painting a room.")
+            : api.Call(a[0].AsString(), a));
         var register = new ClrFunction(_engine, "register", (_, a) =>
         {
             if (_loading == null || _host.CallbackDepth != 0)
@@ -124,6 +126,26 @@ internal sealed class ModScriptContext : IDisposable
             mod.registerMobBehavior = (id, b) => bind('mob', id, b);
             mod.registerBuffBehavior = (id, b) => bind('buff', id, b);
             mod.registerFacilityBehavior = (id, b) => bind('facility', id, b);
+            const {imul} = Math;
+            const {isSafeInteger} = Number;
+            const {isArray} = Array;
+            mod.registerRoomPainter = (id, fn) => {
+                if (typeof fn !== 'function') throw new TypeError('Expected a room painter function');
+                register('room', id, (_, json) => {
+                    const room = parse(json);
+                    let state = room.seed;
+                    // 画笔只消耗独立随机流，不改变游戏会话或其他房间的抽签。
+                    room.randomInt = max => {
+                        if (!isSafeInteger(max) || max < 1 || max > 2147483647) throw new RangeError('Invalid random bound');
+                        state = (imul(state, 1664525) + 1013904223) >>> 0;
+                        return trunc(state / 4294967296 * max);
+                    };
+                    const cells = fn(readonly(room));
+                    if (!isArray(cells) || cells.length > room.width * room.height)
+                        throw new TypeError('Expected a bounded list of room cells');
+                    return stringify(cells);
+                });
+            };
             mod.onEvent = (name, fn) => {
                 if (typeof fn !== 'function') throw new TypeError('Expected an event handler function');
                 register('event', name, (_, json) => { fn(readonly(parse(json))); });

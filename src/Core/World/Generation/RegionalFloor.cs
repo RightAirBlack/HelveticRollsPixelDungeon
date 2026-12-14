@@ -30,11 +30,11 @@ internal sealed class RegionalFloor(LevelMap map, RegionDef region, IRandomSourc
     /// <param name="definitions">可选设施注册表。</param>
     /// <returns>通过连通性与楼梯校验的地图。</returns>
     internal static LevelMap Generate(RoomLayout kind, RegionDef region, int depth, long seed,
-        IRandomSource stream, IDefRegistry<FacilityDef>? definitions)
+        IRandomSource stream, IDefRegistry<FacilityDef>? definitions, RoomCatalog catalog)
     {
-        if (kind == RoomLayout.Sewer) return CanalLayout.Generate(region, depth, seed, stream, definitions);
+        if (kind == RoomLayout.Sewer) return CanalLayout.Generate(region, depth, seed, stream, definitions, catalog);
         if (kind == RoomLayout.Prison && region.Id == BaseRegionIds.Prison && depth < region.MaxDepth)
-            return PrisonLayout.Generate(region, depth, seed, stream, definitions);
+            return PrisonLayout.Generate(region, depth, seed, stream, definitions, catalog);
         var options = region.Generation ?? new();
         (int size, IRegionalTopology builder) = kind switch
         {

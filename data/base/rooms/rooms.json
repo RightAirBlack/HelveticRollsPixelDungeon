@@ -1,0 +1,180 @@
+[
+  {
+    "id": "base:sewer_plain",
+    "pool": "ordinary",
+    "painter": "plain",
+    "weight": 4,
+    "regions": [
+      "base:sewers"
+    ]
+  },
+  {
+    "id": "base:sewer_pool",
+    "pool": "ordinary",
+    "painter": "water",
+    "weight": 3,
+    "regions": [
+      "base:sewers"
+    ]
+  },
+  {
+    "id": "base:sewer_grass",
+    "pool": "ordinary",
+    "painter": "grass",
+    "weight": 3,
+    "regions": [
+      "base:sewers"
+    ]
+  },
+  {
+    "id": "base:guard_post",
+    "pool": "ordinary",
+    "painter": "guard",
+    "weight": 6,
+    "regions": [
+      "base:prison"
+    ]
+  },
+  {
+    "id": "base:split_hall",
+    "pool": "ordinary",
+    "regions": [
+      "base:prison"
+    ],
+    "size": 5,
+    "weight": 2,
+    "cells": [
+      { "x": 0, "y": -2, "tile": "wall" },
+      { "x": 0, "y": -1, "tile": "wall" },
+      { "x": 0, "y": 1, "tile": "wall" },
+      { "x": 0, "y": 2, "tile": "wall" }
+    ]
+  },
+  {
+    "id": "base:weak_floor",
+    "pool": "equipment",
+    "painter": "well"
+  },
+  {
+    "id": "base:armory",
+    "pool": "equipment",
+    "painter": "armory",
+    "entrance": "iron"
+  },
+  {
+    "id": "base:store",
+    "pool": "equipment",
+    "painter": "store",
+    "entrance": "iron"
+  },
+  {
+    "id": "base:vault",
+    "pool": "equipment",
+    "painter": "vault",
+    "exclusive_group": "crystal"
+  },
+  {
+    "id": "base:pantry",
+    "pool": "consumable",
+    "cells": [
+      { "x": -2, "y": 2, "item_id": "base:ration" },
+      { "x": 2, "y": 2, "random_loot": true }
+    ]
+  },
+  {
+    "id": "base:gas",
+    "pool": "consumable",
+    "painter": "gas",
+    "supply_id": "base:potion_purity",
+    "exclusive_group": "potion"
+  },
+  {
+    "id": "base:library",
+    "pool": "consumable",
+    "entrance": "barricade",
+    "supply_id": "base:potion_liquid_flame",
+    "exclusive_group": "potion",
+    "cells": [
+      { "x": -2, "y": 2, "item_id": "base:scroll_lullaby" },
+      { "x": 2, "y": 2, "random_loot": true }
+    ]
+  },
+  {
+    "id": "base:minefield",
+    "pool": "consumable",
+    "painter": "minefield",
+    "minefields": [
+      { "traps": ["gripping", "teleport", "flock"] },
+      { "region_id": "base:prison", "traps": ["gripping", "poison_dart", "explosive"], "chasm": true }
+    ],
+    "supply_id": "base:potion_levitation",
+    "exclusive_group": "potion"
+  },
+  {
+    "id": "base:laboratory",
+    "pool": "laboratory",
+    "cells": [
+      { "x": 0, "y": 2, "facility_id": "base:alchemy_pot" },
+      { "x": 1, "y": 2, "item_id": "base:energy_crystal" },
+      { "x": -1, "y": 2, "item_id": "base:potion_frost" }
+    ]
+  },
+  {
+    "id": "base:pit",
+    "pool": "pit",
+    "exclusive_group": "crystal",
+    "cells": [
+      { "x": -2, "y": 2, "random_loot": true },
+      { "x": 2, "y": 2, "random_loot": true }
+    ]
+  },
+  {
+    "id": "base:hidden_cache",
+    "pool": "secret",
+    "cells": [
+      { "x": 0, "y": 2, "random_loot": true, "chest": true },
+      { "x": 1, "y": 2, "random_loot": true }
+    ]
+  },
+  {
+    "id": "base:hidden_garden",
+    "pool": "secret",
+    "cells": [
+      { "x": -3, "y": -3, "tile": "high_grass" },
+      { "x": -2, "y": -3, "tile": "high_grass" },
+      { "x": -1, "y": -3, "tile": "high_grass" },
+      { "x": 0, "y": -3, "tile": "high_grass" },
+      { "x": 1, "y": -3, "tile": "high_grass" },
+      { "x": 2, "y": -3, "tile": "high_grass" },
+      { "x": 3, "y": -3, "tile": "high_grass" },
+      { "x": -3, "y": -2, "tile": "high_grass" },
+      { "x": 3, "y": -2, "tile": "high_grass" },
+      { "x": -3, "y": -1, "tile": "high_grass" },
+      { "x": 0, "y": -1, "tile": "water" },
+      { "x": 3, "y": -1, "tile": "high_grass" },
+      { "x": -3, "y": 0, "tile": "high_grass" },
+      { "x": -1, "y": 0, "tile": "water" },
+      { "x": 1, "y": 0, "tile": "water" },
+      { "x": 3, "y": 0, "tile": "high_grass" },
+      { "x": -3, "y": 1, "tile": "high_grass" },
+      { "x": 0, "y": 1, "tile": "water" },
+      { "x": 3, "y": 1, "tile": "high_grass" },
+      { "x": -3, "y": 2, "tile": "high_grass" },
+      { "x": 3, "y": 2, "tile": "high_grass" },
+      { "x": -3, "y": 3, "tile": "high_grass" },
+      { "x": -2, "y": 3, "tile": "high_grass" },
+      { "x": -1, "y": 3, "tile": "high_grass" },
+      { "x": 0, "y": 3, "tile": "high_grass" },
+      { "x": 1, "y": 3, "tile": "high_grass" },
+      { "x": 2, "y": 3, "tile": "high_grass" },
+      { "x": 3, "y": 3, "tile": "high_grass" },
+      { "x": 0, "y": 0, "item_id": "base:potion_healing" }
+    ]
+  },
+  {
+    "id": "base:hidden_maze",
+    "pool": "secret",
+    "painter": "maze",
+    "size": 13
+  }
+]

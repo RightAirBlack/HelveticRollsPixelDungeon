@@ -1,3 +1,4 @@
+using System.Text.Json;
 using HelveticRolls.Core.Actors;
 using HelveticRolls.Core.Behaviors;
 using HelveticRolls.Core.Data;
@@ -15,6 +16,8 @@ public sealed class ModScriptHost(LoadedGameData data, ScriptSandboxOptions? san
     private readonly List<ScriptDiagnostic> _diagnostics = [];
     public IReadOnlyList<ScriptDiagnostic> Diagnostics => _diagnostics.AsReadOnly();
     private readonly Dictionary<string, List<ScriptCallback>> _hooks = [];
+    private readonly Dictionary<string, ScriptCallback> _painters = new(StringComparer.Ordinal);
+    internal bool DrawingRoom { get; private set; }
     private readonly List<IDisposable> _subscriptions = [];
     private readonly List<ModScriptContext> _contexts = [];
     private GameSession? _session;
@@ -72,6 +75,7 @@ public sealed class ModScriptHost(LoadedGameData data, ScriptSandboxOptions? san
         _subscriptions.Clear();
         _contexts.Clear();
         _hooks.Clear();
+        _painters.Clear();
         _session = null;
         _disposed = true;
     }
@@ -87,6 +91,7 @@ public sealed class ModScriptHost(LoadedGameData data, ScriptSandboxOptions? san
             case "mob": return () => registry.RegisterOrReplace<IMobBehavior>(id, new JsMobBehavior(callback));
             case "buff": return () => registry.RegisterOrReplace<IBuffBehavior>(id, new JsBuffBehavior(callback));
             case "facility": return () => registry.RegisterOrReplace<IFacilityBehavior>(id, new JsFacilityBehavior(callback));
+            case "room": return () => _painters[id] = callback;
             case "event":
                 var subscribe = ScriptEvents.Prepare(id, session.Events, session.ScriptEntities, dto => callback.Invoke("event", dto));
                 return () => _subscriptions.Add(subscribe());
@@ -98,6 +103,30 @@ public sealed class ModScriptHost(LoadedGameData data, ScriptSandboxOptions? san
                 };
             default: throw new ArgumentException("Unknown registration type.");
         }
+    }
+
+    /// <summary>房间画笔仅收到序列化快照。回传 JSON 在沙箱调用内构造，解析和引用检查通过后才能落图。</summary>
+    internal RoomCellDef[]? PaintRoom(RoomDef def, RoomPaintDto context)
+    {
+        if (!_painters.TryGetValue(def.ScriptId!, out var callback))
+            throw new InvalidDataException($"Missing room painter {def.ScriptId}.");
+        DrawingRoom = true;
+        try
+        {
+            var value = callback.Invoke("paintRoom", context);
+            if (value.IsUndefined()) return null;
+            if (!value.IsString() || value.AsString().Length > 65536)
+                throw new InvalidDataException($"Invalid room painter output for {def.Id}.");
+            return JsonSerializer.Deserialize<RoomCellDef[]>(value.AsString(), DefJson.Options)
+                ?? throw new InvalidDataException($"Room painter {def.ScriptId} returned null.");
+        }
+        finally { DrawingRoom = false; }
+    }
+
+    internal void ReportRoomError(RoomDef def, Exception error)
+    {
+        Report(data.Database.Rooms.SourceModId(def.Id), def.Id, "paintRoom", error, def.ScriptId);
+        if (Options.StrictThrowOnError) throw new InvalidDataException($"Invalid room {def.Id}.", error);
     }
 
     internal void Report(string modId, string path, string operation, Exception ex, string? behaviorId = null,

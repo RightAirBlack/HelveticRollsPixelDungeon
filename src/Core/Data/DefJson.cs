@@ -17,7 +17,15 @@ internal static class DefJson
     internal static readonly JsonSerializerOptions Options = new()
     {
         PropertyNamingPolicy = JsonNamingPolicy.SnakeCaseLower,
-        Converters = { new JsonStringEnumConverter<StatOperation>(allowIntegerValues: false) },
+        Converters =
+        {
+            new JsonStringEnumConverter<StatOperation>(allowIntegerValues: false),
+            new JsonStringEnumConverter<RoomPool>(JsonNamingPolicy.SnakeCaseLower, allowIntegerValues: false),
+            new JsonStringEnumConverter<RoomEntrance>(JsonNamingPolicy.SnakeCaseLower, allowIntegerValues: false),
+            new JsonStringEnumConverter<RoomPainter>(JsonNamingPolicy.SnakeCaseLower, allowIntegerValues: false),
+            new JsonStringEnumConverter<World.TerrainType>(JsonNamingPolicy.SnakeCaseLower, allowIntegerValues: false),
+            new JsonStringEnumConverter<World.RoomTrap>(JsonNamingPolicy.SnakeCaseLower, allowIntegerValues: false)
+        },
         TypeInfoResolver = new DefaultJsonTypeInfoResolver { Modifiers = { EnforceNullability } }
     };
 
