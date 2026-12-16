@@ -24,7 +24,7 @@ internal sealed class CanalLayout(LevelMap map, RegionDef region, IRandomSource 
     {
         var options = region.Generation ?? new();
         var chances = options.RoomSchedule;
-        if (new[] { chances.WellChance, chances.SecondRoomChance, chances.AbyssChance, chances.FissureRoomChance }
+        if (new[] { chances.WellChance, chances.SecondRoomChance, chances.FissureRoomChance }
             .Any(p => !(p >= 0 && p <= 1)))
             throw new InvalidDataException($"{region.Id}: Room probabilities must be between zero and one.");
         var plan = RoomSchedule.ForFloor(catalog, region, seed, depth);
@@ -41,7 +41,7 @@ internal sealed class CanalLayout(LevelMap map, RegionDef region, IRandomSource 
             // 禁用交互的模组门不能作为主路。保底布局使用可直接开启的地形门。
             var defs = i == 48 && definitions != null && definitions.TryGet(BaseFacilityIds.Door, out var door)
                 && !door.IsInteractable ? null : definitions;
-            var candidate = new LevelMap(width, height, region.Id, depth, seed, defs) { LargeFloor = plan.Large };
+            var candidate = new LevelMap(width, height, region.Id, depth, seed, defs) { Feeling = plan.Feeling };
             var layout = new CanalLayout(candidate, region, rng, plan, catalog);
             if (layout.Plan(options, i == 48) && layout.Paint(definitions)) return candidate;
         }
@@ -93,7 +93,9 @@ internal sealed class CanalLayout(LevelMap map, RegionDef region, IRandomSource 
 
         var main = wet.OrderBy(p => p.X).ThenBy(p => p.Y).ToList();
         int min = Math.Clamp(options.MinChannels, 2, 4);
-        int branchCount = rng.NextInt(min, Math.Clamp(options.MaxChannels, min, 4) + 1);
+        // 中型隐秘层可能同时有坑房和两间密室。保底时两条支渠分居对岸，给第五个房位留出通路。
+        bool full = fallback && !schedule.Large && schedule.Specials.Count == 5;
+        int branchCount = full ? 2 : rng.NextInt(min, Math.Clamp(options.MaxChannels, min, 4) + 1);
         for (int i = 0; i < branchCount; i++)
         {
             var choices = main.SelectMany(a => a.Neighbors4().Where(b => cells.Contains(b) && !wet.Contains(b))
@@ -101,7 +103,7 @@ internal sealed class CanalLayout(LevelMap map, RegionDef region, IRandomSource 
             if (choices.Count == 0) return false;
             int column = i % 2 == 0 ? 1 : cells.Width - 2;
             var branch = fallback ? (a: new GridPoint(column, 2),
-                b: new GridPoint(column, i < 2 ? 1 : 3)) : Pick(choices);
+                b: new GridPoint(column, i < (full ? 1 : 2) ? 1 : 3)) : Pick(choices);
             channels.Add(branch);
             wet.Add(branch.b);
             branches.Add(branch.b);
@@ -112,16 +114,21 @@ internal sealed class CanalLayout(LevelMap map, RegionDef region, IRandomSource 
         {
             var available = land.Where(p => p.Neighbors4().Any(land.Contains)
                 && !p.Neighbors4().Any(specials.ContainsKey)).ToList();
-            if (available.Count == 0) return false;
-            var site = !fallback ? Pick(available) : specials.Count == 4 ? new GridPoint(2, 1)
+            if (!fallback && available.Count == 0) return false;
+            var site = !fallback ? Pick(available) : specials.Count == 4 ? (full ? new GridPoint(1, 0) : new GridPoint(2, 1))
                 : new GridPoint(specials.Count % 2 * (cells.Width - 1), specials.Count / 2 * 4);
-            land.Remove(site);
+            if (!land.Remove(site)) return false;
             specials.Add(site, kind);
         }
+        if (land.Count < (schedule.Large ? 11 : 2)) return false;
         columns = Axis(vertical ? map.Height : map.Width, true);
         rows = Axis(vertical ? map.Width : map.Height, false);
         foreach (var site in specials.Keys)
-            paths.Add((site, Pick(site.Neighbors4().Where(land.Contains).ToList())));
+        {
+            var neighbors = site.Neighbors4().Where(land.Contains).ToList();
+            if (neighbors.Count == 0) return false;
+            paths.Add((site, Pick(neighbors)));
+        }
 
         int loops = 0;
         var unused = land.ToList();
@@ -200,8 +207,6 @@ internal sealed class CanalLayout(LevelMap map, RegionDef region, IRandomSource 
     /// <returns>主路线和所有房间均通过校验时返回真。</returns>
     private bool Paint(IDefRegistry<FacilityDef>? definitions)
     {
-        if (schedule.Abyss)
-            foreach (var p in new GridRect(1, 1, map.Width-2, map.Height-2).Points()) map[p] = TerrainType.Chasm;
         PaintChannel();
         foreach (var site in cells.Points().Where(p => !wet.Contains(p)))
         {
@@ -269,10 +274,12 @@ internal sealed class CanalLayout(LevelMap map, RegionDef region, IRandomSource 
                 if (def?.Painter == RoomPainter.Pattern) RoomPattern.Paint(catalog, map, def, room, null, definitions, rng);
                 else if (def?.Painter == RoomPainter.Water) pools.Add(room.Center);
                 else if (def?.Painter == RoomPainter.Grass) thickets.Add(room.Center);
-                else if (map.Depth > region.MinDepth && rng.Chance(0.35)) map[room.Center] = TerrainType.TrapHidden;
+                else if (map.Feeling != LevelFeeling.Traps && map.Depth > region.MinDepth && rng.Chance(0.35))
+                    map[room.Center] = TerrainType.TrapHidden;
             }
         }
-        LevelFeatures.Decorate(map, region, rng, ordinary.SelectMany(r => r.Points()).Where(p => !map.ReservedRoomCells.Contains(p)), 0.16, 0.12, pools, thickets);
+        if (map.Feeling is not (LevelFeeling.Water or LevelFeeling.Grass))
+            LevelFeatures.Decorate(map, region, rng, ordinary.SelectMany(r => r.Points()).Where(p => !map.ReservedRoomCells.Contains(p)), 0.16, 0.12, pools, thickets);
         var deadEnds = branches.Where(b => !paths.Any(path => path.B == b)).ToList();
         if (deadEnds.Count > 0 && rng.Chance(0.65))
         {
@@ -280,30 +287,20 @@ internal sealed class CanalLayout(LevelMap map, RegionDef region, IRandomSource 
             var step = Direction(Center(channels.First(edge => edge.B == end).A), Center(end));
             map.RoomDrops.Add(new(Center(end) + step + step + step, null));
         }
-        var supplies = interior.SelectMany(r => r.Points()).Where(p => map.IsPassable(p)
-            && !map[p].IsTrap() && !map.HasFacilityAt(p) && !map.ReservedRoomCells.Contains(p)).ToList();
-        rng.Shuffle(supplies);
+        var supplies = FloorFinalizer.CollectSupplySites(map, interior.SelectMany(r => r.Points()), rng);
         var painter = new SpecialRooms(map, definitions, supplies, rng, catalog);
         foreach (var (site, kind) in specials)
             if (!painter.Paint(kind, rooms[site], doors[site])) return false;
 
         if (!Connected(ordinary) || !MapConnectivityValidator.IsConnected(map)) return false;
-        LevelFeatures.FindPlacements(map, region);
-        map.MonsterSpawnCandidates.RemoveAll(map.ReservedRoomCells.Contains);
-        map.ItemPlacementCandidates.RemoveAll(map.ReservedRoomCells.Contains);
-        map.PopulationMultiplier = 1 + Math.Clamp((Math.Sqrt(map.Terrain.Count(t => t.IsPassable()) / 300.0)-1)
-            * options.DensityScale, 0, 0.5);
+        FloorFinalizer.FinalizeFloor(map, region, rng, ordinary, banks);
         return true;
     }
 
     /// <summary>只走普通地面和可开门，验证楼梯、解谜物资与每个支路的入口，不假定已经发现暗门。</summary>
     private bool Connected(List<GridRect> ordinary)
     {
-        HashSet<GridPoint> seen = [map.EntrancePos];
-        Queue<GridPoint> queue = new(seen);
-        while (queue.TryDequeue(out var p))
-            foreach (var q in p.Neighbors4())
-                if (map.Contains(q) && (map.IsPassable(q) || map.CanOpenDoor(q)) && seen.Add(q)) queue.Enqueue(q);
+        var seen = FloorFinalizer.ReachableOpen(map);
         return seen.Contains(map.ExitPos) && banks.All(seen.Contains)
             && ordinary.SelectMany(r => r.Points()).Where(map.IsPassable).All(seen.Contains);
     }

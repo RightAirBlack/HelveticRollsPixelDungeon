@@ -134,6 +134,18 @@ public sealed partial class LevelMap
     public TerrainType GroundAt(GridPoint pos) =>
         this[pos] == TerrainType.SecretDoor ? TerrainType.Wall : SavedGroundAt(pos);
 
+    /// <summary>搜索和探测法术共用暗门、隐藏设施与陷阱的显形规则，重复探测不再提示。</summary>
+    internal bool RevealSecret(GridPoint pos)
+    {
+        if (this[pos] == TerrainType.SecretDoor) this[pos] = TerrainType.ClosedDoor;
+        else if (this[pos] == TerrainType.TrapHidden) this[pos] = TerrainType.TrapVisible;
+        else if (TryGetFacilityAt(pos, out var door) && door.State == FacilityStates.Hidden &&
+            door.IsDoor && door.Def.States.ContainsKey(FacilityStates.Closed))
+            return SetFacilityState(pos, FacilityStates.Closed);
+        else return false;
+        return true;
+    }
+
     internal TerrainType SavedGroundAt(GridPoint pos) =>
         _facilities.TryGetValue(pos, out var p) ? p.Ground : this[pos];
     public bool IsPassable(GridPoint pos) => _facilities.TryGetValue(pos, out var p)

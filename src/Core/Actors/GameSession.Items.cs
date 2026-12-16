@@ -35,9 +35,9 @@ public sealed partial class GameSession
         if (item.Def.IsDeveloper) return;
         if (Map.ChestAt(position) is {} chest)
         {
-            if (chest is { State: FacilityStates.Closed or FacilityStates.Remains, MimicId: null, Contents: {} contents })
+            if (item.FuseRemaining == 0 && chest is { State: FacilityStates.Closed or FacilityStates.Remains, MimicId: null, Contents: {} contents })
             {
-                if (item.FuseRemaining == 0 && contents.Find(s => s.Quantity <= int.MaxValue - item.Quantity
+                if (contents.Find(s => s.Quantity <= int.MaxValue - item.Quantity
                         && s.CanStackWith(item)) is {} stack)
                 {
                     stack.MergeStack(item);
@@ -49,7 +49,8 @@ public sealed partial class GameSession
             }
             var beside = position.Neighbors8().Where(p => Map.Contains(p) && Map.IsPassable(p)
                 && Map.ChestAt(p) == null).ToArray();
-            position = beside.Length == 0 ? Hero.Position : beside[Random.NextInt(beside.Length)];
+            position = beside.Length == 0 ? (Map.Contains(position) ? position : Map.EntrancePos)
+                : beside[Random.NextInt(beside.Length)];
         }
         OpenDoorAt(position);
         _ground.Add(item.Id, item);
@@ -107,31 +108,41 @@ public sealed partial class GameSession
     private void PublishUseItemActionEvent(ItemInstance item)
     {
         string cat = item.Def.Category;
-        if (cat == ItemCategories.Food)
+        if (item.Def.Id == BaseItemIds.Torch)
+        {
+            bool lit = Hero.Buffs.Any(b => b.Def.Id == BaseBuffIds.Light);
+            Events.Publish(new ItemVisualActionEvent(Hero.Id, item.Def.Id, ItemActionKinds.Operate, Hero.Position, lit ? "burning" : "cursed"));
+        }
+        else if (cat == ItemCategories.Food)
         {
             Events.Publish(new SpellSpriteEvent(Hero.Id, SpriteKeys.SpellFood));
-            Events.Publish(new ItemVisualActionEvent(Hero.Id, item.Def.Id, "eat", Hero.Position, "eat"));
+            Events.Publish(new ItemVisualActionEvent(Hero.Id, item.Def.Id, ItemActionKinds.Eat, Hero.Position, "eat"));
         }
         else if (cat == ItemCategories.Potion)
         {
-            Events.Publish(new ItemVisualActionEvent(Hero.Id, item.Def.Id, "drink", Hero.Position, "drink"));
+            Events.Publish(new ItemVisualActionEvent(Hero.Id, item.Def.Id, ItemActionKinds.Drink, Hero.Position, "drink"));
         }
         else if (cat == ItemCategories.Scroll)
         {
-            string sound = item.Def.Id == BaseItemIds.ScrollRetribution ? "blast" : "read";
-            Events.Publish(new ItemVisualActionEvent(Hero.Id, item.Def.Id, "read", Hero.Position, sound));
+            string? sound = item.Def.Id switch
+            {
+                BaseItemIds.ScrollLullaby => null,
+                BaseItemIds.ScrollRetribution or BaseItemIds.ScrollPsionicBlast => "blast",
+                _ => "read"
+            };
+            Events.Publish(new ItemVisualActionEvent(Hero.Id, item.Def.Id, ItemActionKinds.Read, Hero.Position, sound));
         }
         else if (cat is ItemCategories.Stone or ItemCategories.Runestone)
         {
-            Events.Publish(new ItemVisualActionEvent(Hero.Id, item.Def.Id, "operate", Hero.Position, "secret"));
+            Events.Publish(new ItemVisualActionEvent(Hero.Id, item.Def.Id, ItemActionKinds.Operate, Hero.Position, "read"));
         }
         else if (item.Def.Id == BaseItemIds.Waterskin)
         {
-            Events.Publish(new ItemVisualActionEvent(Hero.Id, item.Def.Id, "drink", Hero.Position, "drink"));
+            Events.Publish(new ItemVisualActionEvent(Hero.Id, item.Def.Id, ItemActionKinds.Drink, Hero.Position, "drink"));
         }
         else
         {
-            Events.Publish(new ItemVisualActionEvent(Hero.Id, item.Def.Id, "operate", Hero.Position, "item"));
+            Events.Publish(new ItemVisualActionEvent(Hero.Id, item.Def.Id, ItemActionKinds.Operate, Hero.Position));
         }
     }
 
@@ -179,7 +190,6 @@ public sealed partial class GameSession
             // Light bomb fuse for 2 turns when thrown instead of detonating immediately.
             projectile.FuseRemaining = 2;
             Drop(projectile, position);
-            Events.Publish(new ItemVisualActionEvent(Hero.Id, projectile.Def.Id, "operate", position, "burning"));
             return 1;
         }
 

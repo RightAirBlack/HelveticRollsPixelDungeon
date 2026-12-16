@@ -62,11 +62,16 @@ public abstract class Character : Actor
         || buff.Def.Tags.Any(t => t is DefTags.Illuminated or DefTags.Blind)
         || buff.Def.Modifiers.Any(m => m.StatId == BaseStatIds.ViewDistance);
 
-    private int HeroVisionRadius()
+    /// <summary>黑暗层只压缩英雄的基础视距，先按原版四舍五入，再应用照明保底。失明优先。</summary>
+    /// <returns>当前楼层与状态共同决定的视距。</returns>
+    public int HeroVisionRadius()
     {
         if (HasTag(DefTags.Blind) || Buffs.Any(b => b.Def.Id == BaseBuffIds.Blindness)) return 1;
         int radius = (int)Stats.GetFinal(BaseStatIds.ViewDistance);
-        return HasTag(DefTags.Illuminated) || Buffs.Any(b => b.Def.Id == BaseBuffIds.Light) ? Math.Max(8, radius) : radius;
+        if (Map is { RegionId: BaseRegionIds.Halls, HasRoomSchedule: true } halls)
+            radius = Math.Min(radius, 26 - halls.Depth);
+        if (Map?.Feeling == LevelFeeling.Dark) radius = Math.Max(1, (radius * 5 + 4) / 8);
+        return HasTag(DefTags.Illuminated) || Buffs.Any(b => b.Def.Id == BaseBuffIds.Light) ? Math.Max(6, radius) : radius;
     }
 
     internal double TickRemainder { get; set; }

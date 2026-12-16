@@ -19,7 +19,7 @@ internal sealed class BoneBurst : IMobBehavior
             if (s.Map.BlockingActorAt(q) is Character { IsAlive: true } victim)
             {
                 int damage = (s.Random.NextInt(6, 13) + s.Random.NextInt(6, 13)) / 2;
-                victim.Damage(damage - s.Combat.RollDefense(victim) - s.Combat.RollDefense(victim), "bone", mob);
+                victim.Damage(damage - s.Combat.RollDefense(victim) - s.Combat.RollDefense(victim), AttackKinds.Bone, mob);
             }
     }
 }
@@ -64,6 +64,11 @@ internal sealed class EscapeWithLoot : IMobBehavior
         {
             mob.CarriedLoot = null;
             mob.LoseTarget();
+            var escapeSpots = s.Map.MonsterSpawnCandidates.Where(q => !s.Hero.FieldOfView.Contains(q)
+                && s.Map.IsPassable(q) && !s.Map[q].IsTrap() && !s.Map.Sealed(q)
+                && s.Map.BlockingActorAt(q) == null).ToArray();
+            if (escapeSpots.Length > 0)
+                ItemBehaviors.Relocate(mob, escapeSpots[s.Random.NextInt(escapeSpots.Length)]);
             s.Events.Publish(new GameMessageEvent("prison.escaped"));
             return true;
         }
@@ -76,7 +81,8 @@ internal sealed class EscapeWithLoot : IMobBehavior
 
     public void OnDamaged(Mob mob, Character attacker, JsonElement p)
     {
-        if (mob.CarriedLoot != null) mob.Session.Drop(mob.Session.CreateItem(BaseItemIds.Gold, mob.Session.Random.NextInt(2, 5)), mob.Position);
+        if (mob.CarriedLoot != null && mob.State == MobState.Fleeing)
+            mob.Session.Drop(mob.Session.CreateItem(BaseItemIds.Gold, 1), mob.Position);
     }
 }
 
@@ -94,10 +100,11 @@ internal sealed class ChainPull : IMobBehavior
         {
             if (!s.Map.IsPassable(q) || s.Map.BlockingActorAt(q) != null) continue;
             mob.ChainUsed = true;
+            var from = enemy.Position;
             s.Events.Publish(new ChainsVisualEvent(mob.Id, mob.Position, enemy.Position, true));
             ItemBehaviors.Relocate(enemy, q);
             enemy.ApplyBuff(BaseBuffIds.Cripple, 4);
-            if (enemy == s.Hero && !enemy.IsLevitating && s.Map[q].IsTrap()) s.LandHero();
+            s.OnRelocated(enemy, from, q);
             return true;
         }
         return false;
@@ -119,8 +126,8 @@ internal sealed class LightningZap : IMobBehavior
         bool hit = s.Random.Chance(accuracy / Math.Max(1, accuracy + enemy.Stats.GetFinal(BaseStatIds.Evasion)));
         int damage = hit ? (s.Random.NextInt(3, 11) + s.Random.NextInt(3, 11)) / 2 : 0;
         s.Events.Publish(new LightningArcsEvent(mob.Id, [(mob.Position, enemy.Position)]));
-        s.Events.Publish(new CombatEvent(mob.Id, enemy.Id, hit, false, damage, hit ? "combat.hit" : "combat.miss", "lightning"));
-        if (hit) enemy.Damage(damage, "lightning", mob);
+        s.Events.Publish(new CombatEvent(mob.Id, enemy.Id, hit, false, damage, hit ? "combat.hit" : "combat.miss", AttackKinds.Lightning));
+        if (hit) enemy.Damage(damage, AttackKinds.Lightning, mob);
         return true;
     }
 }
@@ -130,7 +137,12 @@ internal sealed class RaiseSkeleton : IMobBehavior
     /// <summary>每名死灵法师只绑定一只骷髅，首次预告一回合，补召两回合。召唤格被占时先尝试推开。</summary>
     public bool TakeTurn(Mob mob, JsonElement p)
     {
-        if (mob.Afraid || mob.State != MobState.Hunting) return false;
+        if (mob.Afraid || mob.State != MobState.Hunting)
+        {
+            mob.SummonAt = null;
+            mob.SummonDelay = 0;
+            return false;
+        }
         var s = mob.Session;
         var map = s.Map;
         bool Free(GridPoint q) => map.Contains(q) && map.IsPassable(q) && map.BlockingActorAt(q) == null
@@ -145,7 +157,7 @@ internal sealed class RaiseSkeleton : IMobBehavior
                 var choices = spot.Neighbors8().Where(Free).ToArray();
                 if (choices.Length == 0)
                 {
-                    if (occupant.Faction != mob.Faction) occupant.Damage(s.Random.NextInt(2, 11), "magic", mob);
+                    if (occupant.Faction != mob.Faction) occupant.Damage(s.Random.NextInt(2, 11), AttackKinds.Magic, mob);
                     mob.SummonDelay = 1;
                     return true;
                 }
@@ -165,31 +177,64 @@ internal sealed class RaiseSkeleton : IMobBehavior
         }
         if (mob.VisibleTarget is not {} target) return false;
         mob.LastKnownTarget = target.Position;
-        if (minion != null && mob.CanSee(minion))
+        if (minion != null)
         {
-            if (minion.Hp < minion.MaxHp) minion.Heal(5, "necromancy");
-            else minion.ApplyBuff(BaseBuffIds.Haste, 3);
-            s.Events.Publish(new BeamVisualEvent(mob.Id, mob.Position, minion.Position, "magic", "#AC64DD"));
+            if (mob.CanSee(minion))
+            {
+                if (minion.Hp < minion.MaxHp) minion.Heal(5, AttackKinds.Necromancy);
+                else if (!minion.Buffs.Any(b => b.Def.Id == BaseBuffIds.Haste)) minion.ApplyBuff(BaseBuffIds.Haste, 3);
+                else return false;
+                s.Events.Publish(new BeamVisualEvent(mob.Id, mob.Position, minion.Position, AttackKinds.Magic, "#AC64DD"));
+                return true;
+            }
+            var teleportSites = target.Position.Neighbors8()
+                .Where(q => Free(q) && mob.FieldOfView.Contains(q) && CanReachSummonSite(map, mob.Position, q)).ToArray();
+            if (teleportSites.Length == 0) return false;
+            var teleportDest = teleportSites.MinBy(q => q.EuclideanDistanceSquared(mob.Position));
+            if (!minion.CanReach(target, 1))
+            {
+                ItemBehaviors.Relocate(minion, teleportDest);
+                minion.Postpone(1);
+            }
             return true;
         }
         if (mob.Position.ChebyshevDistance(target.Position) > 4) return false;
-        var sites = target.Position.Neighbors8().Where(q => Free(q) && mob.FieldOfView.Contains(q)).ToArray();
-        if (sites.Length == 0) return true;
+        var sites = target.Position.Neighbors8()
+            .Where(q => Free(q) && mob.FieldOfView.Contains(q) && CanReachSummonSite(map, mob.Position, q)).ToArray();
+        if (sites.Length == 0) return false;
         var dest = sites.MinBy(q => q.EuclideanDistanceSquared(mob.Position));
-        if (minion != null)
-        {
-            if (!minion.CanReach(target, 1)) ItemBehaviors.Relocate(minion, dest);
-            return true;
-        }
         mob.SummonAt = dest;
         mob.SummonDelay = mob.HasSummoned ? 2 : 1;
         s.Events.Publish(new SplashVisualEvent(dest, "#BA62FA", 12));
         return true;
     }
 
+    /// <summary>有界可达性检查，防止死灵法师隔墙、铁栏或深渊跨障召唤与瞬移。</summary>
+    /// <param name="map">当前楼层地图。</param>
+    /// <param name="start">死灵法师所在位置。</param>
+    /// <param name="goal">候选召唤点。</param>
+    /// <returns>12 步内存在不穿封闭锁格的可达路径时返回 true。</returns>
+    private static bool CanReachSummonSite(LevelMap map, GridPoint start, GridPoint goal)
+    {
+        if (start == goal) return true;
+        HashSet<GridPoint> visited = [start];
+        Queue<(GridPoint Point, int Steps)> queue = new([(start, 0)]);
+        while (queue.TryDequeue(out var current))
+        {
+            if (current.Steps >= 12) continue;
+            foreach (var next in current.Point.Neighbors8())
+            {
+                if (next == goal) return true;
+                if (!map.Contains(next) || !map.IsPassable(next) || map.Sealed(next) || !visited.Add(next)) continue;
+                queue.Enqueue((next, current.Steps + 1));
+            }
+        }
+        return false;
+    }
+
     public void OnDeath(Mob mob, JsonElement p)
     {
         foreach (var child in mob.Session.Mobs.Where(m => m.SummonerId == mob.Id && m.IsAlive).ToArray())
-            child.ApplyDamage(child.Hp, "necromancy");
+            child.ApplyDamage(child.Hp, AttackKinds.Necromancy);
     }
 }

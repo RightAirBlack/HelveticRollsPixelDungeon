@@ -24,9 +24,7 @@ public sealed record RoomScheduleDef
 {
     public double WellChance { get; init; } = 0.65;
     public double SecondRoomChance { get; init; } = 0.8;
-    public double AbyssChance { get; init; } = 1.0 / 14;
     public double FissureRoomChance { get; init; } = 0.24;
-    public double LargeChance { get; init; } = 1.0 / 14;
     public double ChestChance { get; init; } = 0.75;
 }
 public sealed record SpawnEntry(string MobId, int Weight, int MinDepth, int MaxDepth);
@@ -146,8 +144,11 @@ public sealed record ItemDef : NamedDef
     public ImmutableDictionary<string, JsonElement> Extra { get; init; } = ImmutableDictionary<string, JsonElement>.Empty;
 }
 
+public sealed record HaloDef(string Color, float Radius, float Brightness);
+
 public sealed record BuffDef : NamedDef
 {
+    public HaloDef? Halo { get; init; }
     public string? SpriteSheetId { get; init; }
     public bool IsNegative { get; init; }
     public int DefaultDuration { get; init; }
@@ -171,6 +172,7 @@ public sealed record LootEntry
 
 public sealed record LootTableDef : Def
 {
+    public double DropChance { get; init; } = 1.0;
     public ImmutableList<LootEntry> Entries { get; init; } = [];
 }
 
@@ -203,8 +205,22 @@ public sealed record UiIconDef : Def
 }
 
 public sealed record SpriteAnimation(ImmutableList<int> Frames, double Fps);
+/// <summary>环境粒子的发射间隔和寿命以秒计，旋转速度以度每秒计。无纹理帧时绘制像素粒子。</summary>
+public sealed record BlobParticleDef
+{
+    public string? Frame { get; init; }
+    public string Color { get; init; } = "#FFFFFF";
+    public bool Additive { get; init; }
+    public required float Interval { get; init; }
+    public required float MinLife { get; init; }
+    public required float MaxLife { get; init; }
+    public float MinSpin { get; init; }
+    public float MaxSpin { get; init; }
+}
+
 public sealed record SpriteSheetDef : Def
 {
+    public ImmutableDictionary<string, BlobParticleDef> BlobParticles { get; init; } = ImmutableDictionary<string, BlobParticleDef>.Empty;
     /// <summary>地形图集附带的流动水底图及设施图集替换表，未映射的设施沿用自身图集。</summary>
     public string? WaterTexture { get; init; }
     public ImmutableDictionary<string, string> FacilitySprites { get; init; } = ImmutableDictionary<string, string>.Empty;

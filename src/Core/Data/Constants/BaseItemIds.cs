@@ -69,6 +69,7 @@ public static class BaseItemIds
     public const string RingOfLuck = DataCategories.BasePrefix + "ring_of_luck";
     public const string ScrollEnchantment = DataCategories.BasePrefix + "scroll_enchantment";
     public const string ScrollLullaby = DataCategories.BasePrefix + "scroll_lullaby";
+    public const string ScrollPsionicBlast = DataCategories.BasePrefix + "scroll_psionic_blast";
     public const string ScrollRetribution = DataCategories.BasePrefix + "scroll_retribution";
     public const string ScrollTerror = DataCategories.BasePrefix + "scroll_terror";
     public const string Shuriken = DataCategories.BasePrefix + "shuriken";

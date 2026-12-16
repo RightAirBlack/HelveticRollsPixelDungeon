@@ -137,20 +137,69 @@ public class Blob : Actor
 
         if (BlobTypeId == BaseBlobIds.Electricity)
         {
-            foreach (var p in Area.Points())
-            {
-                int cell = Level.Index(p);
-                Off[cell] = Math.Max(0, Cur[cell] - 1);
-                Volume += Off[cell];
-                if (Cur[cell] > 0 && Level.BlockingActorAt(p) is Character target)
-                {
-                    target.Damage(1 + Level.Depth / 5, "lightning");
-                    target.ApplyBuff(BaseBuffIds.Paralysis, 2);
-                }
-            }
+            EvolveElectricity();
             return;
         }
         EvolveGas();
+    }
+
+    /// <summary>沿连通水格传导电流并同步更新包围盒；仅奇数回合扣血，且未麻痹时才施加麻痹以防连续硬控。</summary>
+    private void EvolveElectricity()
+    {
+        if (Level == null || Cur == null || Off == null) return;
+        int length = Level.Width * Level.Height;
+        int[] spread = new int[length];
+        Queue<GridPoint> queue = new();
+        foreach (var p in Area.Points())
+        {
+            int cell = Level.Index(p);
+            if (Cur[cell] <= 0) continue;
+            spread[cell] = Cur[cell];
+            queue.Enqueue(p);
+        }
+        while (queue.TryDequeue(out var p))
+        {
+            if (!Level[p].IsWater()) continue;
+            int power = spread[Level.Index(p)];
+            foreach (var n in p.Neighbors4())
+            {
+                if (!Level.Contains(n) || !Level[n].IsWater()) continue;
+                int nCell = Level.Index(n);
+                if (spread[nCell] >= power) continue;
+                spread[nCell] = power;
+                queue.Enqueue(n);
+            }
+        }
+        int newLeft = int.MaxValue, newTop = int.MaxValue, newRight = int.MinValue, newBottom = int.MinValue;
+        for (int y = 0; y < Level.Height; y++)
+        {
+            for (int x = 0; x < Level.Width; x++)
+            {
+                int cell = y * Level.Width + x;
+                if (spread[cell] <= 0)
+                {
+                    Off[cell] = 0;
+                    continue;
+                }
+                int next = spread[cell] - 1;
+                Off[cell] = next;
+                Volume += next;
+                if (next > 0)
+                {
+                    if (x < newLeft) newLeft = x;
+                    if (x > newRight) newRight = x;
+                    if (y < newTop) newTop = y;
+                    if (y > newBottom) newBottom = y;
+                }
+                if (Level.BlockingActorAt(new GridPoint(x, y)) is Character { IsAlive: true } target)
+                {
+                    if (spread[cell] % 2 == 1) target.Damage(1 + Level.Depth / 5, AttackKinds.Lightning);
+                    if (target.IsAlive && !target.Buffs.Any(b => b.Def.Id == BaseBuffIds.Paralysis))
+                        target.ApplyBuff(BaseBuffIds.Paralysis, 2);
+                }
+            }
+        }
+        Area = Volume > 0 ? new GridRect(newLeft, newTop, newRight - newLeft + 1, newBottom - newTop + 1) : default;
     }
 
     private void EvolveFire()

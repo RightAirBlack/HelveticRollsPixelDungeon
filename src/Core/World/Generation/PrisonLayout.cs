@@ -27,13 +27,17 @@ internal sealed class PrisonLayout(LevelMap map, IRandomSource rng, bool transpo
         // 两翼各自只需容纳最大的一间附房。迷宫只占用纵向余量，横廊长度保持不变。
         int extra = plan.Specials.Select(r => Math.Max(0, r.Size - 7)).OrderDescending().Take(2).Sum();
         int height = Math.Max(size, 50 + extra);
-        for (int attempt = 0; attempt < 24; attempt++)
+        for (int attempt = 0; attempt <= 24; attempt++)
         {
+            bool fallback = attempt == 24;
             bool rotate = rng.Chance(0.5);
-            var map = new LevelMap(rotate ? height : size, rotate ? size : height, region.Id, depth, seed, defs)
-                { LargeFloor = plan.Large };
+            // 若 Mod 禁用了开门交互，保底层改用可直接开启的地形门。
+            var effectiveDefs = fallback && defs != null && defs.TryGet(BaseFacilityIds.Door, out var door)
+                && !door.IsInteractable ? null : defs;
+            var map = new LevelMap(rotate ? height : size, rotate ? size : height, region.Id, depth, seed, effectiveDefs)
+                { Feeling = plan.Feeling };
             var layout = new PrisonLayout(map, rng, rotate, catalog);
-            if (layout.Build(region, plan, themes[index], defs)) return map;
+            if (layout.Build(region, plan, themes[index], effectiveDefs, fallback)) return map;
         }
         throw new InvalidOperationException($"Could not connect prison floor {depth}.");
     }
@@ -44,7 +48,7 @@ internal sealed class PrisonLayout(LevelMap map, IRandomSource rng, bool transpo
     }
 
     /// <summary>先开两条不依赖机关的路线，再放主厅与单入口支房。房位和方向使用同一坐标变换。</summary>
-    private bool Build(RegionDef region, RoomSchedule plan, Wing theme, IDefRegistry<FacilityDef>? defs)
+    private bool Build(RegionDef region, RoomSchedule plan, Wing theme, IDefRegistry<FacilityDef>? defs, bool fallback = false)
     {
         map.HasRoomSchedule = true;
         int end = (transpose ? map.Height : map.Width) - 1;
@@ -58,14 +62,15 @@ internal sealed class PrisonLayout(LevelMap map, IRandomSource rng, bool transpo
         List<int> slots = [0, 1, 2, 3, 4, 5];
         rng.Shuffle(slots);
         if (map.Depth == region.MinDepth) slots.Remove(entry);
+        int specialCount = Math.Min(plan.Specials.Count, slots.Count);
         int[] margins = plan.Large ? [22, 22] : [16, 16];
-        for (int i = 0; i < plan.Specials.Count; i++)
+        for (int i = 0; i < specialCount; i++)
         {
             int side = slots[i] / 3;
             margins[side] = Math.Max(margins[side], plan.Specials[i].Size + 9);
         }
         int[] y = [margins[0] + rng.NextInt(2), (transpose ? map.Width : map.Height) - 1 - margins[1] - rng.NextInt(2)];
-        var blocks = slots.Where(i => i != entry && i != exit && i != 3 * fast + 1)
+        var blocks = fallback ? Array.Empty<int>() : slots.Where(i => i != entry && i != exit && i != 3 * fast + 1)
             .Take(theme == Wing.Cells ? 3 : 2).ToArray();
         int linked = rng.NextInt(1, 3);
         int bend = rng.Chance(0.5) ? 1 : -1;
@@ -117,10 +122,31 @@ internal sealed class PrisonLayout(LevelMap map, IRandomSource rng, bool transpo
             map.Rooms.Add(hall);
             Fill(hall);
             if (order >= 0) CellRow(cx, cy, order < linked, theme);
-            else if (i != entry && i != exit && catalog.Ordinary(map, hall, rng) is { Painter: RoomPainter.Pattern } def)
-                RoomPattern.Paint(catalog, map, def, hall, null, defs, rng);
-            else if (i == 3 * fast + 1) Yard(hall);
-            else if (i != small) GuardRoom(cx, cy, theme, i != entry && i != exit);
+            else if (!fallback && i == 3 * fast + 1) Yard(hall);
+            else if (!fallback && i != entry && i != exit && i != small)
+            {
+                var ord = catalog.Ordinary(map, hall, rng);
+                if (ord is { Painter: RoomPainter.Pattern })
+                    RoomPattern.Paint(catalog, map, ord, hall, null, defs, rng);
+                else if (ord is { Painter: RoomPainter.Guard })
+                    GuardRoom(cx, cy, theme, true);
+            }
+            else if (!fallback && i != small)
+                GuardRoom(cx, cy, theme, false);
+        }
+        // 广阔层按六间主厅的 1.5 倍布置，在三条横向联络道上各增加一间，不挤占两翼的附房。
+        if (plan.Large)
+        {
+            int mid = (y[0] + y[1]) / 2;
+            int half = Math.Min(4, mid - y[0] - 7);
+            foreach (int cx in x)
+            {
+                var hall = Rect(cx - 4, mid - half, 9, 2 * half + 1);
+                halls.Add(hall);
+                map.Rooms.Add(hall);
+                foreach (var p in hall.Points())
+                    if (map[p] == TerrainType.Wall) map[p] = TerrainType.Floor;
+            }
         }
         GridPoint Stair(GridRect hall)
         {
@@ -135,7 +161,7 @@ internal sealed class PrisonLayout(LevelMap map, IRandomSource rng, bool transpo
             map.ReservedRoomCells.UnionWith(shop.Points());
         }
         // 空出的外墙接短尽头，给巡逻绕行留出可退守的空间。
-        foreach (int i in slots.Skip(plan.Specials.Count))
+        foreach (int i in slots.Skip(specialCount))
         {
             int cx = x[i%3], cy = y[i/3], sign = i < 3 ? -1 : 1;
             int length = rng.NextInt(9, 14);
@@ -147,29 +173,26 @@ internal sealed class PrisonLayout(LevelMap map, IRandomSource rng, bool transpo
             if (rng.Chance(0.5)) Fill(Rect(cx-2, cy + sign*length-1, 5, 3));
         }
 
-        var open = Reachable();
+        var open = FloorFinalizer.ReachableOpen(map);
         if (!open.Contains(map.ExitPos) || map.CellBlocks.SelectMany(b => b.Gates)
                 .Any(g => !g.Door.Neighbors4().Any(p => !g.Cell.Contains(p) && open.Contains(p)))) return false;
-        var sites = halls.SelectMany(h => h.InteriorPoints()).Where(p => open.Contains(p) &&
-            map[p] == TerrainType.Floor && !cells.Contains(p) && !map.ReservedRoomCells.Contains(p) && p.ChebyshevDistance(map.EntrancePos) > 3
-            && p.ChebyshevDistance(map.ExitPos) > 1 && !p.Neighbors8().Any(q => map[q].IsDoor())).ToList();
-        rng.Shuffle(sites);
+        var sites = FloorFinalizer.CollectSupplySites(map, halls.SelectMany(h => h.InteriorPoints()), rng, open,
+            p => map[p] == TerrainType.Floor && !cells.Contains(p) && p.ChebyshevDistance(map.EntrancePos) > 3
+                && p.ChebyshevDistance(map.ExitPos) > 1 && !p.Neighbors8().Any(q => map[q].IsDoor()));
         var painter = new SpecialRooms(map, defs, sites, rng, catalog);
-        for (int i = 0; i < plan.Specials.Count; i++)
+        for (int i = 0; i < specialCount; i++)
         {
             var kind = plan.Specials[i];
             var room = Annex(slots[i], kind.Size / 2, out var door);
             if (!painter.Paint(kind, room, door)) return false;
         }
         if (sites.Count < 2) return false;
-        PlaceGrowth(sites);
-        ScatterTraps(sites);
+        PlaceGrowth(sites, region.MinDepth);
+        if (!fallback && map.Feeling != LevelFeeling.Traps) FeelingPainter.ScatterTraps(map, rng, sites);
         if (!MapConnectivityValidator.IsConnected(map)) return false;
-        LevelFeatures.FindPlacements(map, region);
-        map.ItemPlacementCandidates.RemoveAll(p => map.ReservedRoomCells.Contains(p) || cells.Contains(p));
         var safe = EntranceBuffer();
-        map.MonsterSpawnCandidates.RemoveAll(p => map.ReservedRoomCells.Contains(p) || cells.Contains(p)
-            || safe.Contains(p) || !open.Contains(p));
+        FloorFinalizer.FinalizeFloor(map, region, rng, halls, excludeItem: cells.Contains,
+            excludeMonster: p => cells.Contains(p) || safe.Contains(p) || !open.Contains(p), scalePopulation: false);
         map.PatrolSites.AddRange(map.MonsterSpawnCandidates.Where(p => !halls[entry].Contains(p)));
         return map.MonsterSpawnCandidates.Count >= 9;
 
@@ -243,34 +266,31 @@ internal sealed class PrisonLayout(LevelMap map, IRandomSource rng, bool transpo
         }
     }
 
-    /// <summary>只用可自由打开的门计算主路，联动门即使整组关闭也不影响楼梯与补给。</summary>
-    private HashSet<GridPoint> Reachable()
-    {
-        HashSet<GridPoint> seen = [map.EntrancePos];
-        Queue<GridPoint> queue = new(seen);
-        while (queue.TryDequeue(out var p))
-            foreach (var q in p.Neighbors4())
-                if (map.Contains(q) && (map.IsPassable(q) || map.CanOpenDoor(q)) && seen.Add(q)) queue.Enqueue(q);
-        return seen;
-    }
-
     /// <summary>入口视野与八步步行范围取并集，转角后同样保留缓冲。</summary>
     private HashSet<GridPoint> EntranceBuffer()
     {
         var safe = ShadowcastFov.Scan(map, map.EntrancePos, 8).ToHashSet();
         HashSet<GridPoint> wave = [map.EntrancePos];
-        for (int i = 0; i < 8; i++)
-            wave.UnionWith(wave.ToArray().SelectMany(p => p.Neighbors8()).Where(p => map.Contains(p) && map.IsPassable(p)));
+        Queue<(GridPoint Pos, int Dist)> queue = new([(map.EntrancePos, 0)]);
+        while (queue.TryDequeue(out var current))
+        {
+            if (current.Dist >= 8) continue;
+            foreach (var p in current.Pos.Neighbors8())
+                if (map.Contains(p) && map.IsPassable(p) && wave.Add(p))
+                    queue.Enqueue((p, current.Dist + 1));
+        }
         safe.UnionWith(wave);
         return safe;
     }
 
     /// <summary>两瓶力量分到前后半区，升级卷独占三个不同楼层。保底物资与解谜用品共用安全格池。</summary>
-    private void PlaceGrowth(List<GridPoint> sites)
+    /// <param name="sites">可用的安全投放点。</param>
+    /// <param name="minDepth">当前大区的起始层深。</param>
+    private void PlaceGrowth(List<GridPoint> sites, int minDepth)
     {
         var roll = new SeededRandom(map.Seed ^ 0x741F12B);
         int first = roll.NextInt(2), second = roll.NextInt(2, 4), skip = roll.NextInt(4);
-        int index = map.Depth - 6;
+        int index = map.Depth - minDepth;
         if (index == first || index == second) Give(BaseItemIds.PotionStrength);
         if (index != skip) Give(BaseItemIds.ScrollUpgrade);
         void Give(string id)
@@ -282,17 +302,4 @@ internal sealed class PrisonLayout(LevelMap map, IRandomSource rng, bool transpo
         }
     }
 
-    private void ScatterTraps(List<GridPoint> sites)
-    {
-        (RoomTrap, int)[] pool = [(RoomTrap.Chilling,4), (RoomTrap.Shocking,4), (RoomTrap.Toxic,4),
-            (RoomTrap.Burning,4), (RoomTrap.PoisonDart,4), (RoomTrap.Alarm,2), (RoomTrap.Ooze,2),
-            (RoomTrap.Gripping,2), (RoomTrap.Confusion,1), (RoomTrap.Flock,1), (RoomTrap.Summoning,1),
-            (RoomTrap.Teleport,1), (RoomTrap.Gateway,1), (RoomTrap.Geyser,1)];
-        foreach (var p in sites.Take(rng.NextInt(2, 5)))
-        {
-            var kind = rng.PickWeighted(pool);
-            map[p] = kind == RoomTrap.PoisonDart ? TerrainType.TrapVisible : TerrainType.TrapHidden;
-            map.RoomTraps[p] = kind;
-        }
-    }
 }

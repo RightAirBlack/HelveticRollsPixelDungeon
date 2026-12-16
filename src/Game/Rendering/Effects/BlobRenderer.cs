@@ -5,55 +5,84 @@ using HelveticRolls.Core.Data;
 
 namespace HelveticRollsPixelDungeon.Rendering.Effects;
 
-/// <summary>
-/// 环境 Blob 与已点燃炸弹引信的持续粒子渲染器：
-/// 每隔约 0.14s 在英雄可见视野内为活跃的火焰、毒气、麻痹毒气、迷乱毒气、寒霜、暴风雪与炼狱火海
-/// 发射对应的原版 Speck/PixelParticle，并在点燃的地面炸弹上持续冒出红光火花。
-/// </summary>
+/// <summary>每种 Blob 独立计时。普通与发光粒子分批绘制，避免大面积气体挤掉战斗特效。</summary>
 public sealed class BlobRenderer
 {
-    private const float EmitInterval = 0.14f;
-    private float _timer;
+    private readonly Dictionary<string, float> _elapsed = [];
+    private readonly List<Particle> _live = [];
+    private readonly Node2D _normal = new() { Name = "Blobs", ZIndex = 6 };
+    private readonly Node2D _light = new() { Name = "GlowingBlobs", ZIndex = 6 };
+    private float _fuseTimer;
 
-    public void Reset() => _timer = 0f;
+    private readonly record struct Particle(string Id, bool Additive, Texture2D? Frame, Color Color,
+        Vector2 Origin, Vector2 Velocity, float Angle, float Spin, float Lifetime, float Age);
 
+    public void AttachTo(Node2D renderer)
+    {
+        _light.Material = new CanvasItemMaterial { BlendMode = CanvasItemMaterial.BlendModeEnum.Add };
+        renderer.AddChild(_normal);
+        renderer.AddChild(_light);
+        _normal.Draw += () => Draw(_normal, false);
+        _light.Draw += () => Draw(_light, true);
+    }
+
+    public void Reset()
+    {
+        _elapsed.Clear();
+        _live.Clear();
+        _normal.QueueRedraw();
+        _light.QueueRedraw();
+        _fuseTimer = 0;
+    }
+
+    /// <summary>按原版发射器保留余时，低帧率时补发仍然存活的粒子。清散后已有粒子自然消退。</summary>
     public void Tick(double delta, GameSession? session, PixelParticleSystem particles, Func<GridPoint, Vector2> gridToWorldCenter)
     {
         if (session == null) return;
-        _timer -= (float)delta;
-        if (_timer > 0f) return;
-        _timer = EmitInterval;
+        float dt = (float)delta;
+        int previous = _live.Count;
+        int kept = 0;
+        for (int i = 0; i < previous; i++)
+        {
+            var particle = _live[i];
+            float age = particle.Age + dt;
+            if (age < particle.Lifetime) _live[kept++] = particle with { Age = age };
+        }
+        _live.RemoveRange(kept, previous - kept);
 
-        var fov = session.Hero.FieldOfView;
         var map = session.Map;
-
+        var fov = session.Hero.FieldOfView;
+        var sheet = session.Database.Sprites[BaseVisualIds.Specks];
         foreach (var blob in session.ActiveBlobs)
         {
-            if (blob.Volume <= 0 || blob.Cur == null) continue;
-            var area = blob.Area;
-            if (area.Width <= 0 || area.Height <= 0) continue;
-
-            for (int y = area.Y; y < area.Y + area.Height; y++)
+            string id = blob.BlobTypeId;
+            if (blob.Volume <= 0 || blob.Cur == null || !sheet.BlobParticles.TryGetValue(id, out var style)) continue;
+            if (!_elapsed.TryGetValue(id, out float elapsed)) elapsed = Random.Shared.NextSingle() * style.Interval;
+            elapsed += dt;
+            float remainder = _elapsed[id] = elapsed % style.Interval;
+            int pulses = (int)MathF.Min(MathF.Floor(elapsed / style.Interval), MathF.Ceiling(style.MaxLife / style.Interval));
+            if (pulses == 0) continue;
+            var frame = style.Frame == null ? null : Bootstrap.GameApp.Instance.Textures.GetNamedFrame(sheet, style.Frame);
+            if (style.Frame != null && frame == null) continue;
+            Color color = Color.FromHtml(style.Color);
+            // 每一轮都覆盖所有有效格。随机位置在整格内均匀分布，邻格气团的边缘可以自然重叠。
+            foreach (var cell in blob.Area.Points())
             {
-                for (int x = area.X; x < area.X + area.Width; x++)
-                {
-                    var p = new GridPoint(x, y);
-                    if (!map.Contains(p) || !fov.Contains(p)) continue;
-                    int vol = blob.VolumeAt(p);
-                    if (vol <= 0) continue;
-
-                    // Keep density crisp without saturating the 420-particle budget.
-                    if (Random.Shared.NextDouble() > 0.55) continue;
-                    Vector2 world = gridToWorldCenter(p) + new Vector2(
-                        (float)(Random.Shared.NextDouble() * 10.0 - 5.0),
-                        (float)(Random.Shared.NextDouble() * 8.0 - 4.0));
-
-                    EmitForBlob(blob.BlobTypeId, world, particles);
-                }
+                if (!map.Contains(cell) || !blob.AlwaysVisible && !fov.Contains(cell) || blob.VolumeAt(cell) <= 0) continue;
+                var center = gridToWorldCenter(cell);
+                for (int i = pulses - 1; i >= 0; i--)
+                    Emit(id, style, frame, color, center, remainder + i * style.Interval);
             }
         }
+        if (previous != 0 || _live.Count != 0)
+        {
+            _normal.QueueRedraw();
+            _light.QueueRedraw();
+        }
 
-        // Pulsing red sparks on any lit-fuse ground bomb in sight.
+        _fuseTimer -= dt;
+        if (_fuseTimer > 0) return;
+        _fuseTimer = 0.14f;
         foreach (var gi in map.GroundItems)
         {
             if (!fov.Contains(gi.Position)) continue;
@@ -66,39 +95,71 @@ public sealed class BlobRenderer
         }
     }
 
-    private static void EmitForBlob(string blobTypeId, Vector2 worldPos, PixelParticleSystem particles)
+    private static float Range(float min, float max) => Mathf.Lerp(min, max, Random.Shared.NextSingle());
+
+    /// <summary>气团的扩散由格子浓度决定，单个气团只旋转和膨胀。火花与雪粒各自保留初速度。</summary>
+    private void Emit(string id, BlobParticleDef style, Texture2D? frame, Color color, Vector2 center, float age)
     {
-        switch (blobTypeId)
+        float life = Range(style.MinLife, style.MaxLife);
+        if (age >= life) return;
+        var origin = center + new Vector2(Range(-0.5f, 0.5f), Range(-0.5f, 0.5f)) * DungeonRenderer.TileSizePx;
+        float spin = Range(style.MinSpin, style.MaxSpin);
+        var velocity = Vector2.Zero;
+        switch (id)
         {
-            case BaseBlobIds.Electricity:
-                particles.EmitSpeck(worldPos, SpeckType.Star, 1);
-                break;
-            case BaseBlobIds.Fire:
-                particles.EmitParticle(worldPos, ParticleKind.Flame, 2);
-                break;
-            case BaseBlobIds.Inferno:
-                particles.EmitSpeck(worldPos, SpeckType.Inferno, 1);
-                particles.EmitParticle(worldPos, ParticleKind.Flame, 1);
-                break;
-            case BaseBlobIds.ToxicGas:
-                particles.EmitSpeck(worldPos, SpeckType.Toxic, 1);
-                break;
-            case BaseBlobIds.ParalyticGas:
-                particles.EmitSpeck(worldPos, SpeckType.Paralysis, 1);
-                break;
             case BaseBlobIds.ConfusionGas:
-                particles.EmitSpeck(worldPos, SpeckType.Confusion, 1);
+                color = new Color(Random.Shared.Next(256) / 255f, Random.Shared.Next(256) / 255f,
+                    Random.Shared.Next(128, 256) / 255f);
+                break;
+            case BaseBlobIds.Blizzard or BaseBlobIds.Inferno:
+                if (Random.Shared.Next(2) == 0) spin = -spin;
                 break;
             case BaseBlobIds.Freezing:
-                particles.EmitParticle(worldPos, ParticleKind.Snow, 2);
+                velocity.Y = Range(5, 8);
+                origin -= velocity * life;
                 break;
-            case BaseBlobIds.Blizzard:
-                particles.EmitSpeck(worldPos, SpeckType.Blizzard, 1);
-                particles.EmitParticle(worldPos, ParticleKind.Snow, 1);
+            case BaseBlobIds.Electricity:
+                velocity = Vector2.FromAngle(-Range(0, Mathf.Pi)) * Range(20, 40);
                 break;
-            default:
-                particles.EmitSpeck(worldPos, SpeckType.Smoke, 1);
-                break;
+        }
+        _live.Add(new(id, style.Additive, frame, color, origin, velocity, Range(0, Mathf.Tau), Mathf.DegToRad(spin), life, age));
+    }
+
+    /// <summary>复现 Speck 的平方根淡入淡出曲线及各类像素粒子的尺寸、加速度和亮度。</summary>
+    private void Draw(Node2D layer, bool additive)
+    {
+        foreach (var p in _live)
+        {
+            if (p.Additive != additive) continue;
+            float t = p.Age / p.Lifetime;
+            var color = p.Color;
+            if (p.Frame is {} frame)
+            {
+                color.A *= MathF.Sqrt(0.5f * MathF.Min(t, 1 - t));
+                layer.DrawSetTransform(p.Origin, p.Angle + p.Spin * p.Age, Vector2.One * (1 + t));
+                layer.DrawTexture(frame, -frame.GetSize() * 0.5f, color);
+                layer.DrawSetTransform(Vector2.Zero);
+                continue;
+            }
+
+            var position = p.Origin + p.Velocity * p.Age;
+            float size = 1;
+            switch (p.Id)
+            {
+                case BaseBlobIds.Fire:
+                    position.Y -= 40 * p.Age * p.Age;
+                    size = 4 * (1 - t);
+                    color.A *= MathF.Min(1, 5 * t);
+                    break;
+                case BaseBlobIds.Freezing:
+                    color.A *= 1.5f * MathF.Min(t, 1 - t);
+                    break;
+                case BaseBlobIds.Electricity:
+                    position.Y += 25 * p.Age * p.Age;
+                    size = Range(0, 5 * (1 - t));
+                    break;
+            }
+            layer.DrawRect(new Rect2(position - Vector2.One * (size / 2), Vector2.One * size), color);
         }
     }
 }

@@ -10,11 +10,13 @@ public sealed record LevelUpEvent(string HeroId, int Level) : IGameEvent;
 public sealed record ItemDroppedEvent(string InstanceId, string DefId, GridPoint Position) : IGameEvent;
 public sealed record BossChargeEvent(string MobId, GridPoint Center, int Radius, int Turns, string MessageKey) : IGameEvent;
 public sealed record RegionClearedEvent(string RegionId, int Depth) : IGameEvent;
-public sealed record LockOpenedEvent(GridPoint Position, bool IsChest = false) : IGameEvent;
+public sealed record LockOpenedEvent(GridPoint Position, bool IsChest = false, bool PlayUnlockSound = true) : IGameEvent;
 public sealed record MimicRevealedEvent(GridPoint Position) : IGameEvent;
 public sealed record TrapTriggeredEvent(GridPoint Position) : IGameEvent;
+public sealed record DoorOpenedEvent(GridPoint Position) : IGameEvent;
 public sealed record CellBlockChangedEvent(GridPoint Position, bool Open) : IGameEvent;
-public sealed record FloorChangedEvent(int Depth) : IGameEvent;
+public sealed record HeroFallingEvent : IGameEvent;
+public sealed record FloorChangedEvent(int Depth, bool Descending = false, bool FirstVisit = false) : IGameEvent;
 
 public sealed record ItemIdentifiedEvent(string InstanceId, string DefId) : IGameEvent;
 public sealed record ItemPickedUpEvent(string InstanceId, string DefId) : IGameEvent;

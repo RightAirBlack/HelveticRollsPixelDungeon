@@ -61,6 +61,5 @@
     "grass_drop_chance": 0.18,
     "grass_table_id": "base:deep_grass",
     "trap_damage": 2
-  },
-  "next_region_id": "base:city"
+  }
 }

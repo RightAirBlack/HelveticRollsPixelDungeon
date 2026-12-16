@@ -33,6 +33,7 @@ public sealed record RoomDef : Def
     internal ImmutableList<RoomSupplyDef> DefaultSupplies => SupplyId == null ? Supplies : [new() { ItemId = SupplyId }];
     public string? ScriptId { get; init; }
     public JsonElement? Params { get; init; }
+    public bool PreserveFloor { get; init; }
     public ImmutableList<RoomCellDef> Cells { get; init; } = [];
     public ImmutableList<MinefieldDef> Minefields { get; init; } = [];
 
@@ -45,11 +46,13 @@ public sealed record RoomDef : Def
         if (MinDepth < 1 || MaxDepth < MinDepth || Weight is < 0 or > 10000 ||
             Size is < 3 or > 13 || Size % 2 == 0 || Cells.Count > Size * Size)
             throw new InvalidDataException($"{Id}: Invalid room size, depth range, weight or cell count.");
-        if (Painter != RoomPainter.Pattern && (Pool == RoomPool.Ordinary && ScriptId != null || Cells.Count > 0))
+        if (Painter != RoomPainter.Pattern && Pool == RoomPool.Ordinary && ScriptId != null)
+            throw new InvalidDataException($"{Id}: Native ordinary painters do not support script_id.");
+        if (Painter != RoomPainter.Pattern && Cells.Count > 0)
             throw new InvalidDataException($"{Id}: Custom cells require a pattern painter.");
         if (SupplyId != null && Supplies.Count != 0)
             throw new InvalidDataException($"{Id}: Choose either supply_id or supplies.");
-        if (Painter != RoomPainter.Pattern && Size != (Painter == RoomPainter.Maze ? 13 : 7))
+        if (Painter != RoomPainter.Pattern && Pool != RoomPool.Ordinary && Size != (Painter == RoomPainter.Maze ? 13 : 7))
             throw new InvalidDataException($"{Id}: Unsupported size for native painter {Painter}.");
         bool allowed = Painter switch
         {
@@ -102,7 +105,7 @@ public sealed record MinefieldDef
     public bool Chasm { get; init; }
 }
 
-/// <summary>每格只描述一种内容。坐标相对房心，特殊房的正 Y 轴从门指向房内。</summary>
+/// <summary>支持底层地形与单一项表层内容叠加。坐标相对房心，特殊房的正 Y 轴从门指向房内。</summary>
 [JsonUnmappedMemberHandling(JsonUnmappedMemberHandling.Disallow)]
 public sealed record RoomCellDef
 {
@@ -113,21 +116,38 @@ public sealed record RoomCellDef
     public bool Hidden { get; init; }
     public string? ItemId { get; init; }
     public bool RandomLoot { get; init; }
+    public string? PrizeCategory { get; init; }
+    public bool Quality { get; init; }
     public int Quantity { get; init; } = 1;
     public bool Chest { get; init; }
+    public string? ChestState { get; init; }
     public string? FacilityId { get; init; }
     public string? MobId { get; init; }
 
+    [JsonIgnore]
+    internal string? EffectiveChestState => ChestState ?? (Chest ? FacilityStates.Closed : null);
+    [JsonIgnore]
+    internal bool HasContainer => EffectiveChestState != null;
+    [JsonIgnore]
+    internal bool HasLoot => ItemId != null || RandomLoot || PrizeCategory != null;
+
     internal void Validate(int halfWidth, int halfHeight)
     {
-        int kinds = (Tile.HasValue ? 1 : 0) + (Trap.HasValue ? 1 : 0) + (ItemId != null ? 1 : 0)
-            + (RandomLoot ? 1 : 0) + (FacilityId != null ? 1 : 0) + (MobId != null ? 1 : 0);
-        if (X < -halfWidth || X > halfWidth || Y < -halfHeight || Y > halfHeight || kinds != 1 ||
+        int contentKinds = (Trap.HasValue ? 1 : 0) + (ItemId != null ? 1 : 0) + (RandomLoot ? 1 : 0)
+            + (PrizeCategory != null ? 1 : 0) + (FacilityId != null ? 1 : 0) + (MobId != null ? 1 : 0);
+        bool validTile = Tile is null or TerrainType.Floor or TerrainType.Grass or TerrainType.HighGrass or TerrainType.Water
+            or TerrainType.Wall or TerrainType.Statue or TerrainType.Chasm or TerrainType.WoodenBridge
+            or TerrainType.DeepWater or TerrainType.CellFloor or TerrainType.Cage;
+        bool validPrize = PrizeCategory is null or ItemCategories.Weapon or ItemCategories.Armor
+            or ItemCategories.Missile or ItemCategories.Wand or ItemCategories.Ring or ItemCategories.Artifact;
+        bool validChest = ChestState is null or FacilityStates.Closed or FacilityStates.Remains
+            or FacilityStates.Locked or FacilityStates.Crystal;
+        bool tileConflict = Tile.HasValue && contentKinds > 0 && (!Tile.Value.IsPassable()
+            || Trap.HasValue && Tile.Value is not (TerrainType.Floor or TerrainType.Grass or TerrainType.HighGrass or TerrainType.CellFloor));
+        if (X < -halfWidth || X > halfWidth || Y < -halfHeight || Y > halfHeight ||
+            (!Tile.HasValue && contentKinds == 0) || contentKinds > 1 || !validTile || !validPrize || !validChest || tileConflict ||
             Quantity is < 1 or > 999 || Quantity != 1 && ItemId == null || Hidden && Trap == null ||
-            Chest && ItemId == null && !RandomLoot || Trap == RoomTrap.Vent ||
-            Tile is not (null or TerrainType.Floor or TerrainType.Grass or TerrainType.HighGrass or TerrainType.Water
-                or TerrainType.Wall or TerrainType.Statue or TerrainType.Chasm or TerrainType.WoodenBridge
-                or TerrainType.DeepWater or TerrainType.CellFloor or TerrainType.Cage))
+            Quality && PrizeCategory == null && !RandomLoot || HasContainer && !HasLoot || Trap == RoomTrap.Vent)
             throw new InvalidDataException($"Invalid room cell at ({X}, {Y}).");
     }
 }

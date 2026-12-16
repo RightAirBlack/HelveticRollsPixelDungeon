@@ -115,7 +115,7 @@ public sealed record SavedMob
     public GridPoint? LastKnownHero { get; init; }
     public bool SeesHero { get; init; }
     public bool DoorAmbush { get; init; }
-    public bool GivesRewards { get; init; }
+    public bool GivesRewards { get; init; } = true;
     public int ChargeRemaining { get; init; }
     public int ChargeCooldown { get; init; }
     public bool ChainUsed { get; init; }
@@ -149,6 +149,7 @@ public sealed record SavedFloor
     public string ExploredMask { get; init; } = "";
     public List<GridRect> Rooms { get; init; } = [];
     public bool HasRoomSchedule { get; init; }
+    public LevelFeeling Feeling { get; init; }
     public GridRect? Well { get; init; }
     public GridRect? FallTarget { get; init; }
     public List<SavedRoomTrap> RoomTraps { get; init; } = [];

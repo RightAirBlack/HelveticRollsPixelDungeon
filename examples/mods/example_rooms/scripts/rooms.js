@@ -15,23 +15,27 @@ function channel(room) {
 }
 
 /**
- * 保留中央通道和尽头的真箱，随机交换食物与机关所在的侧廊。
+ * 保留中央通道与尽头真箱，以横向裂隙隔开前后两区，并随机交换食物与机关所在的侧廊，
+ * 让普通区投放的浮空药剂成为跨越裂隙的解法。
  * @param {object} room 正 Y 朝向房间深处，入口在负 Y 一侧。
- * @returns {object} 两列石像和侧廊内容，另在普通区投放一瓶浮空药剂。
+ * @returns {object} 裂隙桥段、两列石像和侧廊内容，另在普通区投放浮空药剂。
  */
 function columns(room) {
     const side = room.randomInt(2) === 0 ? -1 : 1;
     const cells = [
         { x: -1, y: -1, tile: "statue" },
         { x: 1, y: -1, tile: "statue" },
-        { x: -1, y: 1, tile: "statue" },
-        { x: 1, y: 1, tile: "statue" },
-        { x: 2 * side, y: 1, item_id: room.params.bonus },
-        { x: -2 * side, y: 1, trap: "gripping" }
+        { x: -1, y: 2, tile: "statue" },
+        { x: 1, y: 2, tile: "statue" },
+        { x: 2 * side, y: 2, item_id: room.params?.bonus ?? "base:ration" },
+        { x: -2 * side, y: 2, trap: "gripping" }
     ];
+    for (let x = -3; x <= 3; x++) {
+        cells.push({ x, y: 0, tile: "chasm" });
+    }
     return {
         cells,
-        supplies: [{ item_id: room.params.solution, chest: room.depth > 4 }]
+        supplies: [{ item_id: room.params?.solution ?? "base:potion_levitation", chest: room.depth > 4 }]
     };
 }
 

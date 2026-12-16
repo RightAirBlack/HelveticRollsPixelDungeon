@@ -67,6 +67,7 @@ public static class SpriteKeys
     public const string Chasm = DataCategories.BasePrefix + "chasm";
     public const string Chasm0 = DataCategories.BasePrefix + "chasm_0";
     public const string ChasmFloor = DataCategories.BasePrefix + "chasm_floor";
+    public const string ChasmFloorSp = DataCategories.BasePrefix + "chasm_floor_sp";
     public const string ChasmWall = DataCategories.BasePrefix + "chasm_wall";
     public const string ChasmWater = DataCategories.BasePrefix + "chasm_water";
     public const string Default = DataCategories.BasePrefix + "default";

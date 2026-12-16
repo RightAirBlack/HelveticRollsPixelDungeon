@@ -33,8 +33,10 @@ public sealed class StandardDecorationStrategy : IDecorationStrategy
             var floors = map.Rooms.SelectMany(r => r.Points()).ToList();
             var traps = floors.Where(p => !entrance.Contains(p) && map[p] == TerrainType.Floor).ToList();
             random.Shuffle(traps);
-            foreach (var p in traps.Take(Math.Max(1, map.Rooms.Count / 3))) map[p] = TerrainType.TrapHidden;
-            LevelFeatures.Decorate(map, region, random, floors, context.DefaultWaterDensity, 0.16, pools, thickets);
+            if (map.Feeling != LevelFeeling.Traps)
+                foreach (var p in traps.Take(Math.Max(1, map.Rooms.Count / 3))) map[p] = TerrainType.TrapHidden;
+            if (map.Feeling is not (LevelFeeling.Water or LevelFeeling.Grass))
+                LevelFeatures.Decorate(map, region, random, floors, context.DefaultWaterDensity, 0.16, pools, thickets);
             return;
         }
 

@@ -50,6 +50,13 @@ public sealed class ModLoader(IDataFileProvider files)
             Facilities = Registry<FacilityDef>(DataCategories.Facilities, packages)
         };
         foreach (var room in database.Rooms) RoomPattern.ValidateStatic(room, database);
+        foreach (var region in database.Regions)
+        {
+            if (region.Generation?.RoomSchedule is not {} schedule) continue;
+            if (new[] { schedule.WellChance, schedule.SecondRoomChance, schedule.FissureRoomChance, schedule.ChestChance }
+                .Any(p => !(p >= 0 && p <= 1)))
+                throw new InvalidDataException($"{region.Id}: Room probabilities must be between zero and one.");
+        }
         // 先合并全部数据包，再解析组件，允许物品和附魔引用其他包提供的摆动。
         foreach (var effect in database.SpriteEffects.Concat(database.EnchantmentEffects))
         {
@@ -288,10 +295,22 @@ public sealed class ModLoader(IDataFileProvider files)
                 if (icon.Region is not (null or [>= 0, >= 0, > 0, > 0]))
                     throw new InvalidDataException($"{entry.Path} ({pair.Key}): Expected region [x, y, width, height].");
             }
+            if (def is BuffDef { Halo: {} halo } && (halo.Radius <= 0 || !float.IsFinite(halo.Radius)
+                || halo.Brightness is < 0 or > 1 || !RichTextFormatter.IsColor(halo.Color)))
+                throw new InvalidDataException($"{entry.Path} ({pair.Key}): Invalid halo radius, brightness or color.");
             if (def is SpriteSheetDef sprite)
             {
                 if (sprite.Regions == null)
                     throw new InvalidDataException($"{entry.Path} ({pair.Key}): Expected a regions object.");
+                if (sprite.BlobParticles == null)
+                    throw new InvalidDataException($"{entry.Path} ({pair.Key}): Expected a blob_particles object.");
+                foreach (var (key, style) in sprite.BlobParticles)
+                    if (!IsNamespacedId(key) || style == null || style.Frame != null && !sprite.HasFrame(style.Frame)
+                        || style.Interval <= 0 || !float.IsFinite(style.Interval) || style.MinLife <= 0
+                        || style.MaxLife < style.MinLife || !float.IsFinite(style.MaxLife)
+                        || style.MinSpin > style.MaxSpin || !float.IsFinite(style.MaxSpin - style.MinSpin)
+                        || string.IsNullOrEmpty(style.Color) || !RichTextFormatter.IsColor(style.Color))
+                        throw new InvalidDataException($"{entry.Path} ({pair.Key}): Invalid blob particle style '{key}'.");
                 foreach (var (key, rect) in sprite.Regions)
                     if (!IsNamespacedId(key) || sprite.Frames.ContainsKey(key) || rect is not [>= 0, >= 0, > 0, > 0])
                         throw new InvalidDataException($"{entry.Path} ({pair.Key}): Expected a unique namespaced region '{key}' with [x, y, width, height].");

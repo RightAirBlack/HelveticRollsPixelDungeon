@@ -16,17 +16,18 @@ public partial class CellInfoDialog : WndInfo
     private Label _hpLabel = null!;
 
     private Button _closeBlock = null!;
+    private Label _closeBlockLabel = null!;
     private Action? _onCloseBlock;
 
     protected override void BuildFooter(VBoxContainer box)
     {
-        _closeBlock = PixelUiFactory.CreateStyledButton(_app.Text("prison.close"), null, ChromeType.GreyButton,
-            PixelUiFactory.GetEffectiveUiScale(GetViewportRect().Size), () =>
+        (_closeBlock, _closeBlockLabel) = PixelUiFactory.CreateStyledButton(_app.Text("prison.close"), null, ChromeType.GreyButton,
+            PixelUiFactory.LocalLayout(this).Scale, () =>
             {
                 var action = _onCloseBlock;
                 Close();
                 action?.Invoke();
-            }).Button;
+            });
         box.AddChild(_closeBlock);
         _closeBlock.Hide();
     }
@@ -66,9 +67,18 @@ public partial class CellInfoDialog : WndInfo
         _hpBarWrap.AddChild(_hpLabel);
     }
 
+    public void OpenFeeling(LevelFeeling feeling)
+    {
+        string key = $"feeling.{feeling.ToString().ToLowerInvariant()}";
+        SetIcon(PixelUiFactory.GetIcon(UiIcon.Stairs + (int)feeling, PixelUiFactory.LocalLayout(this).Scale));
+        _titleLabel.Text = _app.Text($"{key}.title");
+        _hpBarWrap.Hide();
+        ShowDescription($"${key}.desc");
+    }
+
     public void OpenUnexplored()
     {
-        SetIcon(PixelUiFactory.GetIcon(UiIcon.Magnify, 2));
+        SetIcon(PixelUiFactory.GetIcon(UiIcon.Magnify, PixelUiFactory.LocalLayout(this).Scale));
         _titleLabel.Text = _app.Text("ui.examine.unknown_title");
         _hpBarWrap.Visible = false;
         ShowDescription("$ui.examine.unknown_desc");
@@ -172,7 +182,15 @@ public partial class CellInfoDialog : WndInfo
     protected override void ApplyLayout(AdaptiveWindowLayout layout)
     {
         base.ApplyLayout(layout);
+        int chromeScale = Math.Clamp(layout.Scale, 2, 3);
+        PixelUiFactory.ApplyButtonChrome(_closeBlock, ChromeType.GreyButton, chromeScale, padX: 8, padY: 4);
+        _closeBlock.CustomMinimumSize = new Vector2(0f, MathF.Max(36f, 20f * layout.Scale));
+        _closeBlockLabel.AddThemeFontSizeOverride("font_size", Math.Clamp(layout.Scale * 4 + 5, 14, 20));
+
+        float barHeight = MathF.Max(16f, 8f * layout.Scale);
+        _hpBarWrap.CustomMinimumSize = new Vector2(0f, barHeight);
+        _hpLabel.AddThemeFontSizeOverride("font_size", Math.Clamp(layout.Scale * 4 + 4, 12, 18));
         if (_hpBarWrap.Visible)
-            _hpFill.Size = new Vector2(MathF.Round(layout.ContentWidth * _hpRatio), 16f);
+            _hpFill.Size = new Vector2(MathF.Round(layout.ContentWidth * _hpRatio), barHeight);
     }
 }

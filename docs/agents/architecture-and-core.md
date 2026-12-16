@@ -29,7 +29,7 @@
 - `GameSession.Prison.cs` 负责联动门、囚犯分配和巡逻补员。第 2–4、6–9 层每 50 回合检查人数，离层暂停。监狱敌人按层洗牌轮换，行为在 `PrisonMobBehaviors.cs`。
 - `GameSession.Chests.cs` 只对普通掉落抽拟态。箱内物品随设施存档，揭露后转移到怪物。铁、金、水晶、骷髅钥匙按层计数，粘咕掉落骷髅钥匙，解锁出口与下楼分两步。
 - `GameSession.Traps.cs` 处理夹伤、传送和羊群连锁。房间机关的种类按坐标保存，触发后地形恢复地面，保留灰色机关图案。
-- `data/base/regions/sewers.json` 的 `generation.room_schedule` 配置断井、第二间特殊房、深渊主题与局部裂隙房的概率。深水移动减速由 `data/base/buffs/wading.json` 的速度修正决定。
+- `data/base/regions/sewers.json` 的 `generation.room_schedule` 配置断井、第二间特殊房与局部裂隙房的概率；各区从第 2 层起按 1/14 等概率独立抽取深渊、流水、草木、黑暗、广阔、陷阱、隐秘七种楼层感觉（其余 1/2 无感觉）。深水移动减速由 `data/base/buffs/wading.json` 的速度修正决定。
 
 ## 数据驱动、本地化与 Mod（`Data/`、`Localization/`、`Mods/`）
 

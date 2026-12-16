@@ -251,6 +251,7 @@ public sealed partial class GameSession
             MonsterSpawnCandidates = [.. map.MonsterSpawnCandidates],
             ItemPlacementCandidates = [.. map.ItemPlacementCandidates],
             HasRoomSchedule = map.HasRoomSchedule,
+            Feeling = map.Feeling,
             Well = map.Well, FallTarget = map.FallTarget,
             RoomTraps = [.. map.RoomTraps.Select(t => new SavedRoomTrap(t.Key, t.Value))],
             GoldenKeys = map.GoldenKeys, SkeletonKeys = map.SkeletonKeys,
@@ -351,7 +352,8 @@ public sealed partial class GameSession
             // 2. 逐层恢复地图、设施、地面物品与怪物。
             foreach (var sf in save.Floors)
             {
-                var map = new LevelMap(sf.Width, sf.Height, sf.RegionId, sf.Depth, sf.Seed, database.Facilities);
+                var map = new LevelMap(sf.Width, sf.Height, sf.RegionId, sf.Depth, sf.Seed, database.Facilities)
+                    { Feeling = sf.Feeling };
                 bool[] explored = new bool[sf.Width * sf.Height];
                 for (int i = 0; i < explored.Length && i < sf.ExploredMask.Length; i++)
                     explored[i] = sf.ExploredMask[i] == '1';

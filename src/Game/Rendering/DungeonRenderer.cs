@@ -31,7 +31,7 @@ public partial class DungeonRenderer : Node2D
     private SpriteSheetDef? _terrainSheet;
     private Texture2D? _waterTexture;
     private Texture2D? _shadowTexture;
-    private ShaderMaterial? _waterMaterial;
+    private readonly ShaderMaterial[] _waterMaterials = new ShaderMaterial[8];
     private int _loadedDepth = -1;
 
     private Node2D _groundLayer = null!;
@@ -46,8 +46,10 @@ public partial class DungeonRenderer : Node2D
 
     public event Action<FloatingTextRequest>? FloatingTextRequested;
 
-    // 每个逻辑格对应的所有地形视觉子节点（含分配到墙格的 wall_overhang，实现探索/视野同步着色）。
+    // 静态节点按绘制坐标归组，局部刷新时连同本格的门框、遮檐一起替换。
     private readonly Dictionary<GridPoint, List<CanvasItem>> _cellVisuals = [];
+    private TerrainType[] _drawnTerrain = [];
+    private readonly HashSet<GridPoint> _dirtyTiles = [];
 
     private readonly Dictionary<string, FacilityVisual> _facilityNodes = [];
     private readonly Dictionary<GridPoint, Sprite2D> _trapNodes = [];
@@ -61,7 +63,6 @@ public partial class DungeonRenderer : Node2D
     private readonly List<Line2D> _gateMarks = [];
     private readonly HashSet<GridPoint> _wallTorches = [];
     private float _prisonTimer;
-    private bool _terrainChanged;
 
     /// <summary>只描出检视时已探索的同组门，不借联动关系揭开未知地形。</summary>
     public void HighlightGates(IEnumerable<GridPoint> gates)
@@ -126,6 +127,7 @@ public partial class DungeonRenderer : Node2D
         public UiIcon? Emotion { get; set; }
         public float EmotionPhase { get; set; }
         public bool IsDying { get; set; }
+        public Sprite2D? Halo { get; set; }
     }
 
     public override void _Ready()
@@ -151,6 +153,7 @@ public partial class DungeonRenderer : Node2D
         AddChild(_itemLayer);
         AddChild(_ySortLayer);
         AddChild(_upperWallLayer);
+        _blobRenderer.AttachTo(this);
         AddChild(_fogSprite);
         AddChild(_fxLayer);
         _fxLayer.AddChild(_particles);
@@ -165,13 +168,20 @@ public partial class DungeonRenderer : Node2D
                    uniform bool deep = false;
                    void fragment() {
                        // 对 32x32 完整水纹纹理采样四分之一格并做平滑平铺卷动，绝不触及 Region 边界造成白条闪烁。
-                       vec2 uv = fract(UV * 0.5 + tile_offset + vec2(TIME * 0.045, TIME * 0.025));
+                       vec2 uv = fract(UV * 0.5 + tile_offset - vec2(0.0, TIME * 5.0 * TEXTURE_PIXEL_SIZE.y));
                        COLOR = texture(TEXTURE, uv);
                        if (deep) COLOR.rgb *= vec3(0.45, 0.64, 0.87);
                    }
                    """
         };
-        _waterMaterial = new ShaderMaterial { Shader = waterShader };
+        // 按深浅与 2×2 水纹相位共享材质，流水层不再为每一格复制着色器参数。
+        for (int i = 0; i < _waterMaterials.Length; i++)
+        {
+            var material = new ShaderMaterial { Shader = waterShader };
+            material.SetShaderParameter("deep", i >= 4);
+            material.SetShaderParameter("tile_offset", new Vector2((i & 1) * 0.5f, ((i >> 1) & 1) * 0.5f));
+            _waterMaterials[i] = material;
+        }
     }
 
     public static Vector2 GridToWorldCenter(GridPoint cell) =>
@@ -201,6 +211,13 @@ public partial class DungeonRenderer : Node2D
         _subscriptions.Add(session.Events.Subscribe<TurnAdvancedEvent>(_ => OnTurnAdvanced()));
         _subscriptions.Add(session.Events.Subscribe<EntityMovedEvent>(OnEntityMoved));
         _subscriptions.Add(session.Events.Subscribe<SearchPerformedEvent>(OnSearchPerformed));
+        _subscriptions.Add(session.Events.Subscribe<SecretsRevealedEvent>(e =>
+        {
+            _sequenceQueue.ScheduleImpact(_sequenceQueue.CurrentFlightDelay, () =>
+            {
+                foreach (var cell in e.Cells) _particles.EmitDiscover(GridToWorldCenter(cell));
+            });
+        }));
         _subscriptions.Add(session.Events.Subscribe<CombatEvent>(OnCombat));
         _subscriptions.Add(session.Events.Subscribe<HealthChangedEvent>(OnHealthChanged));
         _subscriptions.Add(session.Events.Subscribe<ProjectileFiredEvent>(OnProjectileFired));
@@ -239,10 +256,6 @@ public partial class DungeonRenderer : Node2D
             PlayHeroAnim(SpriteKeys.Operate);
             _sequenceQueue.BeginHeroAnimation(GetAnimDuration(session.Hero.Id, SpriteKeys.Operate));
         }));
-        _subscriptions.Add(session.Events.Subscribe<TrapTriggeredEvent>(e =>
-        {
-            if (session.Map.TrapAt(e.Position) == RoomTrap.Geyser) _terrainChanged = true;
-        }));
         _subscriptions.Add(session.Events.Subscribe<LockOpenedEvent>(e =>
         {
             if (e.IsChest)
@@ -272,6 +285,8 @@ public partial class DungeonRenderer : Node2D
 
     public override void _Process(double delta)
     {
+        // 致命坠落不会发出可自动存档的换层事件，旧层的火把和粒子坐标不能沿用到新地图。
+        if (_session != null && _loadedDepth != _session.Map.Depth) RebuildFloor();
         float dt = (float)delta;
         _pulseTime += dt;
         bool wasHeroAnimating = _sequenceQueue.IsHeroAnimating;
@@ -371,6 +386,7 @@ public partial class DungeonRenderer : Node2D
         ClearLayers();
         var map = _session.Map;
         _loadedDepth = map.Depth;
+        _drawnTerrain = map.Terrain.ToArray();
 
         for (int y = 0; y < map.Height; y++)
         {
@@ -392,7 +408,7 @@ public partial class DungeonRenderer : Node2D
     {
         if (_session == null) return;
         var map = _session.Map;
-        if (_loadedDepth != map.Depth || _terrainChanged)
+        if (_loadedDepth != map.Depth)
         {
             _deferSyncUntilImpact = false;
             RebuildFloor();
@@ -401,6 +417,7 @@ public partial class DungeonRenderer : Node2D
         if (_deferSyncUntilImpact || IsOpeningChest) return;
 
         // 1. 地形与静态贴图保持原色可见，完全由 2×2 线性过滤的战争迷雾层完成柔边过渡、压暗与墙外遮黑。
+        SyncTerrain(map);
         UpdateFogOfWar(map);
 
         // 2. 同步静态设施（含横向侧门纯门板开关显隐与门框分离、高草踩平状态切换）。
@@ -561,6 +578,38 @@ public partial class DungeonRenderer : Node2D
         _fogTexture.Update(_fogImage);
     }
 
+    /// <summary>暗门、积水和烧毁地形会改变周围八格的拼接。只重绘受影响的静态格，保留同层的动作与粒子。</summary>
+    private void SyncTerrain(LevelMap map)
+    {
+        _dirtyTiles.Clear();
+        for (int i = 0; i < _drawnTerrain.Length; i++)
+        {
+            var old = _drawnTerrain[i];
+            var tile = map.Terrain[i];
+            if (old == tile) continue;
+            _drawnTerrain[i] = tile;
+            if (old.IsDoor() && tile.IsDoor() || old.IsTrap() && (tile.IsTrap() || tile == TerrainType.Floor)
+                || old == TerrainType.HighGrass && tile == TerrainType.Grass) continue;
+            var cell = new GridPoint(i % map.Width, i / map.Width);
+            _dirtyTiles.Add(cell);
+            foreach (var neighbor in cell.Neighbors8())
+                if (map.Contains(neighbor)) _dirtyTiles.Add(neighbor);
+        }
+        foreach (var cell in _dirtyTiles)
+        {
+            var bucket = GetCellBucket(cell);
+            foreach (var node in bucket)
+            {
+                node.Hide();
+                node.QueueFree();
+            }
+            bucket.Clear();
+            _trapNodes.Remove(cell);
+            _wallTorches.Remove(cell);
+            BuildTerrainCell(map, cell);
+        }
+    }
+
     private void BuildTerrainCell(LevelMap map, GridPoint p)
     {
         if (_terrainSheet == null) return;
@@ -587,7 +636,7 @@ public partial class DungeonRenderer : Node2D
                     string prefix = hash == 0 ? SpriteKeys.RaisedWallDeco
                         : hash == 3 ? SpriteKeys.RaisedWallAlt
                         : SpriteKeys.RaisedWall;
-                    if (hash == 0 && map.RegionId == BaseRegionIds.Prison && map[p] == TerrainType.Wall)
+                    if (hash == 0 && map.RegionId == BaseRegionIds.Prison)
                         _wallTorches.Add(p);
                     faceFrame = $"{prefix}_{faceMask}";
                 }
@@ -610,17 +659,15 @@ public partial class DungeonRenderer : Node2D
         // --- 非墙格子：GroundLayer ---
         if (terrain.IsWater())
         {
-            if (_waterTexture != null && _waterMaterial != null)
+            if (_waterTexture != null)
             {
-                var cellMat = (ShaderMaterial)_waterMaterial.Duplicate();
-                cellMat.SetShaderParameter("deep", terrain == TerrainType.DeepWater);
-                cellMat.SetShaderParameter("tile_offset", new Vector2((p.X & 1) * 0.5f, (p.Y & 1) * 0.5f));
+                int phase = (p.X & 1) + 2 * (p.Y & 1) + (terrain == TerrainType.DeepWater ? 4 : 0);
                 float scaleX = TileSizePx / MathF.Max(1f, _waterTexture.GetWidth());
                 float scaleY = TileSizePx / MathF.Max(1f, _waterTexture.GetHeight());
                 var waterRect = new Sprite2D
                 {
                     Texture = _waterTexture,
-                    Material = cellMat,
+                    Material = _waterMaterials[phase],
                     Centered = false,
                     Position = worldOrigin,
                     Scale = new Vector2(scaleX, scaleY),
@@ -634,7 +681,9 @@ public partial class DungeonRenderer : Node2D
             {
                 if (!map.Contains(q)) return false;
                 var tile = map.GroundAt(q);
-                return !tile.IsWater() && tile != TerrainType.WoodenBridge;
+                return tile is TerrainType.Floor or TerrainType.Grass or TerrainType.HighGrass
+                    or TerrainType.Entrance or TerrainType.Exit or TerrainType.Barricade or TerrainType.Statue
+                    or TerrainType.TrapVisible or TerrainType.TrapHidden or TerrainType.OpenDoor or TerrainType.ClosedDoor;
             }
             int waterMask =
                 (IsBank(new(p.X, p.Y - 1)) ? 1 : 0) +
@@ -650,7 +699,8 @@ public partial class DungeonRenderer : Node2D
             {
                 var north = new GridPoint(p.X, p.Y - 1);
                 var northTerrain = map.GroundAt(north);
-                if (northTerrain == TerrainType.Wall) chasmFrame = SpriteKeys.ChasmWall;
+                if (northTerrain == TerrainType.Wall || map[north].IsDoor()) chasmFrame = SpriteKeys.ChasmWall;
+                else if (northTerrain is TerrainType.WoodenBridge or TerrainType.CellFloor) chasmFrame = SpriteKeys.ChasmFloorSp;
                 else if (northTerrain.IsWater()) chasmFrame = SpriteKeys.ChasmWater;
                 else if (northTerrain != TerrainType.Chasm) chasmFrame = SpriteKeys.ChasmFloor;
             }
@@ -703,8 +753,7 @@ public partial class DungeonRenderer : Node2D
             string overhangFrame = IsSidewaysDoorCell(map, p)
                 ? $"{SpriteKeys.DoorSidewaysFramePrefix}{overhangMask}"
                 : $"{SpriteKeys.WallOverhangPrefix}{overhangMask}";
-            // 注册到南邻墙 southPos 的桶里，让门框/遮檐严格跟随那堵墙的探索与亮暗状态！
-            AddStaticTile(_upperWallLayer, _terrainSheet, overhangFrame, worldOrigin, GetCellBucket(southPos));
+            AddStaticTile(_upperWallLayer, _terrainSheet, overhangFrame, worldOrigin, bucket);
         }
 
         // 仅当 Boss 墙门出口位于本格以北时，在本格绘制 exit_underhang 下沿过渡，普通楼梯不再错叠。
@@ -712,7 +761,7 @@ public partial class DungeonRenderer : Node2D
         {
             var north = new GridPoint(p.X, p.Y - 1);
             if (map.GroundAt(north) == TerrainType.Exit && (map.IsExitLocked || _session.IsSpecialExit))
-                AddStaticTile(_upperWallLayer, _terrainSheet, SpriteKeys.ExitUnderhang, worldOrigin, GetCellBucket(north));
+                AddStaticTile(_upperWallLayer, _terrainSheet, SpriteKeys.ExitUnderhang, worldOrigin, bucket);
         }
 
     }
@@ -782,12 +831,13 @@ public partial class DungeonRenderer : Node2D
 
                 if (!_facilityNodes.TryGetValue(f.Id, out var node))
                 {
-                    var lowerRoot = new Node2D { Name = $"FacilityLower_{f.Id}" };
+                    // 设施与地面分开排序，局部补画地板不能盖住已存在的门和高草。
+                    var lowerRoot = new Node2D { Name = $"FacilityLower_{f.Id}", ZIndex = f.IsChest ? 0 : 1 };
                     var lowerSprite = new Sprite2D { Centered = false, TextureFilter = TextureFilterEnum.Nearest };
                     lowerRoot.AddChild(lowerSprite);
                     (f.IsChest ? _itemLayer : _groundLayer).AddChild(lowerRoot);
 
-                    var upperRoot = new Node2D { Name = $"FacilityUpper_{f.Id}" };
+                    var upperRoot = new Node2D { Name = $"FacilityUpper_{f.Id}", ZIndex = 1 };
                     var upperSprite = new Sprite2D { Centered = false, TextureFilter = TextureFilterEnum.Nearest };
                     upperRoot.AddChild(upperSprite);
                     _upperWallLayer.AddChild(upperRoot);
@@ -1058,6 +1108,7 @@ public partial class DungeonRenderer : Node2D
         if (vis.IsDying) return;
 
         vis.Root.Visible = visible && actor.IsAlive;
+        if (actor is Hero) SyncHalo(vis);
 
         // 当位移补间不在运行且逻辑坐标已发生差异（例如刚读档/切层瞬移）时直接对齐。
         if (vis.MoveTween is not { } mt || !mt.IsRunning())
@@ -1076,6 +1127,49 @@ public partial class DungeonRenderer : Node2D
         if (vis.Root.Visible) SyncEmotion(vis);
     }
 
+    /// <summary>原版 TorchHalo 随角色中心移动，半秒展开，熄灭后再扩至两倍半径并在一秒内淡出。</summary>
+    private static void SyncHalo(ActorVisual vis)
+    {
+        var def = vis.Actor.Buffs.Select(b => b.Def.Halo).FirstOrDefault(h => h != null);
+        if (def == null)
+        {
+            if (vis.Halo is not {} old) return;
+            vis.Halo = null;
+            var fade = old.CreateTween();
+            fade.TweenProperty(old, "scale", Vector2.One * 2, 1);
+            fade.Parallel().TweenProperty(old, "modulate:a", 0f, 1);
+            fade.TweenCallback(Callable.From(old.QueueFree));
+            return;
+        }
+        if (vis.Halo != null) return;
+        // 原版 Halo 用 64 个透明度为 8/255 的同心圆叠出径向渐变。
+        var gradient = new Gradient();
+        gradient.SetColor(1, new Color(Colors.White, 0));
+        for (int i = 0; i < 64; i++)
+        {
+            var color = new Color(Colors.White, 1 - MathF.Pow(1 - 8f / 255, 64 - i));
+            if (i == 0) gradient.SetColor(0, color);
+            else gradient.AddPoint(i / 64f, color);
+        }
+        int diameter = Math.Max(1, Mathf.RoundToInt(2 * def.Radius));
+        var halo = new Sprite2D
+        {
+            Position = vis.Sprite.Position + vis.Sprite.GetRect().GetCenter() * vis.Sprite.Scale,
+            ZIndex = 3, Scale = Vector2.Zero, Modulate = new Color(Color.FromHtml(def.Color), 0),
+            Material = new CanvasItemMaterial { BlendMode = CanvasItemMaterial.BlendModeEnum.Add },
+            Texture = new GradientTexture2D
+            {
+                Gradient = gradient, Width = diameter, Height = diameter,
+                Fill = GradientTexture2D.FillEnum.Radial, FillFrom = Vector2.One / 2, FillTo = new Vector2(1, 0.5f)
+            }
+        };
+        vis.Root.AddChild(halo);
+        vis.Halo = halo;
+        var grow = halo.CreateTween();
+        grow.TweenProperty(halo, "scale", Vector2.One, 0.5);
+        grow.Parallel().TweenProperty(halo, "modulate:a", def.Brightness, 0.5);
+    }
+
     private void OnEntityMoved(EntityMovedEvent e)
     {
         if (!_actorNodes.TryGetValue(e.EntityId, out var vis) || vis.IsDying)
@@ -1092,19 +1186,12 @@ public partial class DungeonRenderer : Node2D
         vis.MoveTween?.Kill();
         SetActorAnim(e.EntityId, SpriteKeys.Run);
 
-        if (_session != null && _session.Hero.FieldOfView.Contains(e.To))
+        if (_session != null && e.StepTerrain is {} terrain)
         {
-            Vector2 center = GridToWorldCenter(e.To);
-            var terrain = _session.Map.GroundAt(e.To);
-            if (terrain.IsWater())
-            {
-                _particles.EmitRipple(GridToWorldCenter(e.To));
-                _particles.EmitParticle(center, ParticleKind.Flow, 2);
-            }
-            else if (terrain == TerrainType.Grass)
-            {
-                _particles.EmitParticle(center, ParticleKind.Leaf, 4);
-            }
+            if (vis.Root.Visible && _session.Map[e.From].IsWater())
+                _particles.EmitRipple(GridToWorldCenter(e.From));
+            if (terrain == TerrainType.HighGrass && _session.Hero.FieldOfView.Contains(e.To))
+                _particles.EmitParticle(GridToWorldCenter(e.To), ParticleKind.Leaf, 4);
         }
 
         var targetPos = AnchorForActor(e.To, vis.Sheet);
@@ -1158,7 +1245,7 @@ public partial class DungeonRenderer : Node2D
         else if (_actorNodes.TryGetValue(e.AttackerId, out var rangedVis) && !rangedVis.IsDying
             && _actorNodes.TryGetValue(e.TargetId, out var tVis))
         {
-            if (e.AttackKind == "lightning" && rangedVis.Actor is Mob) SetActorAnim(e.AttackerId, SpriteKeys.Zap);
+            if (e.AttackKind == AttackKinds.Lightning && rangedVis.Actor is Mob) SetActorAnim(e.AttackerId, SpriteKeys.Zap);
             var delta = tVis.Root.Position - rangedVis.Root.Position;
             if (delta.X < -1f) rangedVis.Sprite.FlipH = true;
             else if (delta.X > 1f) rangedVis.Sprite.FlipH = false;
@@ -1189,15 +1276,16 @@ public partial class DungeonRenderer : Node2D
         if (e.Delta < 0)
         {
             float delay = _sequenceQueue.CurrentFlightDelay;
+            bool passiveCause = IsPassiveDamageCause(e.Cause);
             _sequenceQueue.ScheduleImpact(delay, () =>
             {
-                FlashActor(e.ActorId, new Color(1.4f, 0.35f, 0.35f));
+                if (!passiveCause) FlashActor(e.ActorId, new Color(1.4f, 0.35f, 0.35f));
                 SpawnFloatingText(
                     e.ActorId,
                     Math.Abs(e.Delta).ToString(),
                     new Color(1f, 0.35f, 0.35f),
                     ResolveDamageIcon(e.Cause));
-                if (_actorNodes.TryGetValue(e.ActorId, out var vis) && vis.Root.Visible)
+                if (!passiveCause && _actorNodes.TryGetValue(e.ActorId, out var vis) && vis.Root.Visible)
                     _particles.EmitParticle(vis.Root.Position + new Vector2(0f, -6f), ParticleKind.Blood, 6);
                 if (_actorNodes.TryGetValue(e.ActorId, out var targetVis))
                     UpdateMobHealthBar(targetVis);
@@ -1206,18 +1294,27 @@ public partial class DungeonRenderer : Node2D
         }
         else if (e.Delta > 0)
         {
-            SpawnFloatingText(
-                e.ActorId,
-                e.Delta.ToString(),
-                new Color(0.45f, 1f, 0.55f),
-                FloatingTextIcon.Healing);
-            if (_actorNodes.TryGetValue(e.ActorId, out var vis) && vis.Root.Visible)
-                _particles.EmitSpeck(vis.Root.Position + new Vector2(0f, -8f), SpeckType.Healing, 3);
+            // 原版自然回血静默生效；饱腹仅飘绿色回复数字，其余治疗才会生成绿色星点粒子。
+            if (e.Cause != BaseBuffIds.NaturalRecovery)
+            {
+                SpawnFloatingText(
+                    e.ActorId,
+                    e.Delta.ToString(),
+                    new Color(0.45f, 1f, 0.55f),
+                    FloatingTextIcon.Healing);
+                if (e.Cause != BaseBuffIds.WellFed && _actorNodes.TryGetValue(e.ActorId, out var vis) && vis.Root.Visible)
+                    _particles.EmitSpeck(vis.Root.Position + new Vector2(0f, -8f), SpeckType.Healing, 3);
+            }
         }
 
         if (_actorNodes.TryGetValue(e.ActorId, out var tv))
             UpdateMobHealthBar(tv);
     }
+
+    /// <summary>持续状态与环境毒气/火焰仅提示扣血图标，不触发受击红闪与喷血。</summary>
+    private bool IsPassiveDamageCause(string cause) =>
+        cause is "toxic_gas" or "fire"
+        || (!string.IsNullOrEmpty(cause) && (_session?.Database.Buffs.TryGet(cause, out _) ?? false));
 
     private static FloatingTextIcon ResolveDamageIcon(string cause)
     {
@@ -1404,9 +1501,6 @@ public partial class DungeonRenderer : Node2D
 
     private void OnSearchPerformed(SearchPerformedEvent ev)
     {
-        // 暗门显形会改变相邻墙面的拼接和遮挡层，须同步重建静态地形。
-        if (_session is {} session && ev.DiscoveredCells.Any(p => session.Map[p].IsDoor()))
-            RebuildFloor();
         PlayHeroAnim(SpriteKeys.Operate);
         _sequenceQueue.BeginHeroAnimation(0.22f);
         ShowHeroStatus("ui.search.status");
@@ -1417,8 +1511,6 @@ public partial class DungeonRenderer : Node2D
             float delay = dist > 1f ? MathF.Pow(dist - 1f, 0.67f) / 10f : 0f;
             _particles.EmitCheckedCell(GridToWorldCenter(cell), delay);
         }
-        foreach (var cell in ev.DiscoveredCells)
-            _particles.EmitDiscover(GridToWorldCenter(cell));
     }
 
     private void OnProjectileFired(ProjectileFiredEvent ev)
@@ -1464,12 +1556,12 @@ public partial class DungeonRenderer : Node2D
     {
         if (_session == null) return;
         Vector2 pos = GridToWorldCenter(ev.Position);
-        if (ev.ActorId == _session.Hero.Id && ev.ActionKind != "shatter")
+        if (ev.ActorId == _session.Hero.Id && ev.ActionKind != ItemActionKinds.Shatter)
         {
             string anim = ev.ActionKind switch
             {
-                "read" or "magic_mapping" => SpriteKeys.Read,
-                "zap" => SpriteKeys.Zap,
+                ItemActionKinds.Read => SpriteKeys.Read,
+                ItemActionKinds.Zap => SpriteKeys.Zap,
                 _ => SpriteKeys.Operate
             };
             PlayHeroAnim(anim);
@@ -1477,12 +1569,17 @@ public partial class DungeonRenderer : Node2D
                 _sequenceQueue.BeginHeroAnimation(MathF.Min(GetAnimDuration(_session.Hero.Id, anim), 0.28f));
         }
 
+        if (ev.ItemDefId == BaseItemIds.Torch && _actorNodes.TryGetValue(ev.ActorId, out var bearer))
+        {
+            var kind = bearer.Actor.Buffs.Any(b => b.Def.Id == BaseBuffIds.Light) ? ParticleKind.Flame : ParticleKind.Shadow;
+            var burst = bearer.Root.CreateTween();
+            for (int i = 0; i < 3; i++)
+                burst.TweenCallback(Callable.From(() => _particles.EmitParticle(
+                    ToLocal(bearer.Sprite.ToGlobal(bearer.Sprite.GetRect().GetCenter())), kind, 1))).SetDelay(0.2);
+        }
         switch (ev.ActionKind)
         {
-            case "read":
-                _particles.EmitSpeck(pos + new Vector2(0f, -8f), SpeckType.Discover, 3);
-                break;
-            case "identify":
+            case ItemActionKinds.Identify:
                 _particles.EmitSpeck(pos + new Vector2(0f, -10f), SpeckType.Question, 3);
                 _particles.EmitParticle(pos + new Vector2(0f, -6f), ParticleKind.Spark, 6);
                 break;
@@ -1805,7 +1902,8 @@ public partial class DungeonRenderer : Node2D
         _sequenceQueue.Clear();
         _blobRenderer.Reset();
         _particles.Clear();
-        _terrainChanged = false;
+        _drawnTerrain = [];
+        _dirtyTiles.Clear();
         HighlightGates([]);
         _wallTorches.Clear();
         _cellVisuals.Clear();

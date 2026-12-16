@@ -122,7 +122,6 @@
   {
     "id": "base:pit",
     "pool": "pit",
-    "exclusive_group": "crystal",
     "cells": [
       { "x": -2, "y": 2, "random_loot": true },
       { "x": 2, "y": 2, "random_loot": true }

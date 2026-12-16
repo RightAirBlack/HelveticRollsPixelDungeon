@@ -2,7 +2,8 @@
   "id": "base:light",
   "name_key": "buffs.light.name",
   "description_key": "buffs.light.description",
-  "default_duration": 200,
+  "default_duration": 250,
+  "halo": { "color": "#FFDDCC", "radius": 20, "brightness": 0.2 },
   "is_negative": false,
   "tags": [
     "illuminated"

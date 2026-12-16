@@ -11,6 +11,7 @@ internal sealed class CaveTopology : IRegionalTopology
         var map = floor.Map;
         var rng = floor.Random;
         int target = Math.Clamp(floor.Options.RoomCount ?? map.Width * map.Height / 210, 8, 28);
+        if (map.LargeFloor && floor.Options.RoomCount.HasValue) target = (int)Math.Ceiling(target * 1.5);
         List<GridRect> caves = [];
         for (int attempt = 0; attempt < 600 && caves.Count < target; attempt++)
         {
@@ -103,7 +104,7 @@ internal sealed class CaveTopology : IRegionalTopology
             {
                 p += horizontal ? new GridPoint(Math.Sign(d.X), 0) : new GridPoint(0, Math.Sign(d.Y));
                 floor.Map[p] = TerrainType.Floor;
-                if (width == 2 && p.Y >= 10 && p.Y < floor.Map.Height - 10)
+                if (width == 2 && p.Y > floor.North + 1 && p.Y < floor.Map.Height - floor.South - 2)
                     floor.Map[p + (horizontal ? new GridPoint(0, 1) : new GridPoint(1, 0))] = TerrainType.Floor;
             }
         }

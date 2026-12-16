@@ -140,6 +140,16 @@ internal sealed class ModScriptContext : IDisposable
                         state = (imul(state, 1664525) + 1013904223) >>> 0;
                         return trunc(state / 4294967296 * max);
                     };
+                    room.chance = p => {
+                        if (!isFinite(p) || p <= 0) return false;
+                        if (p >= 1) return true;
+                        state = (imul(state, 1664525) + 1013904223) >>> 0;
+                        return (state / 4294967296) < p;
+                    };
+                    room.pick = list => {
+                        if (!isArray(list) || list.length === 0) throw new RangeError('Expected a non-empty array');
+                        return list[room.randomInt(list.length)];
+                    };
                     const result = fn(readonly(room));
                     const plan = isArray(result) ? {cells: result} : result;
                     if (!plan || typeof plan !== 'object' ||

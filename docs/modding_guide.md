@@ -331,6 +331,11 @@ mod.registerFacilityBehavior("my_mod:altar", {
         game.giveItem(ctx.actorId, "base:ration", 1);
     }
 });
+
+// 注册自定义房间画笔（绘制期间禁用 game.*，完整字段规范见 docs/room_modding.md）
+mod.registerRoomPainter("my_mod:custom_room", room => ([
+    { x: 0, y: 0, tile: "water", mob_id: "base:marsupial_rat" }
+]));
 ```
 
 #### 只读事件与可改写拦截钩子

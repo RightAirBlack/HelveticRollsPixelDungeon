@@ -1,22 +1,23 @@
 {
   "id": "base:skeleton_drops",
+  "drop_chance": 0.167,
   "entries": [
     {
       "item_id": "base:sword",
       "weight": 1,
-      "min_count": 0,
+      "min_count": 1,
       "max_count": 1
     },
     {
       "item_id": "base:mace",
       "weight": 1,
-      "min_count": 0,
+      "min_count": 1,
       "max_count": 1
     },
     {
       "item_id": "base:spear",
       "weight": 1,
-      "min_count": 0,
+      "min_count": 1,
       "max_count": 1
     }
   ]

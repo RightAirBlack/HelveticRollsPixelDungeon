@@ -3,9 +3,10 @@ using HelveticRolls.Core.Data;
 
 namespace HelveticRolls.Core.World;
 
+public enum LevelFeeling { None, Chasm, Water, Grass, Dark, Large, Traps, Secrets }
 public enum RoomLockKind { Iron, Crystal, Inside }
 public enum RoomTrap { Gripping, Teleport, Flock, Chilling, Shocking, Toxic, Burning, PoisonDart,
-    Alarm, Ooze, Confusion, Summoning, Gateway, Geyser, Explosive, Vent }
+    Alarm, Ooze, Confusion, Summoning, Gateway, Geyser, Explosive, Vent, WornDart }
 internal record RoomDrop(GridPoint Position, string? Item, string? ChestState = null, string? PrizeCategory = null,
     int Quantity = 1, bool Quality = false);
 public sealed record CellGate(GridPoint Door, GridRect Cell);
@@ -36,7 +37,9 @@ public sealed partial class LevelMap
     internal List<RoomDrop> RoomDrops { get; } = [];
     internal List<(GridPoint Position, string MobId)> RoomMobs { get; } = [];
     internal bool HasRoomSchedule { get; set; }
-    internal bool LargeFloor { get; init; }
+    public LevelFeeling Feeling { get; internal init; }
+    internal bool LargeFloor => Feeling == LevelFeeling.Large;
+    internal double PatrolInterval => Feeling == LevelFeeling.Dark ? 100.0 / 3 : 50;
 
     /// <summary>箱子会挡路，周围需有完整绕行空间。已排定但尚未实例化的箱子同样按占位处理。</summary>
     internal bool CanPlaceChest(GridPoint pos) => IsPassable(pos) && !HasFacilityAt(pos) && !this[pos].IsTrap()

@@ -26,7 +26,6 @@ public sealed partial class GameSession
         {
             item.IsIdentified = true;
             Events.Publish(new ItemIdentifiedEvent(item.Id, item.Def.Id));
-            Events.Publish(new ItemVisualActionEvent(Hero.Id, item.Def.Id, "identify", Hero.Position, "secret"));
         }
     }
 
@@ -64,7 +63,7 @@ public sealed partial class GameSession
         if (!double.IsFinite(delay) || delay <= 0 || ItemUseCancelled(gun, null)) return 0;
         gun.Charges = gun.MaxCharges;
         RunItemHooks(new(this, gun, null, null), BehaviorTriggers.OnReload);
-        Events.Publish(new ItemVisualActionEvent(Hero.Id, gun.Def.Id, "reload", Hero.Position, "item"));
+        Events.Publish(new ItemVisualActionEvent(Hero.Id, gun.Def.Id, "reload", Hero.Position));
         RecordUse(gun);
         return delay;
     }
@@ -182,7 +181,7 @@ public sealed partial class GameSession
         var enemy = Map.BlockingActorAt(pos) as Mob;
         if (ItemUseCancelled(item, enemy) || !RunItemHooks(new(this, item, null, enemy) { TargetPosition = pos }, BehaviorTriggers.Activate)) return 0;
         if (item.MaxCharges > 0) item.Charges--;
-        Events.Publish(new ItemVisualActionEvent(Hero.Id, item.Def.Id, "operate", pos, "item"));
+        Events.Publish(new ItemVisualActionEvent(Hero.Id, item.Def.Id, ItemActionKinds.Operate, pos));
         RecordUse(item);
         return 1;
     }

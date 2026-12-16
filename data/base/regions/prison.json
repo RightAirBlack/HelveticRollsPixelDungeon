@@ -5,8 +5,8 @@
   "min_depth": 6,
   "max_depth": 10,
   "generation": {
-    "base_width": 50,
-    "base_height": 50,
+    "base_width": 64,
+    "base_height": 64,
     "middle_width": 53,
     "growth": 2,
     "density_scale": 0.35

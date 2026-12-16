@@ -1,16 +1,17 @@
 {
   "id": "base:guard_drops",
+  "drop_chance": 0.2,
   "entries": [
     {
       "item_id": "base:mail_armor",
       "weight": 1,
-      "min_count": 0,
+      "min_count": 1,
       "max_count": 1
     },
     {
       "item_id": "base:leather_armor",
       "weight": 1,
-      "min_count": 0,
+      "min_count": 1,
       "max_count": 1
     }
   ]

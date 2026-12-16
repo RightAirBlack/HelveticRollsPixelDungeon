@@ -58,6 +58,16 @@
   {
     "id": "base:specks",
     "texture_path": "res://assets/effects/specks.png",
+    "blob_particles": {
+      "base:toxic_gas":     { "frame": "base:toxic",     "interval": 0.4, "min_life": 1, "max_life": 3, "min_spin": 30, "max_spin": 30, "color": "#50FF60" },
+      "base:paralytic_gas": { "frame": "base:paralysis", "interval": 0.4, "min_life": 1, "max_life": 3, "min_spin": -30, "max_spin": -30, "color": "#FFFF66" },
+      "base:confusion_gas": { "frame": "base:confusion", "interval": 0.4, "min_life": 1, "max_life": 3, "min_spin": -20, "max_spin": 20, "additive": true },
+      "base:inferno":       { "frame": "base:inferno",   "interval": 0.4, "min_life": 1, "max_life": 3, "min_spin": 200, "max_spin": 300, "additive": true, "color": "#EE7722" },
+      "base:blizzard":      { "frame": "base:blizzard",  "interval": 0.4, "min_life": 1, "max_life": 3, "min_spin": 200, "max_spin": 300, "additive": true },
+      "base:fire":          { "interval": 0.03, "min_life": 0.6, "max_life": 0.6, "additive": true, "color": "#EE7722" },
+      "base:freezing":      { "interval": 0.05, "min_life": 1.2, "max_life": 1.2 },
+      "base:electricity":   { "interval": 0.05, "min_life": 0.5, "max_life": 1, "additive": true }
+    },
     "frame_width": 7,
     "frame_height": 7,
     "frames": {

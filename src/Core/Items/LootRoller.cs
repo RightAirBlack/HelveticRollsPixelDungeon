@@ -14,7 +14,13 @@ internal static class LootRoller
         IEnumerable<(ItemDef, int)> Visit(string id)
         {
             if (!active.Add(id)) throw new InvalidDataException($"Loot table cycle at {id}.");
-            var candidates = db.LootTables[id].Entries.Where(e => depth >= (e.MinDepth ?? depth)
+            var table = db.LootTables[id];
+            if (table.DropChance < 1.0 && !random.Chance(Math.Clamp(table.DropChance, 0.0, 1.0)))
+            {
+                active.Remove(id);
+                yield break;
+            }
+            var candidates = table.Entries.Where(e => depth >= (e.MinDepth ?? depth)
                 && depth <= (e.MaxDepth ?? depth) && e.Weight > 0
                 && (e.ItemId == null || !db.Items[e.ItemId].IsDeveloper)).Select(e => (e, e.Weight)).ToArray();
             if (candidates.Length > 0)

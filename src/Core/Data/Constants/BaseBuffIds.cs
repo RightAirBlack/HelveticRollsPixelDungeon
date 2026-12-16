@@ -21,6 +21,7 @@ public static class BaseBuffIds
     public const string Light = DataCategories.BasePrefix + "light";
     public const string MagicCharge = DataCategories.BasePrefix + "magic_charge";
     public const string MindVision = DataCategories.BasePrefix + "mind_vision";
+    public const string NaturalRecovery = DataCategories.BasePrefix + "natural_recovery";
     public const string Ooze = DataCategories.BasePrefix + "ooze";
     public const string Paralysis = DataCategories.BasePrefix + "paralysis";
     public const string Poison = DataCategories.BasePrefix + "poison";
@@ -33,4 +34,5 @@ public static class BaseBuffIds
     public const string Starving = DataCategories.BasePrefix + "starving";
     public const string Vertigo = DataCategories.BasePrefix + "vertigo";
     public const string Weakness = DataCategories.BasePrefix + "weakness";
+    public const string WellFed = DataCategories.BasePrefix + "well_fed";
 }

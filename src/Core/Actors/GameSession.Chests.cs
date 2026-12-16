@@ -29,6 +29,22 @@ public sealed partial class GameSession
     {
         double chestChance = Region.Generation?.RoomSchedule.ChestChance ?? 0.75;
         cells.RemoveAll(p => Map.HasFacilityAt(p) || Map.BlockingActorAt(p) != null);
+        // 原版恶魔大厅逐层压低基础视距，每层独立投放两支火把，黑暗感觉不会再额外发放。
+        if (Map.RegionId == BaseRegionIds.Halls)
+        {
+            for (int i = 0; i < 2 && cells.Count > 0; i++)
+            {
+                var torch = CreateItem(BaseItemIds.Torch);
+                torch.BlessedType = Random.NextInt(20) switch
+                {
+                    0 => BlessedType.Cursed, <= 3 => BlessedType.Blessed,
+                    >= 18 => BlessedType.Divine, _ => BlessedType.Normal
+                };
+                torch.BlessedTypeKnown = true;
+                Drop(torch, cells[^1]);
+                cells.RemoveAt(cells.Count - 1);
+            }
+        }
         // 原版大层额外发放一份食物，独立于普通掉落与拟态抽签。
         if (Map.LargeFloor && cells.Count > 0)
         {
@@ -127,7 +143,7 @@ public sealed partial class GameSession
             default: return 0;
         }
         EmptyChest(chest);
-        Events.Publish(new LockOpenedEvent(chest.Position, IsChest: true));
+        Events.Publish(new LockOpenedEvent(chest.Position, IsChest: true, PlayUnlockSound: chest.State != FacilityStates.Remains));
         return 1;
     }
 

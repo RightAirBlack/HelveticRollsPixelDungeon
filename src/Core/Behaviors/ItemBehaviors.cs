@@ -74,11 +74,14 @@ internal static class ItemBehaviors
         {
             u.TargetItem!.UpgradeLevel += p.Int(BehaviorParameters.Amount);
             u.Session.Events.Publish(new FlareVisualEvent(u.Session.Hero.Position, 10, 26f, 0.35f, "#66FF88"));
-            u.Session.Events.Publish(new ItemVisualActionEvent(u.Session.Hero.Id, u.Item.Def.Id, "upgrade", u.Session.Hero.Position, "meld"));
+            u.Session.Events.Publish(new ItemVisualActionEvent(u.Session.Hero.Id, u.Item.Def.Id, "upgrade", u.Session.Hero.Position));
         }, u => u.TargetItem is {} target && (target.IsMissile || target.Def.Category == ItemCategories.Wand || Inventory.TrySlot(target, out _)));
 
-        Add(BehaviorIds.IdentifyItem, (u, _) => u.Session.Identify(u.TargetItem!),
-            u => u.TargetItem is { IsIdentified: false } && u.TargetItem != u.Item);
+        Add(BehaviorIds.IdentifyItem, (u, _) =>
+        {
+            u.Session.Identify(u.TargetItem!);
+            u.Session.Events.Publish(new ItemVisualActionEvent(u.Session.Hero.Id, u.Item.Def.Id, ItemActionKinds.Identify, u.Session.Hero.Position));
+        }, u => u.TargetItem is { IsIdentified: false } && u.TargetItem != u.Item);
 
         Add(BehaviorIds.ApplyBuffOnUse, ApplyBuffOnUse);
 
@@ -243,7 +246,7 @@ internal static class ItemBehaviors
             var inventory = u.Session.Hero.Inventory;
             inventory.Consume(u.TargetItem!);
             inventory.Add(replacement);
-            u.Session.Events.Publish(new ItemVisualActionEvent(u.Session.Hero.Id, replacement.Def.Id, "transmute", u.Session.Hero.Position, "meld"));
+            u.Session.Events.Publish(new ItemVisualActionEvent(u.Session.Hero.Id, replacement.Def.Id, "transmute", u.Session.Hero.Position));
         }, u => HasLooseTarget(u)
             && Transmutations(u).Length > 0);
         Add(BehaviorIds.Summon, (u, p) =>
@@ -265,13 +268,18 @@ internal static class ItemBehaviors
         {
             int dmg = 5 + 3 * u.Item.UpgradeLevel * u.Item.UpgradeLevel;
             u.Session.Hero.Damage(dmg, u.Item.Def.Id);
+            u.Session.Events.Publish(new ItemVisualActionEvent(u.Session.Hero.Id, u.Item.Def.Id, ItemActionKinds.Operate, u.Session.Hero.Position, "cursed"));
             if (u.Session.Hero.IsAlive)
             {
                 u.Item.UpgradeLevel++;
                 u.Session.Events.Publish(new FlareVisualEvent(u.Session.Hero.Position, 10, 22f, 0.35f, "#FF3344"));
             }
         }, u => u.Item.UpgradeLevel < 10 && u.Session.Hero.Hp > 5 + 3 * u.Item.UpgradeLevel * u.Item.UpgradeLevel);
-        Add(BehaviorIds.CloakStealth, (u, _) => u.Session.Hero.ApplyBuff(BaseBuffIds.Invisibility));
+        Add(BehaviorIds.CloakStealth, (u, _) =>
+        {
+            u.Session.Hero.ApplyBuff(BaseBuffIds.Invisibility);
+            u.Session.Events.Publish(new ItemVisualActionEvent(u.Session.Hero.Id, u.Item.Def.Id, ItemActionKinds.Operate, u.Session.Hero.Position, "meld"));
+        });
         Add(BehaviorIds.HornEat, (u, p) =>
         {
             u.Session.Hero.ChangeHunger(p.Number(BehaviorParameters.Amount));
@@ -330,7 +338,7 @@ internal static class ItemBehaviors
         if (target.EnchantmentId is { } id && u.Session.Database.Enchantments.TryGet(id, out var enchant) && enchant.IsCurse)
             target.EnchantmentId = null;
         u.Session.Events.Publish(new FlareVisualEvent(hero.Position, 14, 30f, 0.45f, "#FFFFFF"));
-        u.Session.Events.Publish(new ItemVisualActionEvent(hero.Id, u.Item.Def.Id, "cleanse", hero.Position, "secret"));
+        u.Session.Events.Publish(new ItemVisualActionEvent(hero.Id, u.Item.Def.Id, "cleanse", hero.Position));
     }
 
     private static void ApplyEnchantment(ItemUse u, string kind)
@@ -341,7 +349,8 @@ internal static class ItemBehaviors
             : pool[u.Session.Random.NextInt(pool.Length)];
         u.TargetItem!.EnchantmentId = chosen;
         u.Session.Events.Publish(new FlareVisualEvent(u.Session.Hero.Position, 10, 24f, 0.4f, "#88DDFF"));
-        u.Session.Events.Publish(new ItemVisualActionEvent(u.Session.Hero.Id, u.Item.Def.Id, "enchant", u.Session.Hero.Position, "secret"));
+        u.Session.Events.Publish(new ItemVisualActionEvent(u.Session.Hero.Id, u.Item.Def.Id, "enchant", u.Session.Hero.Position,
+            u.Item.Def.Id == BaseItemIds.Stylus ? "burning" : null));
     }
 
     private static bool IsValidAugmentChoice(ItemInstance target, string choice) =>
@@ -351,7 +360,7 @@ internal static class ItemBehaviors
     {
         u.TargetItem!.Augment = u.ChoiceParam;
         u.Session.Events.Publish(new FlareVisualEvent(u.Session.Hero.Position, 8, 20f, 0.35f, "#FFCC66"));
-        u.Session.Events.Publish(new ItemVisualActionEvent(u.Session.Hero.Id, u.Item.Def.Id, "enchant", u.Session.Hero.Position, "meld"));
+        u.Session.Events.Publish(new ItemVisualActionEvent(u.Session.Hero.Id, u.Item.Def.Id, "enchant", u.Session.Hero.Position));
     }
 
     private static void ApplyStoneIntuition(ItemUse u, JsonElement _)
@@ -361,10 +370,6 @@ internal static class ItemBehaviors
         {
             u.Session.Identify(target);
             u.Session.Events.Publish(new FlareVisualEvent(u.Session.Hero.Position, 10, 22f, 0.35f, "#88FF88"));
-        }
-        else
-        {
-            u.Session.Events.Publish(new ItemVisualActionEvent(u.Session.Hero.Id, u.Item.Def.Id, "operate", u.Session.Hero.Position, "miss"));
         }
     }
 
@@ -524,18 +529,7 @@ internal static class ItemBehaviors
         var ray = new Ballistica(u.Session.Map, hero.Position, target, BallisticaFlags.MagicBolt);
         u.Session.Events.Publish(new BeamVisualEvent(hero.Id, hero.Position, ray.CollisionPos, "light_ray", "#FFFFBB"));
 
-        // Reveal hidden traps and hidden doors along beam and neighbors.
-        var map = u.Session.Map;
-        foreach (var cell in ray.SubPath(0, ray.Dist).SelectMany(c => c.Neighbors8().Prepend(c)).Distinct())
-        {
-            if (!map.Contains(cell)) continue;
-            map.Explored[map.Index(cell)] = true;
-            if (map[cell] == TerrainType.TrapHidden)
-                map[cell] = TerrainType.TrapVisible;
-            if (map.TryGetFacilityAt(cell, out var fac) && fac.State == FacilityStates.Hidden
-                && fac.Def.Tags.Contains(DefTags.Door) && fac.Def.States.ContainsKey(FacilityStates.Closed))
-                map.SetFacilityState(cell, FacilityStates.Closed);
-        }
+        RevealArea(u.Session, ray.SubPath(0, ray.Dist).SelectMany(c => c.Neighbors8().Prepend(c)).Distinct());
 
         if (u.TargetMob is { IsAlive: true } mob)
         {
@@ -654,22 +648,26 @@ internal static class ItemBehaviors
         use.Session.Events.Publish(new ExplosionVisualEvent(center, 1, "blast_wave"));
     }
 
+    /// <summary>探测范围内的秘密全部显形。全图卷轴只为视野内的新发现播放声光，定向探测则覆盖整条路径。</summary>
+    private static void RevealArea(GameSession session, IEnumerable<GridPoint> cells, bool visibleOnly = false)
+    {
+        var map = session.Map;
+        List<GridPoint> noticed = [];
+        foreach (var pos in cells)
+        {
+            if (!map.Contains(pos)) continue;
+            map.Explored[map.Index(pos)] = true;
+            if (map.RevealSecret(pos) && (!visibleOnly || session.Hero.FieldOfView.Contains(pos)))
+                noticed.Add(pos);
+        }
+        if (noticed.Count > 0) session.Events.Publish(new SecretsRevealedEvent(noticed));
+    }
+
     private static void ApplyMagicMapping(ItemUse u, JsonElement _)
     {
         var map = u.Session.Map;
-        Array.Fill(map.Explored, true);
-        for (int y = 0; y < map.Height; y++)
-            for (int x = 0; x < map.Width; x++)
-            {
-                var pos = new GridPoint(x, y);
-                if (map[pos] == TerrainType.TrapHidden)
-                    map[pos] = TerrainType.TrapVisible;
-                if (map.TryGetFacilityAt(pos, out var fac) && fac.State == FacilityStates.Hidden
-                    && fac.Def.Tags.Contains(DefTags.Door) && fac.Def.States.ContainsKey(FacilityStates.Closed))
-                    map.SetFacilityState(pos, FacilityStates.Closed);
-            }
+        RevealArea(u.Session, new GridRect(0, 0, map.Width, map.Height).Points(), visibleOnly: true);
         u.Session.Events.Publish(new SpellSpriteEvent(u.Session.Hero.Id, SpriteKeys.SpellMap));
-        u.Session.Events.Publish(new ItemVisualActionEvent(u.Session.Hero.Id, u.Item.Def.Id, "magic_mapping", u.Session.Hero.Position, "secret"));
     }
 
     private static void ApplyVisibleBuff(ItemUse u, JsonElement p)
@@ -784,7 +782,6 @@ internal static class ItemBehaviors
             Relocate(hero, dest);
             u.Session.Events.Publish(new ChainsVisualEvent(hero.Id, heroFrom, dest, PullTarget: false));
         }
-        u.Session.Events.Publish(new ItemVisualActionEvent(hero.Id, u.Item.Def.Id, "chains", hero.Position, "chains"));
     }
 
     private static void ApplyForesight(ItemUse u, JsonElement p)
@@ -792,20 +789,10 @@ internal static class ItemBehaviors
         var map = u.Session.Map;
         var center = u.Session.Hero.Position;
         int radius = p.Int(BehaviorParameters.Radius);
-        var revealed = new List<GridPoint>();
-        for (int y = Math.Max(0, center.Y - radius); y <= Math.Min(map.Height - 1, center.Y + radius); y++)
-            for (int x = Math.Max(0, center.X - radius); x <= Math.Min(map.Width - 1, center.X + radius); x++)
-            {
-                var pos = new GridPoint(x, y);
-                map.Explored[map.Index(pos)] = true;
-                revealed.Add(pos);
-                if (map[pos] == TerrainType.TrapHidden) map[pos] = TerrainType.TrapVisible;
-                if (map.TryGetFacilityAt(pos, out var facility) && facility.State == FacilityStates.Hidden &&
-                    facility.Def.Tags.Contains(DefTags.Door) && facility.Def.States.ContainsKey(FacilityStates.Closed))
-                    map.SetFacilityState(pos, FacilityStates.Closed);
-            }
+        var revealed = new GridRect(center.X - radius, center.Y - radius, 2 * radius + 1, 2 * radius + 1)
+            .Points().Where(map.Contains).ToArray();
+        RevealArea(u.Session, revealed);
         u.Session.Events.Publish(new ConeVisualEvent(u.Session.Hero.Id, center, center, revealed, "scan"));
-        u.Session.Events.Publish(new ItemVisualActionEvent(u.Session.Hero.Id, u.Item.Def.Id, "scan", center, "scan"));
     }
 
     private static void ApplyMysteryMeat(ItemUse u, JsonElement parameters)
@@ -965,7 +952,10 @@ internal static class ItemBehaviors
         int duration = u.Session.Database.Buffs[BaseBuffIds.Light].DefaultDuration;
         double multiplier = u.Item.BlessedType switch
         { BlessedType.Divine => 2, BlessedType.Blessed => 1.4, BlessedType.Cursed => 0.8, _ => 1 };
-        hero.ApplyBuff(BaseBuffIds.Light, (int)Math.Round((duration > 0 ? duration : 200) * multiplier));
+        int granted = (int)Math.Round((duration > 0 ? duration : 250) * multiplier);
+        if (hero.Buffs.FirstOrDefault(b => b.Def.Id == BaseBuffIds.Light) is {} existing)
+            granted = Math.Max(existing.Remaining, granted);
+        hero.ApplyBuff(BaseBuffIds.Light, granted);
         if (u.Item.BlessedType is BlessedType.Blessed or BlessedType.Divine && u.Session.Random.Chance(0.20))
         {
             Remove(BaseBuffIds.Blindness);

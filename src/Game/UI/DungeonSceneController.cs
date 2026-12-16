@@ -5,6 +5,7 @@ using HelveticRolls.Core.Common;
 using HelveticRolls.Core.Data;
 using HelveticRolls.Core.Events;
 using HelveticRolls.Core.Items;
+using HelveticRolls.Core.World;
 using HelveticRollsPixelDungeon.Audio;
 using HelveticRollsPixelDungeon.Bootstrap;
 using HelveticRollsPixelDungeon.Input;
@@ -59,7 +60,8 @@ public partial class DungeonSceneController : Control
     private Button _examineSwitchBtn = null!;
 
     // 右上 MenuPane
-    private Label _floorDepthText = null!;
+    private TextureButton _depthDisplay = null!;
+    private TextureRect _depthIcon = null!;
     private Button _logBtn = null!;
     private TextureRect _journalIcon = null!;
     private readonly TextureRect[] _keyIcons = new TextureRect[6];
@@ -185,7 +187,7 @@ public partial class DungeonSceneController : Control
         foreach (var warn in _app.PendingLoadWarnings)
             AppendLog("$ui.slots.mod_warning", new { message = GameApp.EscapeRichTextLiteral(warn.Message) });
 
-        PlayFloorIntro(_session.Map.Depth);
+        PlayFloorIntro(_session.Map.Depth, announceFeeling: _session.Scheduler.Time <= 0);
         RefreshHud();
     }
 
@@ -692,33 +694,31 @@ public partial class DungeonSceneController : Control
         };
         paneHolder.AddChild(paneBg);
 
-        // 楼层只展示信息，拦截点击以免误触下方地图。
-        var depthDisplay = new Control
+        _depthDisplay = new TextureButton
         {
+            MouseDefaultCursorShape = CursorShape.PointingHand,
             Size = new Vector2(depthColW, 16f * _uiScale),
             MouseFilter = MouseFilterEnum.Stop
         };
-        paneHolder.AddChild(depthDisplay);
+        _depthDisplay.Pressed += OpenDepth;
+        paneHolder.AddChild(_depthDisplay);
 
-        var depthIcon = new TextureRect
+        _depthIcon = new TextureRect
         {
-            Texture = PixelUiFactory.GetIcon(UiIcon.Depth, _uiScale),
-            Position = new Vector2((depthColW - 7f * _uiScale) * 0.5f, 1f * _uiScale),
             TextureFilter = TextureFilterEnum.Nearest,
             MouseFilter = MouseFilterEnum.Ignore
         };
-        depthDisplay.AddChild(depthIcon);
+        _depthDisplay.AddChild(_depthIcon);
 
-        _floorDepthText = new Label
+        _depthDisplay.Draw += () =>
         {
-            Position = new Vector2(0f, 8f * _uiScale),
-            Size = new Vector2(depthColW, 8f * _uiScale),
-            HorizontalAlignment = HorizontalAlignment.Center,
-            MouseFilter = MouseFilterEnum.Ignore
+            var font = PixelBitmapFont.Instance;
+            string depth = _session.Map.Depth.ToString();
+            float scale = MathF.Max(1, MathF.Round(0.67f * _uiScale));
+            float x = _depthIcon.Position.X + (_depthIcon.Size.X - font.MeasureWidth(depth) * scale) / 2;
+            font.DrawText(_depthDisplay, depth, new Vector2(x, _depthIcon.Position.Y + _depthIcon.Size.Y),
+                scale, Color.FromHtml("#CACFC2"));
         };
-        _floorDepthText.AddThemeFontSizeOverride("font_size", Math.Clamp(_uiScale * 4 + 1, 10, 24));
-        _floorDepthText.AddThemeColorOverride("font_color", new Color(0.8f, 0.82f, 0.76f));
-        depthDisplay.AddChild(_floorDepthText);
 
         // 原版 JournalButton：位于底板 (2, 2)，尺寸 13×11 放大 _uiScale
         _logBtn = new Button
@@ -1262,9 +1262,21 @@ public partial class DungeonSceneController : Control
         center.AddChild(_transitionLabel);
     }
 
-    private void PlayFloorIntro(int depth)
+    private void OpenDepth()
+    {
+        if (_endOverlay.Visible) return;
+        var feeling = _session.Map.Feeling;
+        if (feeling == LevelFeeling.None) { ToggleJournal(); return; }
+        CloseAllModalsExcept(_cellInfoDialog);
+        _cellInfoDialog.OpenFeeling(feeling);
+        UpdateBlockingState();
+    }
+
+    private void PlayFloorIntro(int depth, bool announceFeeling = true)
     {
         _bossEncounteredOnFloor = false;
+        if (announceFeeling && _session.Map.Feeling != LevelFeeling.None)
+            AppendLog($"[color=#FF8800]$feeling.{_session.Map.Feeling.ToString().ToLowerInvariant()}.desc[/color]");
         _transitionLabel.Text = _app.Text("ui.hud.floor", new Dictionary<string, object?>
         {
             ["region"] = _app.Text(_session.Region.NameKey),
@@ -1443,7 +1455,7 @@ public partial class DungeonSceneController : Control
 
     private void BindSessionEvents()
     {
-        _subscriptions.Add(_session.Events.Subscribe<FloorChangedEvent>(e => PlayFloorIntro(e.Depth)));
+        _subscriptions.Add(_session.Events.Subscribe<FloorChangedEvent>(e => PlayFloorIntro(e.Depth, e.FirstVisit)));
         _subscriptions.Add(_session.Events.Subscribe<SearchPerformedEvent>(ev =>
         {
             if (ev.DiscoveredCells.Count > 0) AppendLog("$ui.search.noticed");
@@ -1578,7 +1590,13 @@ public partial class DungeonSceneController : Control
         }
 
         // 2. 右上 MenuPane 与顶部按钮 Keybinding Tooltip
-        _floorDepthText.Text = _session.Map.Depth.ToString();
+        var feeling = _session.Map.Feeling;
+        _depthIcon.Texture = PixelUiFactory.GetIcon(UiIcon.Depth + (int)feeling, _uiScale);
+        _depthIcon.Size = _depthIcon.Texture?.GetSize() ?? Vector2.Zero;
+        _depthIcon.Position = new Vector2(Mathf.Floor((_depthDisplay.Size.X - _depthIcon.Size.X) / 2), _uiScale);
+        _depthDisplay.QueueRedraw();
+        _depthDisplay.TooltipText = feeling == LevelFeeling.None ? "" :
+            _app.Text($"feeling.{feeling.ToString().ToLowerInvariant()}.desc");
         if (!_renderer.IsOpeningChest) RefreshKeyIcons();
         if (_developerBadge != null)
             _developerBadge.Text = _app.Text(_session.IsInvincible ? "dev.badge_safe" : "dev.badge");

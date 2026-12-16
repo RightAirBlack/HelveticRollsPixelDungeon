@@ -40,7 +40,9 @@ internal sealed class RegionalFloor(LevelMap map, RegionDef region, IRandomSourc
         IRandomSource stream, IDefRegistry<FacilityDef>? definitions, RoomCatalog catalog)
     {
         if (kind == RoomLayout.Sewer) return CanalLayout.Generate(region, depth, seed, stream, definitions, catalog);
-        if (kind == RoomLayout.Prison && region.Id == BaseRegionIds.Prison && depth < region.MaxDepth)
+        bool isScheduledFloor = depth < region.MaxDepth && depth - region.MinDepth < 4
+            && (region.BossDepth == null || depth != region.BossDepth);
+        if (kind == RoomLayout.Prison && isScheduledFloor)
             return PrisonLayout.Generate(region, depth, seed, stream, definitions, catalog);
         var options = region.Generation ?? new();
         (int size, IRegionalTopology builder) = kind switch
@@ -51,9 +53,21 @@ internal sealed class RegionalFloor(LevelMap map, RegionDef region, IRandomSourc
         int growth = (int)Math.Min(10, ((long)depth - region.MinDepth) * Math.Clamp(options.Growth, 0, 4));
         int width = Math.Clamp(options.BaseWidth ?? size, size, 96) + growth;
         int height = Math.Clamp(options.BaseHeight ?? size, size, 96) + growth;
-        var plan = region.Id is BaseRegionIds.Cave or BaseRegionIds.City or BaseRegionIds.Halls
-            && depth - region.MinDepth < 4 ? RoomSchedule.ForFloor(catalog, region, seed, depth) : null;
-        if (plan != null) height += Margin(plan, 0) + Margin(plan, 1) - 18;
+        var plan = isScheduledFloor ? RoomSchedule.ForFloor(catalog, region, seed, depth) : null;
+        if (plan != null)
+        {
+            height += Margin(plan, 0) + Margin(plan, 1) - 18;
+        }
+        if (plan?.Large == true)
+        {
+            width = (int)Math.Ceiling(width * Math.Sqrt(1.5));
+            height = (int)Math.Ceiling(height * Math.Sqrt(1.5));
+        }
+        if (plan != null)
+        {
+            int SideWidth(int side) => plan.Specials.Where((_, i) => i % 2 == side).Sum(d => d.Size + 4) + 2;
+            width = Math.Max(width, Math.Max(SideWidth(0), SideWidth(1)));
+        }
         const int attempts = 6;
         for (int attempt = 0; attempt <= attempts; attempt++)
         {
@@ -62,7 +76,8 @@ internal sealed class RegionalFloor(LevelMap map, RegionDef region, IRandomSourc
             // 若 Mod 禁用了开门交互，保底层改用可直接开启的地形门。
             var defs = fallback && definitions != null && definitions.TryGet(BaseFacilityIds.Door, out var door)
                 && !door.IsInteractable ? null : definitions;
-            var candidate = new LevelMap(width, height, region.Id, depth, seed, defs);
+            var candidate = new LevelMap(width, height, region.Id, depth, seed, defs)
+                { Feeling = plan?.Feeling ?? LevelFeeling.None };
             var floor = new RegionalFloor(candidate, region, rng, defs, plan, catalog);
             if (fallback && plan != null) floor.BuildCentralLoop();
             else if (fallback) RegionalFallback.BuildFallback(floor);
@@ -91,7 +106,7 @@ internal sealed class RegionalFloor(LevelMap map, RegionDef region, IRandomSourc
         _protected.UnionWith(new GridRect(room.X - 1, room.Y - 1, room.Width + 2, room.Height + 2).BoundaryPoints());
     }
 
-    /// <summary>先修复普通通路再分配独立房间，暗门和装饰均不得成为楼梯间的必经点。</summary>
+    /// <summary>先修复普通通路再分配独立房间。只有隐秘层可在明路校验后将沿途的门隐藏。</summary>
     /// <param name="fallback">保底时跳过可能阻路的可选装饰。</param>
     /// <returns>能否安全交付本次布局。</returns>
     private bool Finish(bool fallback)
@@ -104,7 +119,7 @@ internal sealed class RegionalFloor(LevelMap map, RegionDef region, IRandomSourc
         if (schedule != null) AddAnnexes(schedule);
         if (!fallback)
         {
-            LevelFeatures.CarveFissures(new(map, region, random));
+            if (map.Feeling != LevelFeeling.Chasm) LevelFeatures.CarveFissures(new(map, region, random));
             // 装饰只处理主路房间，随后再画机关，避免水草覆盖物资与陷阱。
             var all = map.Rooms.ToArray();
             map.Rooms.Clear();
@@ -122,22 +137,14 @@ internal sealed class RegionalFloor(LevelMap map, RegionDef region, IRandomSourc
         if (schedule != null)
         {
             map.HasRoomSchedule = true;
-            var open = Distances(map.EntrancePos);
-            var sites = ordinary.SelectMany(r => r.Points()).Distinct().Where(p => open.ContainsKey(p)
-                && map.IsPassable(p) && !map[p].IsTrap() && !map.HasFacilityAt(p)
-                && p != map.EntrancePos && p != map.ExitPos).ToList();
-            random.Shuffle(sites);
+            var open = FloorFinalizer.ReachableOpen(map);
+            var sites = FloorFinalizer.CollectSupplySites(map, ordinary.SelectMany(r => r.Points()), random, open);
             var painter = new SpecialRooms(map, facilities, sites, random, catalog);
             foreach (var (def, room) in _annexes)
                 if (!painter.Paint(def, room, _doors[room])) return false;
         }
         if (!MapConnectivityValidator.IsConnected(map)) return false;
-        LevelFeatures.FindPlacements(map, region);
-        map.MonsterSpawnCandidates.RemoveAll(map.ReservedRoomCells.Contains);
-        map.ItemPlacementCandidates.RemoveAll(p => map.ReservedRoomCells.Contains(p) && map[p] != TerrainType.Pedestal);
-        int area = map.Terrain.Count(t => t.IsPassable());
-        map.PopulationMultiplier = 1 + Math.Clamp((Math.Sqrt(area / 300.0) - 1) *
-            Math.Clamp(Options.DensityScale, 0, 1), 0, 0.5);
+        FloorFinalizer.FinalizeFloor(map, region, random, ordinary, keepPedestalItems: true);
         return true;
     }
 
@@ -153,11 +160,16 @@ internal sealed class RegionalFloor(LevelMap map, RegionDef region, IRandomSourc
             random.Shuffle(rooms);
             int sign = side == 0 ? 1 : -1;
             int lane = side == 0 ? North : map.Height - South - 1;
+            int totalNeed = rooms.Sum(d => d.Size + 4);
+            int slack = Math.Max(0, map.Width - 2 - totalNeed);
+            int cursor = 1;
             for (int i = 0; i < rooms.Count; i++)
             {
                 var def = rooms[i];
-                int left = i * map.Width / rooms.Count, right = (i+1) * map.Width / rooms.Count;
-                int x = random.NextInt(left + 2, right - def.Size);
+                int extra = i == rooms.Count - 1 ? slack : (slack > 0 ? random.NextInt(slack + 1) : 0);
+                slack -= extra;
+                int x = Math.Clamp(cursor + 2 + extra, 2, map.Width - def.Size - 2);
+                cursor = x + def.Size + 2;
                 var room = new GridRect(x, sign > 0 ? lane - def.Size - 1 : lane + 2, def.Size, def.Size);
                 var door = new GridPoint(room.Center.X, lane - sign);
                 Fill(room);
@@ -167,9 +179,16 @@ internal sealed class RegionalFloor(LevelMap map, RegionDef region, IRandomSourc
                 var start = new GridPoint(door.X, lane);
                 if (Walk(start)) continue;
                 var target = centers.MinBy(p => p.ManhattanDistance(start));
-                for (int y = lane; y != target.Y; y += sign) map[new(start.X, y)] = TerrainType.Floor;
+                for (int y = lane; y != target.Y; y += sign)
+                {
+                    var p = new GridPoint(start.X, y);
+                    if (!_protected.Contains(p)) map[p] = TerrainType.Floor;
+                }
                 for (int j = Math.Min(start.X, target.X); j <= Math.Max(start.X, target.X); j++)
-                    map[new(j, target.Y)] = TerrainType.Floor;
+                {
+                    var p = new GridPoint(j, target.Y);
+                    if (!_protected.Contains(p)) map[p] = TerrainType.Floor;
+                }
             }
         }
     }

@@ -18,7 +18,6 @@
     "room_schedule": {
       "well_chance": 0.65,
       "second_room_chance": 0.8,
-      "abyss_chance": 0.07142857142857142,
       "fissure_room_chance": 0.24
     }
   },
@@ -27,11 +26,6 @@
     "max_width": 38,
     "min_height": 30,
     "max_height": 36
-  },
-  "room_template_weights": {
-    "water": 3,
-    "grass": 3,
-    "plain": 4
   },
   "loot_table_id": "base:sewer_loot",
   "spawn_table": [

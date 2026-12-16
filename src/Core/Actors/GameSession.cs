@@ -213,12 +213,10 @@ public sealed partial class GameSession : IDisposable
                 {
                     if (!Map.Contains(q) || !Hero.FieldOfView.Contains(q)) continue;
                     checkedCells.Add(q);
-                    if (Map[q] == TerrainType.SecretDoor) Map[q] = TerrainType.ClosedDoor;
-                    else if (Map[q] == TerrainType.TrapHidden) Map[q] = TerrainType.TrapVisible;
-                    else continue;
-                    discoveredCells.Add(q);
+                    if (Map.RevealSecret(q)) discoveredCells.Add(q);
                 }
                 Events.Publish(new SearchPerformedEvent(Hero.Position, checkedCells, discoveredCells));
+                if (discoveredCells.Count > 0) Events.Publish(new SecretsRevealedEvent(discoveredCells));
                 return 2;
             case ConfirmStepCommand step when step.Target.ChebyshevDistance(Hero.Position) == 1 && Map.Contains(step.Target):
                 if (CanJump(step.Target)) return Fall(step.Target) ? 1 : 0;
@@ -331,22 +329,53 @@ public sealed partial class GameSession : IDisposable
 
         if (!CanStep(actor, q)) return false;
         var from = actor.Position;
+        TerrainType? stepTerrain = actor.IsLevitating ? null : Map[q];
         OpenDoorAt(q);
         if (!Map.TryMoveActor(actor, q)) return false;
         CloseEmptyDoor(from);
         if (actor is Mob mob && IsDoorAt(q)) mob.DoorAmbush = true;
-        if (Map[q] == TerrainType.HighGrass &&
+        if (stepTerrain == TerrainType.HighGrass &&
             (!Map.TryGetFacilityAt(q, out var grass) || grass.Def.IsInteractable))
-        {
-            if (grass != null) Map.SetFacilityState(q, grass.State == FacilityStates.IntactAlt ? FacilityStates.TrampledAlt : FacilityStates.Trampled);
-            else Map[q] = TerrainType.Grass;
-            if (Random.Chance(Region.Extra[RegionKeys.GrassDropChance].GetDouble()))
-                RollLoot(Region.Extra[RegionKeys.GrassTableId].GetString()!, q);
-        }
+            TrampleHighGrass(q);
         actor.OnTerrain(Map[q]);
-        Events.Publish(new EntityMovedEvent(actor.Id, from, q));
+        Events.Publish(new EntityMovedEvent(actor.Id, from, q, stepTerrain));
         if (actor == Hero && !actor.IsLevitating && Map[q].IsTrap()) LandHero();
         return true;
+    }
+
+    /// <summary>被拉拽或强制位移后的落格交互：开门、踩草、结算地形效果并触发脚下陷阱。</summary>
+    /// <param name="actor">被位移的角色。</param>
+    /// <param name="from">位移前坐标，用于关闭离开后的普通门。</param>
+    /// <param name="to">位移后目标坐标。</param>
+    internal void OnRelocated(Character actor, GridPoint from, GridPoint to)
+    {
+        OpenDoorAt(to);
+        CloseEmptyDoor(from);
+        if (!actor.IsLevitating && Map[to] == TerrainType.HighGrass &&
+            (!Map.TryGetFacilityAt(to, out var grass) || grass.Def.IsInteractable))
+            TrampleHighGrass(to);
+        actor.OnTerrain(Map[to]);
+        if (!actor.IsLevitating && Map[to].IsTrap())
+        {
+            if (actor == Hero) LandHero();
+            else TriggerTrap(to);
+        }
+    }
+
+    private void TrampleHighGrass(GridPoint q)
+    {
+        if (Map.TryGetFacilityAt(q, out var grass))
+            Map.SetFacilityState(q, grass.State == FacilityStates.IntactAlt ? FacilityStates.TrampledAlt : FacilityStates.Trampled);
+        else
+            Map[q] = TerrainType.Grass;
+        if (Random.Chance(Region.Extra[RegionKeys.GrassDropChance].GetDouble()))
+        {
+            foreach (var item in CreateLoot(Region.Extra[RegionKeys.GrassTableId].GetString()!))
+            {
+                if (Map.Feeling == LevelFeeling.Grass && item.Def.Id == BaseItemIds.Dewdrop && Random.Chance(0.5)) continue;
+                Drop(item, q);
+            }
+        }
     }
 
     private bool IsDoorAt(GridPoint p) =>
@@ -357,6 +386,7 @@ public sealed partial class GameSession : IDisposable
     {
         if (!Map.CanOpenDoor(position)) return;
         if (!Map.SetFacilityState(position, FacilityStates.Open)) Map[position] = TerrainType.OpenDoor;
+        Events.Publish(new DoorOpenedEvent(position));
     }
 
     private void CloseEmptyDoor(GridPoint position)
@@ -400,6 +430,7 @@ public sealed partial class GameSession : IDisposable
         }
         var landing = FindLanding(map, stair);
         if (landing == null) return false;
+        if (falling) Events.Publish(new HeroFallingEvent());
         RunStats.DeepestFloor = Math.Max(RunStats.DeepestFloor, depth);
         if (_floor != null)
         {
@@ -409,6 +440,7 @@ public sealed partial class GameSession : IDisposable
             Map.RemoveActor(Hero);
         }
         Region = region;
+        bool firstVisit = floor == null;
         if (floor == null)
         {
             _floor = new(map);
@@ -439,7 +471,7 @@ public sealed partial class GameSession : IDisposable
         Hero.RefreshVision();
         Hero.RefreshWading();
         if (falling) ApplyFallDamage();
-        if (Hero.IsAlive) Events.Publish(new FloorChangedEvent(depth));
+        if (Hero.IsAlive) Events.Publish(new FloorChangedEvent(depth, descending, firstVisit));
         return true;
     }
 
@@ -476,13 +508,13 @@ public sealed partial class GameSession : IDisposable
             {
                 int population = Map.LargeFloor ? (int)Math.Ceiling(count * 1.33) : Scale(count);
                 foreach (var q in positions.Take(population)) SpawnMob(Random.PickWeighted(pool), q);
-                if (Map.HasRoomSchedule && Region.Id == BaseRegionIds.Sewers && depth > Region.MinDepth)
+                if (Map.HasRoomSchedule && depth > 1)
                 {
                     Map.MobLimit = population;
                     Map.PatrolSites.AddRange(positions.Where(p => !Map.Rooms.Any(r => r.Contains(Map.EntrancePos) && r.Contains(p))));
                 }
             }
-            Map.PatrolTime = Scheduler.Time + 50;
+            Map.PatrolTime = Scheduler.Time + Map.PatrolInterval;
         }
         if (FloorLootTable is {} loot)
         {
@@ -779,6 +811,11 @@ public sealed partial class GameSession : IDisposable
         Map.RemoveActor(mob);
         _floor.Mobs.Remove(mob);
     }
+
+    /// <summary>日志只列出已访问的特殊楼层，直接读取各层存档，避免日志滚动后丢失地标。</summary>
+    public IEnumerable<(int Depth, LevelFeeling Feeling)> VisitedFeelings =>
+        _floors.Values.Where(f => f.Map.Feeling != LevelFeeling.None).OrderBy(f => f.Map.Depth)
+            .Select(f => (f.Map.Depth, f.Map.Feeling));
 
     public IReadOnlyDictionary<int, double> GetFloorExploreRatios()
     {

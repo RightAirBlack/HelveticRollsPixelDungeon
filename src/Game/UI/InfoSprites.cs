@@ -30,7 +30,7 @@ internal static class InfoSprites
     {
         (RoomTrap.Flock or RoomTrap.Summoning, true) => SpriteKeys.SpentFlock,
         (RoomTrap.Toxic or RoomTrap.Confusion or RoomTrap.Vent, true) => SpriteKeys.SpentGrillTrap,
-        (RoomTrap.PoisonDart or RoomTrap.Gateway, true) => SpriteKeys.SpentCrossTrap,
+        (RoomTrap.PoisonDart or RoomTrap.WornDart or RoomTrap.Gateway, true) => SpriteKeys.SpentCrossTrap,
         (RoomTrap.Geyser or RoomTrap.Explosive, true) => SpriteKeys.SpentDiamondTrap,
         (_, true) => SpriteKeys.SpentTrap,
         (RoomTrap.Gripping, _) => SpriteKeys.GrippingTrap,

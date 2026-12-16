@@ -7,7 +7,7 @@
 2. **`ItemLayer` (Z=1)** 统一绘制生成、丢弃及读档恢复的地面物品。同格物品中，拾取队首显示在最上方。
 3. **`YSortLayer` (Z=2, `YSortEnabled=true`)** 绘制英雄与怪物精灵，按 `DefaultPerspectiveRaise = 6f / 16f` 上抬，避免南墙遮檐遮挡。
 4. **`UpperWallLayer` (Z=4)**：`wall_internal`、北侧遮檐 `wall_overhang`、16×32 设施上半截 `UpperRoot`、侧向门框与出口下沿（保证正面门/雕像上沿正确遮挡而非盖住前方单位）。
-5. **`_fogSprite` + `FxLayer` (Z=10)**：
+5. **环境粒子 (Z=6)、`_fogSprite` (Z=8) 与 `FxLayer` (Z=10)**：
    - 迷雾使用 `2×2` 线性采样平滑黑边过渡，但墙外完全不可见区域保持纯黑不泄露地形。
    - `FxLayer` 承载 Boss 蓄力警示格、`PixelParticleSystem` 与悬停状态。
 
@@ -25,7 +25,7 @@
 ## 粒子、领域事件特效与时序同步
 
 - **背景平铺组件**：`src/Game/UI/PixelArchsBackground.cs` 通过显式 `(x, y)` `DrawTexture` 循环绘制全屏滚动石拱纹理。
-- **元素气体渲染**：`src/Game/Rendering/Effects/BlobRenderer.cs` 将 Core 层各类活跃 `Blob` 格点渲染为分层像素气体/火焰/电弧与水面特效。
+- **环境粒子**由 `src/Game/Rendering/Effects/BlobRenderer.cs` 在迷雾下按普通和加色混合分批绘制，独立于战斗粒子上限。`data/base/sprites/effects.json` 的 `blob_particles` 按 Blob ID 配置帧、颜色、混合方式、发射间隔、寿命和角速度。时间单位为秒，角速度单位为度每秒。
 - **原版事件特效工厂**：`src/Game/Rendering/Effects/VanillaFxFactory.cs` 负责投射物飞行、射线光束（`Beam`）、扇形锥区（`ConeAOE`）、受击闪白、水花波纹与爆炸光效。
 - **视觉时序队列（`src/Game/Rendering/Effects/VisualSequenceQueue.cs`）**：捕获投射物飞行耗时（上限 `0.45s`）并延后同回合产生的受击飘字、流血、死亡动画与音效；`DungeonRenderer.SyncActors()` 在有飞行延迟时先保留死者精灵并标记 `IsDying` 排队播死亡动画，随后再调用 `EndTurnCapture()`。
 - **事件驱动音效**：`src/Game/Audio/AudioManager.cs` 订阅 Core 事件播放打击、爆炸、法杖、投掷与 Buff 音效（其中英雄 `BuffChangedEvent` 依据 `BuffDef.IsNegative` 决定是否播放 `"debuff"`）。

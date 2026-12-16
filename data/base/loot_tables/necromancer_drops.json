@@ -1,10 +1,11 @@
 {
   "id": "base:necromancer_drops",
+  "drop_chance": 0.2,
   "entries": [
     {
       "item_id": "base:potion_healing",
       "weight": 1,
-      "min_count": 0,
+      "min_count": 1,
       "max_count": 1
     }
   ]

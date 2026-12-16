@@ -2,6 +2,7 @@ using Godot;
 using HelveticRolls.Core.Actors;
 using HelveticRolls.Core.Data;
 using HelveticRolls.Core.Events;
+using HelveticRolls.Core.World;
 using HelveticRollsPixelDungeon.Bootstrap;
 
 namespace HelveticRollsPixelDungeon.Audio;
@@ -200,15 +201,58 @@ public partial class AudioManager : Node
         {
             if (!string.IsNullOrWhiteSpace(e.SoundId))
             {
-                float delay = e.ActionKind == "shatter" ? _turnFlightAudioDelay : 0f;
+                float delay = e.ActionKind == ItemActionKinds.Shatter ? _turnFlightAudioDelay : 0f;
                 PlaySfxDelayed(e.SoundId, delay);
             }
         }));
 
-        _subscriptions.Add(session.Events.Subscribe<CellBlockChangedEvent>(_ => PlaySfx("door_open")));
-        _subscriptions.Add(session.Events.Subscribe<LockOpenedEvent>(_ => PlaySfx("unlock")));
+        _subscriptions.Add(session.Events.Subscribe<DoorOpenedEvent>(e =>
+        {
+            if (session.Hero.FieldOfView.Contains(e.Position)) PlaySfx("door_open");
+        }));
+        _subscriptions.Add(session.Events.Subscribe<EntityMovedEvent>(e =>
+        {
+            if (e.EntityId != session.Hero.Id || e.StepTerrain is not {} terrain) return;
+            if (terrain.IsWater())
+                PlaySfx("water", (float)GD.RandRange(0.8, 1.25));
+            else
+                PlaySfx(terrain switch
+                {
+                    TerrainType.WoodenBridge or TerrainType.CellFloor => "sturdy",
+                    TerrainType.HighGrass => "trample",
+                    TerrainType.Grass => "grass",
+                    _ => "step"
+                }, (float)GD.RandRange(0.96, 1.05));
+        }));
+        _subscriptions.Add(session.Events.Subscribe<SecretsRevealedEvent>(_ =>
+            PlaySfxDelayed("secret", _turnFlightAudioDelay)));
+        _subscriptions.Add(session.Events.Subscribe<HeroFallingEvent>(_ => PlaySfx("falling")));
+        _subscriptions.Add(session.Events.Subscribe<CellBlockChangedEvent>(e =>
+        {
+            if (e.Open) PlaySfx("door_open");
+        }));
+        _subscriptions.Add(session.Events.Subscribe<LockOpenedEvent>(e =>
+        {
+            if (e.PlayUnlockSound) PlaySfx("unlock");
+        }));
         _subscriptions.Add(session.Events.Subscribe<MimicRevealedEvent>(_ => PlaySfx("mimic")));
-        _subscriptions.Add(session.Events.Subscribe<TrapTriggeredEvent>(_ => PlaySfx("trap")));
+        _subscriptions.Add(session.Events.Subscribe<TrapTriggeredEvent>(e =>
+        {
+            if (!session.Hero.FieldOfView.Contains(e.Position)) return;
+            PlaySfx("trap");
+            switch (session.Map.TrapAt(e.Position))
+            {
+                case RoomTrap.Chilling: PlaySfx("shatter"); break;
+                case RoomTrap.Shocking: PlaySfx("lightning"); break;
+                case RoomTrap.Burning: PlaySfx("burning"); break;
+                case RoomTrap.Toxic or RoomTrap.Confusion: PlaySfx("gas"); break;
+                case RoomTrap.Geyser: PlaySfx("gas", 0.75f); break;
+                case RoomTrap.Alarm: PlaySfx("alert"); break;
+                case RoomTrap.Teleport or RoomTrap.Gateway: PlaySfx("teleport"); break;
+                case RoomTrap.Flock: PlaySfx("puff"); PlaySfx("sheep"); break;
+                case RoomTrap.PoisonDart or RoomTrap.WornDart or null: PlaySfx("hit", (float)GD.RandRange(0.8, 1.25)); break;
+            }
+        }));
         _subscriptions.Add(session.Events.Subscribe<LightningArcsEvent>(_ => PlaySfx("lightning")));
         _subscriptions.Add(session.Events.Subscribe<ExplosionVisualEvent>(_ => PlaySfxDelayed("blast", _turnFlightAudioDelay)));
         _subscriptions.Add(session.Events.Subscribe<ChainsVisualEvent>(_ => PlaySfx("chains")));
@@ -232,17 +276,10 @@ public partial class AudioManager : Node
             else PlaySfx("item");
         }));
 
-        _subscriptions.Add(session.Events.Subscribe<BuffChangedEvent>(e =>
-        {
-            if (e.ActorId != session.Hero.Id || !e.Applied) return;
-            if (session.Database.Buffs.TryGet(e.BuffId, out var def) && def.IsNegative)
-                PlaySfx("debuff");
-        }));
-
         _subscriptions.Add(session.Events.Subscribe<LevelUpEvent>(_ => PlaySfx("levelup")));
         _subscriptions.Add(session.Events.Subscribe<FloorChangedEvent>(e =>
         {
-            PlaySfx("descend");
+            if (e.Descending && e.Depth == session.RunStats.DeepestFloor) PlaySfx("descend");
             UpdateBgmForFloor(e.Depth);
         }));
         _subscriptions.Add(session.Events.Subscribe<BossChargeEvent>(_ => PlaySfx("chargeup")));

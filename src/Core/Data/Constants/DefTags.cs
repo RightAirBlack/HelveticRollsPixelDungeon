@@ -30,6 +30,7 @@ public static class DefTags
     public const string Drowsy = "drowsy";
     public const string EnergyRing = "energy_ring";
     public const string Exploration = "exploration";
+    public const string Fiery = "fiery";
     public const string Frozen = "frozen";
     public const string Haste = "haste";
     public const string Illuminated = "illuminated";

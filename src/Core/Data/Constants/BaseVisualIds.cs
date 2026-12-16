@@ -26,6 +26,11 @@ public static class BaseVisualIds
     public const string CrabSprite = DataCategories.BasePrefix + "crab_sprite";
     public const string SwarmSprite = DataCategories.BasePrefix + "swarm_sprite";
     public const string GooSprite = DataCategories.BasePrefix + "goo_sprite";
+    public const string SkeletonSprite = DataCategories.BasePrefix + "skeleton_sprite";
+    public const string ThiefSprite = DataCategories.BasePrefix + "thief_sprite";
+    public const string GuardSprite = DataCategories.BasePrefix + "guard_sprite";
+    public const string Dm100Sprite = DataCategories.BasePrefix + "dm100_sprite";
+    public const string NecromancerSprite = DataCategories.BasePrefix + "necromancer_sprite";
     public const string SheepSprite = DataCategories.BasePrefix + "sheep_sprite";
     public const string WarriorSprite = DataCategories.BasePrefix + "warrior_sprite";
     public const string PrisonCage = DataCategories.BasePrefix + "prison_region_deco";

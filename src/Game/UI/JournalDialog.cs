@@ -386,13 +386,18 @@ public partial class JournalDialog : Control
     {
         var view = new PixelRichText
         {
-            BaseFontSize = 16,
+            BaseFontSize = Math.Clamp(PixelUiFactory.LocalLayout(this).Scale * 5 + 4, 16, 22),
             FitContent = false,
             ScrollActive = true,
             ScrollFollowing = true,
             SizeFlagsVertical = SizeFlags.ExpandFill
         };
-        view.SetRichTextLines(_logs);
+        List<(string Source, object? Args)> lines = [];
+        if (_session != null)
+            foreach (var (depth, feeling) in _session.VisitedFeelings)
+                lines.Add(("$ui.hud.floor", new { region = $"$feeling.{feeling.ToString().ToLowerInvariant()}.title", depth }));
+        lines.AddRange(_logs);
+        view.SetRichTextLines(lines);
         _contentHost.AddChild(view);
     }
 

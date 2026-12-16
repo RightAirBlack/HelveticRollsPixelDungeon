@@ -4,6 +4,7 @@ using HelveticRolls.Core.Data;
 using HelveticRolls.Core.Events;
 using HelveticRolls.Core.Items;
 using HelveticRolls.Core.World;
+using HelveticRolls.Core.World.Pathfinding;
 
 namespace HelveticRolls.Core.Actors;
 
@@ -14,19 +15,26 @@ public sealed partial class GameSession
     {
         Events.Publish(new TrapTriggeredEvent(pos));
         var type = Map.TrapAt(pos);
-        if (type == RoomTrap.Gateway) Map[pos] = TerrainType.TrapVisible;
+        if (type is RoomTrap.Gateway or RoomTrap.Gripping)
+        {
+            // 重复写入可见地形会注销机关，传送门与捕兽夹首次触发后显形并保留功能。
+            if (Map[pos] == TerrainType.TrapHidden) Map.RevealSecret(pos);
+        }
         else Disarm(pos);
         var area = pos.Neighbors8().Prepend(pos).Where(q => Map.Contains(q) && Map.IsPassable(q)).ToArray();
         switch (type)
         {
             case RoomTrap.Gripping:
-                int damage = 2 + Map.Depth / 2 - Combat.RollDefense(Hero) / 2;
-                if (damage > 0)
+                if (Map.BlockingActorAt(pos) is Character gripped && !gripped.IsLevitating)
                 {
-                    Hero.ApplyBuff(BaseBuffIds.Bleeding, 0);
-                    MissileBleeding.SetLevel(Hero.Buffs.First(b => b.Def.Id == BaseBuffIds.Bleeding), damage);
+                    int damage = 2 + Map.Depth / 2 - Combat.RollDefense(gripped) / 2;
+                    if (damage > 0)
+                    {
+                        gripped.ApplyBuff(BaseBuffIds.Bleeding, 0);
+                        MissileBleeding.SetLevel(gripped.Buffs.First(b => b.Def.Id == BaseBuffIds.Bleeding), damage);
+                    }
+                    gripped.ApplyBuff(BaseBuffIds.Cripple);
                 }
-                Hero.ApplyBuff(BaseBuffIds.Cripple);
                 break;
             case RoomTrap.Teleport:
                 TeleportArea(pos);
@@ -46,8 +54,7 @@ public sealed partial class GameSession
                 SeedBlob(type == RoomTrap.Toxic ? BaseBlobIds.ToxicGas : BaseBlobIds.ConfusionGas, pos, 300 + Map.Depth * 20);
                 break;
             case RoomTrap.PoisonDart:
-                Hero.Damage(Random.NextInt(4, 9) - Combat.RollDefense(Hero), "trap");
-                Hero.ApplyBuff(BaseBuffIds.Poison, 4 + Map.Depth / 2);
+                FirePoisonDart(pos);
                 break;
             case RoomTrap.Alarm:
                 foreach (var enemy in Mobs.Where(m => m.Faction == Faction.Enemy)) enemy.Beckon(pos);
@@ -78,7 +85,8 @@ public sealed partial class GameSession
                 DetonateBomb(CreateItem(BaseItemIds.Bomb), pos);
                 break;
             default:
-                Hero.Damage(Region.Extra[RegionKeys.TrapDamage].GetInt32(), "trap");
+                if (Map.BlockingActorAt(pos) is Character fallbackTarget)
+                    fallbackTarget.Damage(Region.Extra[RegionKeys.TrapDamage].GetInt32(), AttackKinds.Trap);
                 break;
         }
     }
@@ -87,7 +95,7 @@ public sealed partial class GameSession
     {
         var trap = Map.TrapAt(pos);
         Map[pos] = TerrainType.Floor;
-        if (trap.HasValue) Map.RoomTraps[pos] = trap.Value;
+        Map.RoomTraps[pos] = trap ?? RoomTrap.WornDart;
         return trap;
     }
 
@@ -116,9 +124,15 @@ public sealed partial class GameSession
                 ItemBehaviors.Relocate(actor, cells[next++]);
                 if (actor is Mob { State: MobState.Hunting } mob) mob.LoseTarget();
             }
-            int index = Map.GroundItems.FindIndex(i => i.Position == pos);
-            if (next < cells.Count && index >= 0)
-                Map.GroundItems[index] = Map.GroundItems[index] with { Position = cells[next++] };
+            if (next < cells.Count && Map.GroundItems.Any(i => i.Position == pos))
+            {
+                var itemDest = cells[next++];
+                for (int idx = 0; idx < Map.GroundItems.Count; idx++)
+                {
+                    if (Map.GroundItems[idx].Position == pos)
+                        Map.GroundItems[idx] = Map.GroundItems[idx] with { Position = itemDest };
+                }
+            }
         }
     }
 
@@ -131,7 +145,9 @@ public sealed partial class GameSession
         {
             if (Map[q] is TerrainType.Floor or TerrainType.Grass && !Map.HasFacilityAt(q)) Map[q] = TerrainType.Water;
             if (Map.BlockingActorAt(q) is not Character victim) continue;
-            victim.Damage(Random.NextInt(5 + Map.Depth, 11 + 2 * Map.Depth), "trap");
+            if (victim.Buffs.FirstOrDefault(b => b.Def.Id == BaseBuffIds.Burning) is {} burn) victim.RemoveBuff(burn);
+            if (victim.HasTag(DefTags.Fiery))
+                victim.Damage(Random.NextInt(5 + Map.Depth, 11 + 2 * Map.Depth), AttackKinds.Trap);
             if (!victim.IsAlive) continue;
             var dir = (q == center ? directions[0] : q) - center;
             var dest = q;
@@ -145,6 +161,23 @@ public sealed partial class GameSession
             if (q != dest) ItemBehaviors.Relocate(victim, dest);
         }
         Events.Publish(new SplashVisualEvent(center, "#70CBFF", 20));
+    }
+
+    /// <summary>优先命中踩中机关的角色，否则瞄准射程内直线无遮挡的最近存活目标。</summary>
+    /// <param name="pos">机关所在坐标。</param>
+    private void FirePoisonDart(GridPoint pos)
+    {
+        var target = Map.BlockingActorAt(pos) as Character;
+        if (target is not { IsAlive: true })
+        {
+            target = Mobs.Cast<Character>().Append(Hero)
+                .Where(c => c.IsAlive && c.Position.ChebyshevDistance(pos) <= 8
+                    && new Ballistica(Map, pos, c.Position, BallisticaFlags.Projectile).CollisionPos == c.Position)
+                .MinBy(c => c.Position.ChebyshevDistance(pos));
+        }
+        if (target == null) return;
+        target.Damage(Random.NextInt(4, 9) - Combat.RollDefense(target), AttackKinds.Trap);
+        target.ApplyBuff(BaseBuffIds.Poison, 8 + (int)MathF.Round(2f * Map.Depth / 3f, MidpointRounding.AwayFromZero));
     }
 
     /// <summary>魔法羊占住两步内的空地。相邻羊群机关先失效再排队，连锁只处理每格一次。</summary>

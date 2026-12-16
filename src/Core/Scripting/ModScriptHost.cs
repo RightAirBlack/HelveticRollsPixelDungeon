@@ -17,6 +17,7 @@ public sealed class ModScriptHost(LoadedGameData data, ScriptSandboxOptions? san
     public IReadOnlyList<ScriptDiagnostic> Diagnostics => _diagnostics.AsReadOnly();
     private readonly Dictionary<string, List<ScriptCallback>> _hooks = [];
     private readonly Dictionary<string, ScriptCallback> _painters = new(StringComparer.Ordinal);
+    private readonly HashSet<string> _missingPainters = new(StringComparer.Ordinal);
     internal bool DrawingRoom { get; private set; }
     private readonly List<IDisposable> _subscriptions = [];
     private readonly List<ModScriptContext> _contexts = [];
@@ -65,6 +66,15 @@ public sealed class ModScriptHost(LoadedGameData data, ScriptSandboxOptions? san
                 }
             }
         }
+
+        foreach (var room in data.Database.Rooms)
+        {
+            if (room.ScriptId is not {} scriptId || _painters.ContainsKey(scriptId)) continue;
+            _missingPainters.Add(scriptId);
+            Report(data.Database.Rooms.SourceModId(room.Id), room.Id, "load",
+                new InvalidDataException($"Missing room painter {scriptId}."), scriptId);
+            if (Options.StrictThrowOnError) throw new InvalidDataException($"Missing room painter {scriptId}.");
+        }
     }
 
     internal void Detach(GameSession session)
@@ -76,6 +86,7 @@ public sealed class ModScriptHost(LoadedGameData data, ScriptSandboxOptions? san
         _contexts.Clear();
         _hooks.Clear();
         _painters.Clear();
+        _missingPainters.Clear();
         _session = null;
         _disposed = true;
     }
@@ -106,8 +117,12 @@ public sealed class ModScriptHost(LoadedGameData data, ScriptSandboxOptions? san
     }
 
     /// <summary>房间画笔仅收到序列化快照。回传 JSON 在沙箱调用内构造，解析和引用检查通过后才能落图。</summary>
+    /// <param name="def">房间定义。</param>
+    /// <param name="context">传给 JS 的只读房间快照。</param>
+    /// <returns>解析后的格子与物资提案；缺失画笔或未返回内容时为 null。</returns>
     internal RoomPaintDef? PaintRoom(RoomDef def, RoomPaintDto context)
     {
+        if (_missingPainters.Contains(def.ScriptId!)) return null;
         if (!_painters.TryGetValue(def.ScriptId!, out var callback))
             throw new InvalidDataException($"Missing room painter {def.ScriptId}.");
         DrawingRoom = true;

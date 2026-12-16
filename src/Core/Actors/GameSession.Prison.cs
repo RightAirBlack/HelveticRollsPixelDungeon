@@ -101,7 +101,7 @@ public sealed partial class GameSession
     private void CheckPatrol()
     {
         if (!Hero.IsAlive || Map.MobLimit <= 0 || Hero.Time < Map.PatrolTime) return;
-        Map.PatrolTime += 50;
+        Map.PatrolTime += Map.PatrolInterval;
         if (Mobs.Count(m => m.Faction == Faction.Enemy && m.GivesRewards) >= Map.MobLimit) return;
         var distance = AStarPathfinder.BuildDistanceMap(Map, [Hero.Position],
             p => Map.IsPassable(p) || Map.CanOpenDoor(p));
