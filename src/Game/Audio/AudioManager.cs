@@ -1,5 +1,6 @@
 using Godot;
 using HelveticRolls.Core.Actors;
+using HelveticRolls.Core.Common;
 using HelveticRolls.Core.Data;
 using HelveticRolls.Core.Events;
 using HelveticRolls.Core.World;
@@ -8,144 +9,207 @@ using HelveticRollsPixelDungeon.Bootstrap;
 namespace HelveticRollsPixelDungeon.Audio;
 
 /// <summary>
-/// 音频管理器：订阅核心层事件播放对应原版音效（SFX）与大区背景音乐（BGM），
-/// 与 GameSettings 同步音乐/音效独立音量与静音状态，并支持音高微调与弹道到达时间轴同步延迟。
+/// 音频管理器：维护 Music/Sfx 独立音频总线、双播放器 BGM 交叉淡入淡出与多曲轮播、
+/// 基于 SoundDef 的动态 SFX 并发池（变体/随机音高/冷却/抢占），并响应核心层事件与脚本音频指令。
 /// </summary>
 public partial class AudioManager : Node
 {
-    private readonly Dictionary<string, AudioStream> _cache = new(StringComparer.Ordinal);
-    private readonly List<AudioStreamPlayer> _sfxPool = [];
-    private AudioStreamPlayer _bgmPlayer = null!;
-    private string? _currentBgmId;
+    private const string MasterBusName = "Master";
+    private const string MusicBusName = "Music";
+    private const string SfxBusName = "Sfx";
+    private const int InitialSfxPoolSize = 12;
+    private const int MaxSfxPoolSize = 24;
+    private const float SilenceDb = -80f;
 
-    private bool _bgmStartPending;
-    private GameSession? _boundSession;
+    private sealed class SfxSlot
+    {
+        public required AudioStreamPlayer Player { get; init; }
+        public string? SoundId { get; set; }
+        public int Priority { get; set; }
+        public ulong StartedMs { get; set; }
+    }
+
+    private readonly Dictionary<string, AudioStream> _cache = new(StringComparer.Ordinal);
+    private readonly Dictionary<string, ulong> _lastPlayedMs = new(StringComparer.Ordinal);
+    private readonly List<SfxSlot> _sfxPool = [];
     private readonly List<IDisposable> _subscriptions = [];
 
-    public static AudioManager Instance { get; private set; } = null!;
+    private AudioStreamPlayer _bgmPrimary = null!;
+    private AudioStreamPlayer _bgmSecondary = null!;
+    private AudioStreamPlayer _bgmActive = null!;
+    private AudioStreamPlayer _bgmOutgoing = null!;
+
+    private int _musicBusIndex = -1;
+    private int _sfxBusIndex = -1;
+    private bool _settingsBound;
     private GameSettings? _settings;
-    private float _musicGain;
-    private float _sfxVolume01;
+    private bool _musicMutedOrZero;
+
+    // 基础 BGM（菜单/大区/Boss）与临时覆盖层分离，支持脚本切曲或静音后恢复。
+    private string? _baseBgmId;
+    private bool _overrideActive;
+    private string? _overrideBgmId;
+    private float _overrideVolumeScale = 1f;
+    private bool? _overrideLoop;
+
+    // 当前正在播放或待启动的 BGM 轨组状态。
+    private string? _activeMusicId;
+    private MusicDef? _activeMusicDef;
+    private IReadOnlyList<string> _activeTracks = [];
+    private int _activeTrackIndex = -1;
+    private float _activeVolumeScale = 1f;
+    private bool _activeLoop = true;
+    private bool _bgmStartPending;
+
+    // 双播放器交叉淡入淡出状态：增益在 [0, 1] 间线性插值，最终乘以 MusicDef.Volume * VolumeScale。
+    private float _activeFadeGain = 1f;
+    private float _activeFadeTarget = 1f;
+    private float _activeFadeDuration;
+    private float _outgoingFadeGain;
+    private float _outgoingFadeDuration;
+    private float _outgoingBaseGain = 0.55f;
+
+    private GameSession? _boundSession;
     private float _turnFlightAudioDelay;
     private int _sessionGeneration;
 
-    /// <summary>数据包替换后重新解析正在播放的 ID，防止同名曲目仍引用旧包。</summary>
-    internal void ReloadMusic()
-    {
-        if (_currentBgmId is not { } id) return;
-        _currentBgmId = null;
-        foreach (var path in _cache.Keys.Where(path => path.EndsWith(".ogg", StringComparison.OrdinalIgnoreCase)).ToArray())
-            _cache.Remove(path);
-        PlayBgm(id, _musicGain);
-    }
+    public static AudioManager Instance { get; private set; } = null!;
 
     public override void _Ready()
     {
         Instance = this;
-        _bgmPlayer = new AudioStreamPlayer
-        {
-            Name = "BgmPlayer",
-            PlaybackType = AudioServer.PlaybackType.Stream,
-            MaxPolyphony = 1
-        };
-        AddChild(_bgmPlayer);
+        ProcessMode = ProcessModeEnum.Always;
+        EnsureAudioBuses();
 
-        for (int i = 0; i < 8; i++)
+        _bgmPrimary = CreateBgmPlayer("BgmPrimary");
+        _bgmSecondary = CreateBgmPlayer("BgmSecondary");
+        _bgmActive = _bgmPrimary;
+        _bgmOutgoing = _bgmSecondary;
+
+        for (int i = 0; i < InitialSfxPoolSize; i++)
+            _sfxPool.Add(CreateSfxSlot(i));
+    }
+
+    public override void _Process(double delta)
+    {
+        if (_musicMutedOrZero) return;
+        float dt = (float)delta;
+        if (dt <= 0f) return;
+
+        if (_activeFadeGain != _activeFadeTarget)
         {
-            var sfx = new AudioStreamPlayer { Name = $"SfxPlayer_{i}" };
-            AddChild(sfx);
-            _sfxPool.Add(sfx);
+            if (_activeFadeDuration <= 0.001f)
+                _activeFadeGain = _activeFadeTarget;
+            else
+                _activeFadeGain = Mathf.MoveToward(_activeFadeGain, _activeFadeTarget, dt / _activeFadeDuration);
+            ApplyPlayerGain(_bgmActive, EffectiveActiveGain());
+        }
+
+        if (_outgoingFadeGain > 0f)
+        {
+            if (_outgoingFadeDuration <= 0.001f)
+                _outgoingFadeGain = 0f;
+            else
+                _outgoingFadeGain = Mathf.MoveToward(_outgoingFadeGain, 0f, dt / _outgoingFadeDuration);
+
+            if (_outgoingFadeGain <= 0.0001f)
+                StopBgmPlayer(_bgmOutgoing);
+            else
+                ApplyPlayerGain(_bgmOutgoing, _outgoingBaseGain * _outgoingFadeGain);
         }
     }
 
-    /// <summary>菜单、存档和选角共享一首主题曲，场景往返时保留播放位置。</summary>
-    public void PlayMenuMusic() => PlayBgm(BaseVisualIds.MenuTheme, 0.5f);
-
-    /// <summary>静音时暂停已有曲目，静音期间切换的曲目在恢复音量后才开始播放。</summary>
-    private void SyncVolumes()
+    public override void _ExitTree()
     {
-        if (_settings == null) return;
-        float music = _settings.MusicMute ? 0f : Math.Clamp(_settings.MusicVolume / 10f, 0f, 1f);
-        _sfxVolume01 = _settings.SfxMute ? 0f : Math.Clamp(_settings.SfxVolume / 10f, 0f, 1f);
-        foreach (var player in _sfxPool)
-            player.VolumeDb = _sfxVolume01 > 0 ? Mathf.LinearToDb(_sfxVolume01) : -80f;
-
-        _bgmPlayer.VolumeDb = music > 0 ? Mathf.LinearToDb(music * _musicGain) : -80f;
-        _bgmPlayer.StreamPaused = music <= 0;
-        // 仅新曲目允许启动一次，调整音量和解除静音只改变现有播放状态。
-        if (music > 0 && _bgmStartPending)
-        {
-            _bgmStartPending = false;
-            _bgmPlayer.Play();
-        }
+        if (_settings != null) _settings.Changed -= SyncVolumes;
+        Instance = null!;
+        UnbindSession();
     }
 
-    /// <summary>首次请求才连接设置，避免常驻节点提前触发启动场景负责的数据初始化。</summary>
-    private void PlayBgm(string? bgmId, float gain = 0.55f)
+    /// <summary>数据包热重载后清空音频缓存并按最新定义刷新当前播放中的 BGM。</summary>
+    internal void ReloadAudio()
     {
-        if (AudioServer.GetDriverName() == "Dummy") return;
-        if (_settings == null)
-        {
-            _settings = GameApp.Instance.Settings;
-            _settings.Changed += SyncVolumes;
-        }
+        _cache.Clear();
+        _lastPlayedMs.Clear();
+        string? targetId = _overrideActive ? _overrideBgmId : _baseBgmId;
+        _activeMusicId = null;
+        _activeMusicDef = null;
+        _activeTracks = [];
+        _activeTrackIndex = -1;
 
-        if (_currentBgmId != bgmId)
-        {
-            // 先终止旧曲的循环并解绑，再装载新曲，同曲跨场景不经过这里。
-            _bgmPlayer.Stop();
-            _bgmPlayer.Stream = null;
-            _currentBgmId = null;
-            _bgmStartPending = false;
-
-            var stream = bgmId != null && GameApp.Instance.Data.Database.Music.TryGet(bgmId, out var track)
-                ? LoadAudio(track.Path) : null;
-            if (stream == null)
-            {
-                if (!string.IsNullOrWhiteSpace(bgmId))
-                    GD.PushWarning($"[Audio] Cannot load music: {bgmId}");
-                return;
-            }
-
-            if (stream is AudioStreamOggVorbis ogg) ogg.Loop = true;
-            _bgmPlayer.Stream = stream;
-            _currentBgmId = bgmId;
-            _musicGain = gain;
-            _bgmStartPending = true;
-            SyncVolumes();
-        }
-        if (OS.IsDebugBuild())
-            GD.Print($"[Audio] {bgmId} position={_bgmPlayer.GetPlaybackPosition():F2}s paused={_bgmPlayer.StreamPaused}");
+        if (targetId == null) return;
+        if (_overrideActive)
+            ApplyMusicTarget(targetId, _overrideVolumeScale, 0f, _overrideLoop, forceRestart: true);
+        else
+            ApplyMusicTarget(targetId, 1f, 0f, null, forceRestart: true);
     }
 
-    public void PlaySfx(string soundId, float pitchScale = 1f)
+    /// <summary>菜单、存档与选角界面共享主题曲组，往返时不重头打断正在播放的曲目。</summary>
+    public void PlayMenuMusic()
     {
-        if (_sfxVolume01 <= 0.001f || string.IsNullOrWhiteSpace(soundId)) return;
-        var stream = LoadAudio($"res://assets/sounds/{soundId}.mp3");
-        if (stream == null) return;
-        var player = _sfxPool.FirstOrDefault(p => !p.Playing) ?? _sfxPool[0];
-        player.Stream = stream;
-        player.PitchScale = Math.Clamp(pitchScale, 0.5f, 2.0f);
-        player.VolumeDb = Mathf.LinearToDb(_sfxVolume01);
-        player.Play();
+        ClearOverrideState();
+        _baseBgmId = BaseMusicIds.MenuTheme;
+        ApplyMusicTarget(BaseMusicIds.MenuTheme, 1f, null, null, forceRestart: false);
     }
 
-    public void PlaySfxDelayed(string soundId, float delaySec, float pitchScale = 1f)
+    /// <summary>临时覆盖当前背景音乐（通常由脚本或剧情触发），可通过 RestoreBaseMusic 恢复。</summary>
+    public void PlayMusicOverride(string musicId, float volumeScale = 1f, float? fadeSec = null, bool? loopOverride = null)
     {
-        if (delaySec <= 0.005f || GetTree() == null)
+        _overrideActive = true;
+        _overrideBgmId = musicId;
+        _overrideVolumeScale = volumeScale;
+        _overrideLoop = loopOverride;
+        ApplyMusicTarget(musicId, volumeScale, fadeSec, loopOverride, forceRestart: false);
+    }
+
+    /// <summary>临时淡出停止当前背景音乐（进入覆盖静音状态）。</summary>
+    public void StopMusicOverride(float? fadeSec = null)
+    {
+        _overrideActive = true;
+        _overrideBgmId = null;
+        _overrideVolumeScale = 1f;
+        _overrideLoop = null;
+        FadeOutActiveMusic(fadeSec ?? _activeMusicDef?.FadeDuration ?? 0.6f);
+    }
+
+    /// <summary>清除临时音乐覆盖，恢复菜单主题或当前楼层对应的背景音乐。</summary>
+    public void RestoreBaseMusic(float? fadeSec = null)
+    {
+        if (!_overrideActive) return;
+        ClearOverrideState();
+        if (_baseBgmId is null)
         {
-            PlaySfx(soundId, pitchScale);
+            FadeOutActiveMusic(fadeSec ?? 0.6f);
             return;
         }
+        ApplyMusicTarget(_baseBgmId, 1f, fadeSec, null, forceRestart: false);
+    }
 
-        // 场景切换后常驻播放器仍有效，旧会话的弹道音效必须失效。
-        int generation = _sessionGeneration;
-        var timer = GetTree().CreateTimer(Math.Clamp(delaySec, 0.01f, 0.45f), processAlways: false);
-        timer.Timeout += () =>
+    /// <summary>按 SoundDef ID 播放音效；省略 pitchScale 时自动使用定义中的随机音高区间。</summary>
+    public void PlaySfx(string soundId, float volumeScale = 1f, float? pitchScale = null, float delaySec = 0f)
+    {
+        if (delaySec > 0.005f)
         {
-            if (IsInstanceValid(this) && generation == _sessionGeneration)
-                PlaySfx(soundId, pitchScale);
-        };
+            ScheduleSfx(soundId, delaySec, volumeScale, pitchScale, null);
+            return;
+        }
+        PlaySfxImmediate(soundId, volumeScale, pitchScale);
+    }
+
+    /// <summary>按延迟时间播放音效（用于匹配弹道或投掷物飞行时间轴）。</summary>
+    public void PlaySfxDelayed(string soundId, float delaySec, float pitchScale = 1f, float volumeScale = 1f) =>
+        PlaySfx(soundId, volumeScale, pitchScale, delaySec);
+
+    /// <summary>带地图位置门控的音效播放：仅在无绑定会话或目标位于英雄视野内时播放。</summary>
+    public void PlaySfxAt(string soundId, GridPoint position, float volumeScale = 1f, float? pitchScale = null, float delaySec = 0f)
+    {
+        if (_boundSession != null && !_boundSession.Hero.FieldOfView.Contains(position)) return;
+        if (delaySec > 0.005f)
+        {
+            ScheduleSfx(soundId, delaySec, volumeScale, pitchScale, position);
+            return;
+        }
+        PlaySfxImmediate(soundId, volumeScale, pitchScale);
     }
 
     public void BindSession(GameSession session)
@@ -158,6 +222,20 @@ public partial class AudioManager : Node
 
         _subscriptions.Add(session.Events.Subscribe<TurnAdvancedEvent>(_ => _turnFlightAudioDelay = 0f));
 
+        _subscriptions.Add(session.Events.Subscribe<PlaySoundEvent>(e =>
+        {
+            if (e.Position is { } pos)
+                PlaySfxAt(e.SoundId, pos, e.VolumeScale, e.PitchScale, e.DelaySec);
+            else
+                PlaySfx(e.SoundId, e.VolumeScale, e.PitchScale, e.DelaySec);
+        }));
+        _subscriptions.Add(session.Events.Subscribe<PlayMusicEvent>(e =>
+            PlayMusicOverride(e.MusicId, e.VolumeScale, e.FadeSec, e.Loop)));
+        _subscriptions.Add(session.Events.Subscribe<StopMusicEvent>(e =>
+            StopMusicOverride(e.FadeSec)));
+        _subscriptions.Add(session.Events.Subscribe<RestoreMusicEvent>(e =>
+            RestoreBaseMusic(e.FadeSec)));
+
         _subscriptions.Add(session.Events.Subscribe<ProjectileFiredEvent>(e =>
         {
             float dist = (float)Math.Sqrt((double)e.From.EuclideanDistanceSquared(e.To)) * 16f;
@@ -168,11 +246,11 @@ public partial class AudioManager : Node
                 _turnFlightAudioDelay = delay;
 
             if (e.Kind is "throw" or "throw_return")
-                PlaySfx("miss", pitchScale: 1.25f);
+                PlaySfx(BaseSoundIds.Miss, pitchScale: 1.25f);
             else if (e.Kind == "gun")
-                PlaySfx("blast");
+                PlaySfx(BaseSoundIds.Blast);
             else
-                PlaySfx("zap");
+                PlaySfx(BaseSoundIds.Zap);
         }));
 
         _subscriptions.Add(session.Events.Subscribe<CombatEvent>(e =>
@@ -183,18 +261,18 @@ public partial class AudioManager : Node
 
             if (!e.Hit)
             {
-                PlaySfxDelayed("miss", delay);
+                PlaySfxDelayed(BaseSoundIds.Miss, delay);
                 return;
             }
-            if (e.AttackKind is "wand" or "magic" or "fire" or "frost" or "lightning" or "light")
+            if (e.AttackKind is "wand" or AttackKinds.Magic or "fire" or "frost" or AttackKinds.Lightning or "light")
             {
-                PlaySfxDelayed("hit_magic", delay);
+                PlaySfxDelayed(BaseSoundIds.HitMagic, delay);
                 return;
             }
-            if (e.SurpriseAttack && LoadAudio("res://assets/sounds/hit_strong.mp3") != null)
-                PlaySfxDelayed("hit_strong", delay);
+            if (e.SurpriseAttack && GameApp.Instance.Data.Database.Sounds.TryGet(BaseSoundIds.HitStrong, out _))
+                PlaySfxDelayed(BaseSoundIds.HitStrong, delay);
             else
-                PlaySfxDelayed("hit", delay);
+                PlaySfxDelayed(BaseSoundIds.Hit, delay);
         }));
 
         _subscriptions.Add(session.Events.Subscribe<ItemVisualActionEvent>(e =>
@@ -207,105 +285,205 @@ public partial class AudioManager : Node
         }));
 
         _subscriptions.Add(session.Events.Subscribe<DoorOpenedEvent>(e =>
-        {
-            if (session.Hero.FieldOfView.Contains(e.Position)) PlaySfx("door_open");
-        }));
+            PlaySfxAt(BaseSoundIds.DoorOpen, e.Position)));
+
         _subscriptions.Add(session.Events.Subscribe<EntityMovedEvent>(e =>
         {
-            if (e.EntityId != session.Hero.Id || e.StepTerrain is not {} terrain) return;
+            if (e.EntityId != session.Hero.Id || e.StepTerrain is not { } terrain) return;
             if (terrain.IsWater())
-                PlaySfx("water", (float)GD.RandRange(0.8, 1.25));
-            else
-                PlaySfx(terrain switch
-                {
-                    TerrainType.WoodenBridge or TerrainType.CellFloor => "sturdy",
-                    TerrainType.HighGrass => "trample",
-                    TerrainType.Grass => "grass",
-                    _ => "step"
-                }, (float)GD.RandRange(0.96, 1.05));
+            {
+                PlaySfx(BaseSoundIds.Water);
+                return;
+            }
+            string soundId = terrain switch
+            {
+                TerrainType.WoodenBridge or TerrainType.CellFloor => BaseSoundIds.Sturdy,
+                TerrainType.HighGrass => BaseSoundIds.Trample,
+                TerrainType.Grass => BaseSoundIds.Grass,
+                _ => BaseSoundIds.Step
+            };
+            PlaySfx(soundId);
         }));
+
         _subscriptions.Add(session.Events.Subscribe<SecretsRevealedEvent>(_ =>
-            PlaySfxDelayed("secret", _turnFlightAudioDelay)));
-        _subscriptions.Add(session.Events.Subscribe<HeroFallingEvent>(_ => PlaySfx("falling")));
+            PlaySfxDelayed(BaseSoundIds.Secret, _turnFlightAudioDelay)));
+        _subscriptions.Add(session.Events.Subscribe<HeroFallingEvent>(_ => PlaySfx(BaseSoundIds.Falling)));
         _subscriptions.Add(session.Events.Subscribe<CellBlockChangedEvent>(e =>
         {
-            if (e.Open) PlaySfx("door_open");
+            if (e.Open) PlaySfx(BaseSoundIds.DoorOpen);
         }));
         _subscriptions.Add(session.Events.Subscribe<LockOpenedEvent>(e =>
         {
-            if (e.PlayUnlockSound) PlaySfx("unlock");
+            if (e.PlayUnlockSound) PlaySfx(BaseSoundIds.Unlock);
         }));
-        _subscriptions.Add(session.Events.Subscribe<MimicRevealedEvent>(_ => PlaySfx("mimic")));
+        _subscriptions.Add(session.Events.Subscribe<MimicRevealedEvent>(_ => PlaySfx(BaseSoundIds.Mimic)));
         _subscriptions.Add(session.Events.Subscribe<TrapTriggeredEvent>(e =>
         {
             if (!session.Hero.FieldOfView.Contains(e.Position)) return;
-            PlaySfx("trap");
+            PlaySfx(BaseSoundIds.Trap);
             switch (session.Map.TrapAt(e.Position))
             {
-                case RoomTrap.Chilling: PlaySfx("shatter"); break;
-                case RoomTrap.Shocking: PlaySfx("lightning"); break;
-                case RoomTrap.Burning: PlaySfx("burning"); break;
-                case RoomTrap.Toxic or RoomTrap.Confusion: PlaySfx("gas"); break;
-                case RoomTrap.Geyser: PlaySfx("gas", 0.75f); break;
-                case RoomTrap.Alarm: PlaySfx("alert"); break;
-                case RoomTrap.Teleport or RoomTrap.Gateway: PlaySfx("teleport"); break;
-                case RoomTrap.Flock: PlaySfx("puff"); PlaySfx("sheep"); break;
-                case RoomTrap.PoisonDart or RoomTrap.WornDart or null: PlaySfx("hit", (float)GD.RandRange(0.8, 1.25)); break;
+                case RoomTrap.Chilling: PlaySfx(BaseSoundIds.Shatter); break;
+                case RoomTrap.Shocking: PlaySfx(BaseSoundIds.Lightning); break;
+                case RoomTrap.Burning: PlaySfx(BaseSoundIds.Burning); break;
+                case RoomTrap.Toxic or RoomTrap.Confusion: PlaySfx(BaseSoundIds.Gas); break;
+                case RoomTrap.Geyser: PlaySfx(BaseSoundIds.Gas, pitchScale: 0.75f); break;
+                case RoomTrap.Alarm: PlaySfx(BaseSoundIds.Alert); break;
+                case RoomTrap.Teleport or RoomTrap.Gateway: PlaySfx(BaseSoundIds.Teleport); break;
+                case RoomTrap.Flock:
+                    PlaySfx(BaseSoundIds.Puff);
+                    PlaySfx(BaseSoundIds.Sheep);
+                    break;
+                case RoomTrap.PoisonDart or RoomTrap.WornDart or null:
+                    PlaySfx(BaseSoundIds.Hit, pitchScale: (float)GD.RandRange(0.8, 1.25));
+                    break;
             }
         }));
-        _subscriptions.Add(session.Events.Subscribe<LightningArcsEvent>(_ => PlaySfx("lightning")));
-        _subscriptions.Add(session.Events.Subscribe<ExplosionVisualEvent>(_ => PlaySfxDelayed("blast", _turnFlightAudioDelay)));
-        _subscriptions.Add(session.Events.Subscribe<ChainsVisualEvent>(_ => PlaySfx("chains")));
+        _subscriptions.Add(session.Events.Subscribe<LightningArcsEvent>(_ => PlaySfx(BaseSoundIds.Lightning)));
+        _subscriptions.Add(session.Events.Subscribe<ExplosionVisualEvent>(_ => PlaySfxDelayed(BaseSoundIds.Blast, _turnFlightAudioDelay)));
+        _subscriptions.Add(session.Events.Subscribe<ChainsVisualEvent>(_ => PlaySfx(BaseSoundIds.Chains)));
         _subscriptions.Add(session.Events.Subscribe<ConeVisualEvent>(e =>
         {
             string sfx = e.ConeKind switch
             {
-                "fireblast" or "dragons_breath" => "burning",
-                "regrowth" => "plant",
-                "scan" => "scan",
-                "blunderbuss" => "blast",
-                _ => "zap"
+                "fireblast" or "dragons_breath" => BaseSoundIds.Burning,
+                "regrowth" => BaseSoundIds.Plant,
+                "scan" => BaseSoundIds.Scan,
+                "blunderbuss" => BaseSoundIds.Blast,
+                _ => BaseSoundIds.Zap
             };
             PlaySfx(sfx);
         }));
 
         _subscriptions.Add(session.Events.Subscribe<ItemPickedUpEvent>(e =>
         {
-            if (e.DefId == BaseItemIds.Gold) PlaySfx("gold");
-            else if (e.DefId == BaseItemIds.Dewdrop) PlaySfx("dewdrop");
-            else PlaySfx("item");
+            if (e.DefId == BaseItemIds.Gold) PlaySfx(BaseSoundIds.Gold);
+            else if (e.DefId == BaseItemIds.Dewdrop) PlaySfx(BaseSoundIds.Dewdrop);
+            else PlaySfx(BaseSoundIds.Item);
         }));
 
-        _subscriptions.Add(session.Events.Subscribe<LevelUpEvent>(_ => PlaySfx("levelup")));
+        _subscriptions.Add(session.Events.Subscribe<LevelUpEvent>(_ => PlaySfx(BaseSoundIds.Levelup)));
         _subscriptions.Add(session.Events.Subscribe<FloorChangedEvent>(e =>
         {
-            if (e.Descending && e.Depth == session.RunStats.DeepestFloor) PlaySfx("descend");
+            if (e.Descending && e.Depth == session.RunStats.DeepestFloor) PlaySfx(BaseSoundIds.Descend);
+            ClearOverrideState();
             UpdateBgmForFloor(e.Depth);
         }));
-        _subscriptions.Add(session.Events.Subscribe<BossChargeEvent>(_ => PlaySfx("chargeup")));
+        _subscriptions.Add(session.Events.Subscribe<BossChargeEvent>(_ => PlaySfx(BaseSoundIds.Chargeup)));
         _subscriptions.Add(session.Events.Subscribe<GameStateChangedEvent>(e =>
         {
-            if (e.CurrentState == nameof(SessionState.GameOver)) PlaySfx("death");
-            else if (e.CurrentState == nameof(SessionState.Victory)) PlaySfx("badge");
+            if (e.CurrentState == nameof(SessionState.GameOver)) PlaySfx(BaseSoundIds.Death);
+            else if (e.CurrentState == nameof(SessionState.Victory)) PlaySfx(BaseSoundIds.Badge);
         }));
     }
 
     public void UnbindSession()
     {
         _sessionGeneration++;
-        foreach (var player in _sfxPool)
-            if (IsInstanceValid(player)) player.Stop();
+        ClearOverrideState();
+        foreach (var slot in _sfxPool)
+        {
+            if (IsInstanceValid(slot.Player)) slot.Player.Stop();
+            slot.SoundId = null;
+        }
         foreach (var sub in _subscriptions) sub.Dispose();
         _subscriptions.Clear();
         _boundSession = null;
         _turnFlightAudioDelay = 0f;
     }
 
-    public override void _ExitTree()
+    private void EnsureAudioBuses()
     {
-        if (_settings != null) _settings.Changed -= SyncVolumes;
-        Instance = null!;
-        UnbindSession();
+        _musicBusIndex = EnsureChildBus(MusicBusName);
+        _sfxBusIndex = EnsureChildBus(SfxBusName);
+    }
+
+    private static int EnsureChildBus(string busName)
+    {
+        int idx = AudioServer.GetBusIndex(busName);
+        if (idx == -1)
+        {
+            idx = AudioServer.BusCount;
+            AudioServer.AddBus(idx);
+            AudioServer.SetBusName(idx, busName);
+        }
+        AudioServer.SetBusSend(idx, MasterBusName);
+        return idx;
+    }
+
+    private AudioStreamPlayer CreateBgmPlayer(string name)
+    {
+        var player = new AudioStreamPlayer
+        {
+            Name = name,
+            Bus = MusicBusName,
+            PlaybackType = AudioServer.PlaybackType.Stream,
+            MaxPolyphony = 1,
+            VolumeDb = SilenceDb
+        };
+        player.Finished += () => OnBgmTrackFinished(player);
+        AddChild(player);
+        return player;
+    }
+
+    private SfxSlot CreateSfxSlot(int index)
+    {
+        var player = new AudioStreamPlayer
+        {
+            Name = $"SfxPlayer_{index}",
+            Bus = SfxBusName
+        };
+        AddChild(player);
+        return new SfxSlot { Player = player };
+    }
+
+    /// <summary>首次请求音频时绑定设置，避免常驻 Autoload 节点早于启动场景初始化 GameApp。</summary>
+    private void EnsureSettingsBound()
+    {
+        if (_settingsBound) return;
+        _settingsBound = true;
+        _settings = GameApp.Instance.Settings;
+        _settings.Changed += SyncVolumes;
+        SyncVolumes();
+    }
+
+    private void SyncVolumes()
+    {
+        if (_settings == null) return;
+        float music = _settings.MusicMute ? 0f : Math.Clamp(_settings.MusicVolume / 10f, 0f, 1f);
+        float sfx = _settings.SfxMute ? 0f : Math.Clamp(_settings.SfxVolume / 10f, 0f, 1f);
+        _musicMutedOrZero = music <= 0.0001f;
+
+        if (_musicBusIndex >= 0)
+        {
+            AudioServer.SetBusMute(_musicBusIndex, _musicMutedOrZero);
+            AudioServer.SetBusVolumeDb(_musicBusIndex, _musicMutedOrZero ? SilenceDb : Mathf.LinearToDb(music));
+        }
+        if (_sfxBusIndex >= 0)
+        {
+            bool sfxMuted = sfx <= 0.0001f;
+            AudioServer.SetBusMute(_sfxBusIndex, sfxMuted);
+            AudioServer.SetBusVolumeDb(_sfxBusIndex, sfxMuted ? SilenceDb : Mathf.LinearToDb(sfx));
+        }
+
+        if (_musicMutedOrZero)
+        {
+            if (_bgmActive.Stream != null) _bgmActive.StreamPaused = true;
+            if (_bgmOutgoing.Playing) StopBgmPlayer(_bgmOutgoing);
+            _outgoingFadeGain = 0f;
+            return;
+        }
+
+        if (_bgmActive.Stream != null)
+        {
+            _bgmActive.StreamPaused = false;
+            ApplyPlayerGain(_bgmActive, EffectiveActiveGain());
+            if (_bgmStartPending)
+            {
+                _bgmStartPending = false;
+                _bgmActive.Play();
+            }
+        }
     }
 
     private void UpdateBgmForFloor(int depth)
@@ -315,21 +493,363 @@ public partial class AudioManager : Node
         if (depth == _boundSession.Region.BossDepth
             && _boundSession.Region.Extra.TryGetValue(RegionKeys.BossBgmId, out var bossBgm))
             bgm = bossBgm.GetString();
-        PlayBgm(bgm);
+        _baseBgmId = bgm;
+        if (!_overrideActive)
+            ApplyMusicTarget(bgm, 1f, null, null, forceRestart: false);
+    }
+
+    private void ClearOverrideState()
+    {
+        _overrideActive = false;
+        _overrideBgmId = null;
+        _overrideVolumeScale = 1f;
+        _overrideLoop = null;
+    }
+
+    private void ApplyMusicTarget(string? bgmId, float volumeScale, float? fadeSec, bool? loopOverride, bool forceRestart)
+    {
+        if (AudioServer.GetDriverName() == "Dummy") return;
+        EnsureSettingsBound();
+
+        if (string.IsNullOrWhiteSpace(bgmId))
+        {
+            FadeOutActiveMusic(fadeSec ?? 0.6f);
+            return;
+        }
+
+        if (!GameApp.Instance.Data.Database.Music.TryGet(bgmId, out var def))
+        {
+            GD.PushWarning($"[Audio] Unknown music definition: {bgmId}");
+            return;
+        }
+
+        var tracks = def.ResolveTracks();
+        if (tracks.Count == 0)
+        {
+            GD.PushWarning($"[Audio] Music definition has no tracks: {bgmId}");
+            return;
+        }
+
+        bool effectiveLoop = loopOverride ?? def.Loop;
+        float clampedScale = Math.Clamp(volumeScale, 0.01f, 2f);
+        float fade = Math.Clamp(fadeSec ?? def.FadeDuration, 0f, 10f);
+
+        // 同曲且目标状态未变时不重启（菜单往返或切层留用同一大区轮播组）。
+        if (!forceRestart
+            && _activeMusicId == bgmId
+            && (_bgmActive.Playing || _bgmStartPending))
+        {
+            _activeVolumeScale = clampedScale;
+            _activeLoop = effectiveLoop;
+            if (_activeTracks.Count == 1 && _bgmActive.Stream != null)
+                SetStreamLoop(_bgmActive.Stream, effectiveLoop);
+            _activeFadeTarget = 1f;
+            _activeFadeDuration = fade;
+            if (!_musicMutedOrZero && fade <= 0.001f)
+            {
+                _activeFadeGain = 1f;
+                ApplyPlayerGain(_bgmActive, EffectiveActiveGain());
+            }
+            return;
+        }
+
+        int nextIndex = PickInitialTrackIndex(tracks, def.Shuffle);
+        var stream = LoadAudio(tracks[nextIndex]);
+        if (stream == null)
+        {
+            GD.PushWarning($"[Audio] Cannot load music track: {tracks[nextIndex]} ({bgmId})");
+            return;
+        }
+
+        // 先把当前活跃轨切为淡出轨，再在新活跃轨上淡入。
+        bool hasOutgoing = _bgmActive.Stream != null && (_bgmActive.Playing || _bgmActive.StreamPaused);
+        if (hasOutgoing && !_musicMutedOrZero && fade > 0.001f)
+        {
+            StopBgmPlayer(_bgmOutgoing);
+            (_bgmActive, _bgmOutgoing) = (_bgmOutgoing, _bgmActive);
+            _outgoingBaseGain = EffectiveActiveGain();
+            _outgoingFadeGain = 1f;
+            _outgoingFadeDuration = fade;
+        }
+        else
+        {
+            StopBgmPlayer(_bgmActive);
+            StopBgmPlayer(_bgmOutgoing);
+            _outgoingFadeGain = 0f;
+        }
+
+        _activeMusicId = bgmId;
+        _activeMusicDef = def;
+        _activeTracks = tracks;
+        _activeTrackIndex = nextIndex;
+        _activeVolumeScale = clampedScale;
+        _activeLoop = effectiveLoop;
+
+        var instanceStream = CloneStreamWithLoop(stream, tracks.Count == 1 && effectiveLoop);
+        _bgmActive.Stream = instanceStream;
+        _bgmActive.StreamPaused = _musicMutedOrZero;
+        _activeFadeTarget = 1f;
+        _activeFadeDuration = fade;
+        _activeFadeGain = !_musicMutedOrZero && fade > 0.001f ? 0f : 1f;
+        ApplyPlayerGain(_bgmActive, EffectiveActiveGain());
+
+        if (_musicMutedOrZero)
+        {
+            _bgmStartPending = true;
+        }
+        else
+        {
+            _bgmStartPending = false;
+            _bgmActive.Play();
+        }
+    }
+
+    private void FadeOutActiveMusic(float fadeSec)
+    {
+        float fade = Math.Clamp(fadeSec, 0f, 10f);
+        if (_bgmActive.Stream != null && (_bgmActive.Playing || _bgmActive.StreamPaused)
+            && !_musicMutedOrZero && fade > 0.001f)
+        {
+            StopBgmPlayer(_bgmOutgoing);
+            (_bgmActive, _bgmOutgoing) = (_bgmOutgoing, _bgmActive);
+            _outgoingBaseGain = EffectiveActiveGain();
+            _outgoingFadeGain = 1f;
+            _outgoingFadeDuration = fade;
+        }
+        else
+        {
+            StopBgmPlayer(_bgmActive);
+            StopBgmPlayer(_bgmOutgoing);
+            _outgoingFadeGain = 0f;
+        }
+
+        _activeMusicId = null;
+        _activeMusicDef = null;
+        _activeTracks = [];
+        _activeTrackIndex = -1;
+        _bgmStartPending = false;
+    }
+
+    private void OnBgmTrackFinished(AudioStreamPlayer player)
+    {
+        if (player != _bgmActive || _activeMusicDef == null || _activeTracks.Count <= 1) return;
+
+        int nextIndex;
+        if (_activeMusicDef.Shuffle)
+        {
+            // 多曲随机轮播尽量不连续重复同一首。
+            nextIndex = (int)GD.RandRange(0, _activeTracks.Count - 1);
+            if (_activeTracks.Count > 1 && nextIndex == _activeTrackIndex)
+                nextIndex = (nextIndex + 1) % _activeTracks.Count;
+        }
+        else
+        {
+            nextIndex = _activeTrackIndex + 1;
+            if (nextIndex >= _activeTracks.Count)
+            {
+                if (!_activeLoop)
+                {
+                    StopBgmPlayer(_bgmActive);
+                    _activeMusicId = null;
+                    _activeMusicDef = null;
+                    _activeTracks = [];
+                    _activeTrackIndex = -1;
+                    return;
+                }
+                nextIndex = 0;
+            }
+        }
+
+        var nextStream = LoadAudio(_activeTracks[nextIndex]);
+        if (nextStream == null)
+        {
+            GD.PushWarning($"[Audio] Cannot load next music track: {_activeTracks[nextIndex]}");
+            return;
+        }
+
+        _activeTrackIndex = nextIndex;
+        _bgmActive.Stream = CloneStreamWithLoop(nextStream, loop: false);
+        ApplyPlayerGain(_bgmActive, EffectiveActiveGain());
+        if (!_musicMutedOrZero)
+            _bgmActive.Play();
+        else
+            _bgmStartPending = true;
+    }
+
+    private void ScheduleSfx(string soundId, float delaySec, float volumeScale, float? pitchScale, GridPoint? position)
+    {
+        if (GetTree() == null)
+        {
+            if (position is { } p) PlaySfxAt(soundId, p, volumeScale, pitchScale);
+            else PlaySfxImmediate(soundId, volumeScale, pitchScale);
+            return;
+        }
+
+        // 场景或会话切换后，旧会话尚未触发的延迟音效必须作废。
+        int generation = _sessionGeneration;
+        var timer = GetTree().CreateTimer(Math.Clamp(delaySec, 0.01f, 2.0f), processAlways: false);
+        timer.Timeout += () =>
+        {
+            if (!IsInstanceValid(this) || generation != _sessionGeneration) return;
+            if (position is { } p && _boundSession != null && !_boundSession.Hero.FieldOfView.Contains(p)) return;
+            PlaySfxImmediate(soundId, volumeScale, pitchScale);
+        };
+    }
+
+    private void PlaySfxImmediate(string soundId, float volumeScale, float? pitchScale)
+    {
+        if (AudioServer.GetDriverName() == "Dummy" || string.IsNullOrWhiteSpace(soundId)) return;
+        EnsureSettingsBound();
+        if (_sfxBusIndex >= 0 && AudioServer.IsBusMute(_sfxBusIndex)) return;
+
+        if (!GameApp.Instance.Data.Database.Sounds.TryGet(soundId, out var def))
+        {
+            GD.PushWarning($"[Audio] Unknown sound definition: {soundId}");
+            return;
+        }
+
+        ulong nowMs = Time.GetTicksMsec();
+        if (def.Cooldown > 0f && _lastPlayedMs.TryGetValue(soundId, out ulong lastMs))
+        {
+            if ((nowMs - lastMs) < (ulong)(def.Cooldown * 1000f)) return;
+        }
+
+        var clips = def.ResolveClips();
+        if (clips.Count == 0) return;
+        string clipPath = clips.Count == 1 ? clips[0] : clips[(int)GD.RandRange(0, clips.Count - 1)];
+        var stream = LoadAudio(clipPath);
+        if (stream == null)
+        {
+            GD.PushWarning($"[Audio] Cannot load sound clip: {clipPath} ({soundId})");
+            return;
+        }
+
+        var slot = AcquireSfxSlot(soundId, def);
+        float pitch = pitchScale ?? (Math.Abs(def.PitchMax - def.PitchMin) < 0.0001f
+            ? def.PitchMin
+            : (float)GD.RandRange(def.PitchMin, def.PitchMax));
+        float gain = Math.Clamp(def.Volume * volumeScale, 0.0001f, 2.0f);
+
+        slot.SoundId = soundId;
+        slot.Priority = def.Priority;
+        slot.StartedMs = nowMs;
+        slot.Player.Stream = stream;
+        slot.Player.PitchScale = Math.Clamp(pitch, 0.5f, 2.0f);
+        slot.Player.VolumeDb = Mathf.LinearToDb(gain);
+        slot.Player.Play();
+        _lastPlayedMs[soundId] = nowMs;
+    }
+
+    private SfxSlot AcquireSfxSlot(string soundId, SoundDef def)
+    {
+        // 同 ID 并发达上限时，抢占同 ID 中最早触发的通道，避免高频音效把其他通道挤满。
+        int sameCount = 0;
+        SfxSlot? oldestSame = null;
+        SfxSlot? freeSlot = null;
+
+        foreach (var slot in _sfxPool)
+        {
+            if (!slot.Player.Playing)
+            {
+                freeSlot ??= slot;
+                continue;
+            }
+            if (slot.SoundId == soundId)
+            {
+                sameCount++;
+                if (oldestSame == null || slot.StartedMs < oldestSame.StartedMs)
+                    oldestSame = slot;
+            }
+        }
+
+        if (sameCount >= def.MaxInstances && oldestSame != null)
+            return oldestSame;
+
+        if (freeSlot != null)
+            return freeSlot;
+
+        if (_sfxPool.Count < MaxSfxPoolSize)
+        {
+            var created = CreateSfxSlot(_sfxPool.Count);
+            _sfxPool.Add(created);
+            return created;
+        }
+
+        // 满池时按“最低优先级优先、同优先级最早开始优先”抢占。
+        SfxSlot victim = _sfxPool[0];
+        for (int i = 1; i < _sfxPool.Count; i++)
+        {
+            var candidate = _sfxPool[i];
+            if (candidate.Priority < victim.Priority
+                || (candidate.Priority == victim.Priority && candidate.StartedMs < victim.StartedMs))
+                victim = candidate;
+        }
+        return victim;
+    }
+
+    private float EffectiveActiveGain() =>
+        (_activeMusicDef?.Volume ?? 0.55f) * _activeVolumeScale * _activeFadeGain;
+
+    private static void ApplyPlayerGain(AudioStreamPlayer player, float linearGain) =>
+        player.VolumeDb = linearGain <= 0.0001f ? SilenceDb : Mathf.LinearToDb(Math.Clamp(linearGain, 0.0001f, 2f));
+
+    private static void StopBgmPlayer(AudioStreamPlayer player)
+    {
+        player.Stop();
+        player.Stream = null;
+        player.StreamPaused = false;
+        player.VolumeDb = SilenceDb;
+    }
+
+    private static int PickInitialTrackIndex(IReadOnlyList<string> tracks, bool shuffle) =>
+        tracks.Count > 1 && shuffle ? (int)GD.RandRange(0, tracks.Count - 1) : 0;
+
+    private static AudioStream CloneStreamWithLoop(AudioStream source, bool loop)
+    {
+        var copy = source.Duplicate() as AudioStream ?? source;
+        SetStreamLoop(copy, loop);
+        return copy;
+    }
+
+    private static void SetStreamLoop(AudioStream stream, bool loop)
+    {
+        switch (stream)
+        {
+            case AudioStreamOggVorbis ogg:
+                ogg.Loop = loop;
+                break;
+            case AudioStreamMP3 mp3:
+                mp3.Loop = loop;
+                break;
+            case AudioStreamWav wav:
+                wav.LoopMode = loop ? AudioStreamWav.LoopModeEnum.Forward : AudioStreamWav.LoopModeEnum.Disabled;
+                break;
+        }
     }
 
     private AudioStream? LoadAudio(string resPath)
     {
         if (_cache.TryGetValue(resPath, out var cached)) return cached;
-        AudioStream? loaded;
+        AudioStream? loaded = null;
         if (resPath.StartsWith("user://", StringComparison.OrdinalIgnoreCase))
         {
             string resolved = GameApp.Instance.Files?.ResolvePhysicalPath(resPath)
                 ?? ProjectSettings.GlobalizePath(resPath);
-            loaded = File.Exists(resolved) ? AudioStreamOggVorbis.LoadFromFile(resolved) : null;
+            if (File.Exists(resolved))
+            {
+                if (resolved.EndsWith(".ogg", StringComparison.OrdinalIgnoreCase))
+                    loaded = AudioStreamOggVorbis.LoadFromFile(resolved);
+                else if (resolved.EndsWith(".mp3", StringComparison.OrdinalIgnoreCase))
+                    loaded = AudioStreamMP3.LoadFromFile(resolved);
+                else if (resolved.EndsWith(".wav", StringComparison.OrdinalIgnoreCase))
+                    loaded = AudioStreamWav.LoadFromFile(resolved);
+            }
         }
-        else
-            loaded = ResourceLoader.Exists(resPath) ? ResourceLoader.Load<AudioStream>(resPath) : null;
+        else if (ResourceLoader.Exists(resPath))
+        {
+            loaded = ResourceLoader.Load<AudioStream>(resPath);
+        }
+
         if (loaded != null) _cache[resPath] = loaded;
         return loaded;
     }

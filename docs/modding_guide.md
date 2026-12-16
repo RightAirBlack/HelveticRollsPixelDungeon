@@ -33,8 +33,9 @@ user://mods/my_awesome_mod/
 ├── sprite_effects/*.json      # 可选，物品特效组件组合
 ├── enchantment_effects/*.json # 可选，附魔默认及专属特效组件组合
 ├── sprites/*.json             # 可选，图集切片与分辨率无关缩放配置
-├── music/*.json            # 可选，Ogg Vorbis 背景音乐
-├── ui_icons/*.json         # 可选，独立 UI 图标或图集中的矩形区域
+├── music/*.json               # 可选，背景音乐与轮播组定义（.ogg/.mp3/.wav）
+├── sounds/*.json              # 可选，音效定义（变体池/音高/冷却/并发上限）
+├── ui_icons/*.json            # 可选，独立 UI 图标或图集中的矩形区域
 ├── richtext/*.json         # 可选，富文本样式、命名颜色与自定义表情定义（见 richtext_guide.md）
 ├── i18n/                   # 可选，zh_CN.json / en_US.json 等
 ├── assets/                 # 可选，Mod 自带高清 PNG 贴图
@@ -189,21 +190,56 @@ Mod 可以在 `sprites/*.json` 中为已有格子添加自己的帧名，物品�
 
 在富文本中使用 `[sprite sheet:base:effects/demo:wave]`。徽章使用 `icon_key` 引用 `base:badges` 的命名帧，或通过 `sprite_sheet_id` 选择其他图集。附魔物品的颜色读取附魔定义的 `color_hex`，仅调整强化等级不会触发发光。
 
-### 3.5 背景音乐
+### 3.5 背景音乐与音效（`music/*.json` 与 `sounds/*.json`）
 
-把 Ogg Vorbis 文件放在 Mod 目录中，在 `music/tracks.json` 注册曲目。
+音频路径允许 `res://` 与 `user://mods/` 下的 `.ogg`、`.mp3`、`.wav` 文件，路径不能包含 `..`。
 
-```json
-{ "id": "demo:night", "path": "user://mods/demo/audio/night.ogg" }
-```
-
-在 `regions/forest.json` 中引用。下例替换下水道普通层的音乐，Boss 曲仍沿用原配置。
+#### 背景音乐（`music/*.json`）
+支持单曲 `path` 或多曲轮播 `tracks`，同时支持交叉淡入淡出与默认增益配置：
 
 ```json
-{ "id": "base:sewers", "merge_mode": "patch", "bgm_id": "demo:night" }
+[
+  { "id": "demo:night", "path": "user://mods/demo/audio/night.ogg", "volume": 0.6, "fade_duration": 0.8 },
+  {
+    "id": "demo:forest_bgm",
+    "tracks": [
+      "user://mods/demo/audio/forest_1.ogg",
+      "user://mods/demo/audio/forest_2.mp3"
+    ],
+    "volume": 0.55,
+    "loop": true,
+    "shuffle": true,
+    "fade_duration": 0.6
+  }
+]
 ```
 
-允许 `res://` 与 `user://mods/` 下的 .ogg，路径不能包含 `..`。Boss 曲使用 `extra.boss_bgm_id`。替换菜单音乐可用同 ID 覆盖 `base:theme_1` 的 `path`。重新加载数据包后，正在播放的 ID 会重新查表。
+- `volume`：默认 `0.55`，有效范围 `(0, 2]`。
+- `loop`（默认 `true`）、`shuffle`（默认 `true`，多曲随机时不连续重复同一首）、`fade_duration`（默认 `0.6` 秒，范围 `[0, 10]`）。
+- 在 `regions/*.json` 中通过 `bgm_id`（普通层）或 `extra.boss_bgm_id`（Boss 层）引用；菜单共享主题曲组 `base:menu_theme`。重新加载数据包后会自动清缓存并重解析当前播放的曲目。
+
+#### 音效定义（`sounds/*.json`）
+在 `sounds/*.json` 中注册命名空间化音效（内置全部 67 个音效已在 `data/base/sounds/sounds.json` 中注册为 `base:*`）：
+
+```json
+{
+  "id": "demo:crystal_hit",
+  "clips": [
+    "user://mods/demo/audio/crystal_1.wav",
+    "user://mods/demo/audio/crystal_2.ogg"
+  ],
+  "volume": 0.9,
+  "pitch_min": 0.92,
+  "pitch_max": 1.08,
+  "cooldown": 0.04,
+  "max_instances": 3,
+  "priority": 2
+}
+```
+
+- 可填写单个 `path` 或多变体 `clips`（每次触发随机抽取）。
+- `pitch_min` / `pitch_max` 须满足 `0.5 <= pitch_min <= pitch_max <= 2.0`（默认 `1.0`）。
+- `cooldown`（默认 `0.04` 秒，范围 `[0, 10]`）用于同 ID 防叠音爆音；`max_instances`（默认 `3`，范围 `[1, 16]`）限制同 ID 最大并发数；`priority`（默认 `0`）决定满池时抢占顺序。
 
 ### 3.6 物品与附魔特效组件
 
@@ -347,4 +383,9 @@ mod.registerRoomPainter("my_mod:custom_room", room => ([
 #### 核心状态操作与查询（`game.*`）
 - 修改：`game.dealDamage(targetId, amount, sourceId, damageType)`、`game.heal(targetId, amount)`、`game.applyBuff(targetId, buffId, duration)`、`game.spawnMob(mobId, x, y)`、`game.giveItem(actorId, itemId, count)`
 - 日志与随机：`game.log(textOrKey)`、`game.logKey(key, argsObj)`、`game.randomInt(minInclusive, maxExclusive)`（复用当前局确定性 `SeededRandom`）
+- 音频控制：
+  - `game.playSound(soundId, opts?)`：播放已在 `sounds/*.json` 注册的音效并返回布尔值；`opts` 可选 `{ volume, pitch, delay, x, y }`（`volume` 夹取 `[0.01, 2]`、`pitch` 夹取 `[0.5, 2]`、`delay` 夹取 `[0, 2]` 秒；传入整数坐标 `x`/`y` 时仅在英雄当前视野内发声，越界返回 `false`）。
+  - `game.playMusic(musicId, opts?)`：临时覆盖当前背景音乐并返回布尔值；`opts` 可选 `{ volume, fade, loop }`（`fade` 夹取 `[0, 5]` 秒）。
+  - `game.stopMusic(fadeSec?)`：淡出暂停当前背景音乐（进入覆盖静音态，`fadeSec` 夹取 `[0, 5]` 秒）。
+  - `game.restoreMusic(fadeSec?)`：清除临时覆盖并恢复当前大区/Boss 背景音乐。
 - 只读查询快照：`game.getHero()`、`game.getActor(id)`、`game.getTile(x, y)`、`game.getFacilityAt(x, y)`、`game.findNearestFacility(x, y, tagOrDefId)`

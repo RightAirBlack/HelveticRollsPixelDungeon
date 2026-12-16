@@ -92,6 +92,6 @@
     "boss_bgm_id": "base:sewers_boss"
   },
   "terrain_theme_id": "base:sewers_terrain",
-  "bgm_id": "base:sewers_1",
+  "bgm_id": "base:sewers_bgm",
   "next_region_id": "base:prison"
 }

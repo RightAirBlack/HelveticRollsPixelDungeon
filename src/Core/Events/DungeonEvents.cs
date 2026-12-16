@@ -39,3 +39,17 @@ public sealed record SplashVisualEvent(GridPoint Center, string ColorHex, int Co
 public sealed record ScreenFlashEvent(string ColorHex, float Duration = 0.25f) : IGameEvent;
 public sealed record SpellSpriteEvent(string ActorId, string IconKey) : IGameEvent;
 public sealed record FlareVisualEvent(GridPoint Center, int Rays, float Radius, float Duration, string ColorHex) : IGameEvent;
+
+/// <summary>纯数据音效触发事件；传入 Position 时由表现层按英雄视野过滤是否播放。</summary>
+public sealed record PlaySoundEvent(string SoundId, float VolumeScale = 1f, float? PitchScale = null,
+    float DelaySec = 0f, GridPoint? Position = null) : IGameEvent;
+
+/// <summary>纯数据背景音乐临时覆盖事件（常用于脚本剧情/Boss 切曲）。</summary>
+public sealed record PlayMusicEvent(string MusicId, float VolumeScale = 1f, float? FadeSec = null,
+    bool? Loop = null) : IGameEvent;
+
+/// <summary>纯数据停止当前背景音乐事件（进入静音覆盖态）。</summary>
+public sealed record StopMusicEvent(float? FadeSec = null) : IGameEvent;
+
+/// <summary>纯数据恢复当前菜单或楼层基础背景音乐事件。</summary>
+public sealed record RestoreMusicEvent(float? FadeSec = null) : IGameEvent;

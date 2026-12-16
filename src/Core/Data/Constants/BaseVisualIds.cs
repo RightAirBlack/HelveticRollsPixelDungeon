@@ -10,7 +10,6 @@ public static class BaseVisualIds
     public const string TextIcons = DataCategories.BasePrefix + "text_icons";
     public const string Effects = DataCategories.BasePrefix + "effects";
     public const string Specks = DataCategories.BasePrefix + "specks";
-    public const string MenuTheme = DataCategories.BasePrefix + "theme_1";
     public const string SmallBuffIcons = DataCategories.BasePrefix + "small_buff_icons";
     public const string BuffIcons = DataCategories.BasePrefix + "buff_icons";
     public const string ItemsSheet = DataCategories.BasePrefix + "items_sheet";

@@ -27,6 +27,7 @@ public static class DataCategories
     public const string EnchantmentEffects = "enchantment_effects";
     public const string Sprites = "sprites";
     public const string Music = "music";
+    public const string Sounds = "sounds";
     public const string UiIcons = "ui_icons";
     public const string Stats = "stats";
 }

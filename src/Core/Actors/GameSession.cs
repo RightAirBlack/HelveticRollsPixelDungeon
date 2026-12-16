@@ -652,7 +652,7 @@ public sealed partial class GameSession : IDisposable
                 bool visible = Hero.FieldOfView.Contains(p);
                 if (RunItemHooks(ctx, BehaviorTriggers.Shatter) && visible) Identify(item);
                 Events.Publish(new SplashVisualEvent(p, "#88EEFF", 8));
-                Events.Publish(new ItemVisualActionEvent("env", item.Def.Id, "shatter", p, "shatter"));
+                Events.Publish(new ItemVisualActionEvent("env", item.Def.Id, "shatter", p, BaseSoundIds.Shatter));
             }
         }
     }

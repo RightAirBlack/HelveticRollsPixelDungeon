@@ -12,7 +12,7 @@
     "density_scale": 0.35
   },
   "terrain_theme_id": "base:prison_terrain",
-  "bgm_id": "base:prison_1",
+  "bgm_id": "base:prison_bgm",
   "loot_table_id": "base:deep_loot",
   "spawn_table": [
     {

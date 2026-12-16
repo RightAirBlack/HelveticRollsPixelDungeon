@@ -111,34 +111,34 @@ public sealed partial class GameSession
         if (item.Def.Id == BaseItemIds.Torch)
         {
             bool lit = Hero.Buffs.Any(b => b.Def.Id == BaseBuffIds.Light);
-            Events.Publish(new ItemVisualActionEvent(Hero.Id, item.Def.Id, ItemActionKinds.Operate, Hero.Position, lit ? "burning" : "cursed"));
+            Events.Publish(new ItemVisualActionEvent(Hero.Id, item.Def.Id, ItemActionKinds.Operate, Hero.Position, lit ? BaseSoundIds.Burning : BaseSoundIds.Cursed));
         }
         else if (cat == ItemCategories.Food)
         {
             Events.Publish(new SpellSpriteEvent(Hero.Id, SpriteKeys.SpellFood));
-            Events.Publish(new ItemVisualActionEvent(Hero.Id, item.Def.Id, ItemActionKinds.Eat, Hero.Position, "eat"));
+            Events.Publish(new ItemVisualActionEvent(Hero.Id, item.Def.Id, ItemActionKinds.Eat, Hero.Position, BaseSoundIds.Eat));
         }
         else if (cat == ItemCategories.Potion)
         {
-            Events.Publish(new ItemVisualActionEvent(Hero.Id, item.Def.Id, ItemActionKinds.Drink, Hero.Position, "drink"));
+            Events.Publish(new ItemVisualActionEvent(Hero.Id, item.Def.Id, ItemActionKinds.Drink, Hero.Position, BaseSoundIds.Drink));
         }
         else if (cat == ItemCategories.Scroll)
         {
             string? sound = item.Def.Id switch
             {
                 BaseItemIds.ScrollLullaby => null,
-                BaseItemIds.ScrollRetribution or BaseItemIds.ScrollPsionicBlast => "blast",
-                _ => "read"
+                BaseItemIds.ScrollRetribution or BaseItemIds.ScrollPsionicBlast => BaseSoundIds.Blast,
+                _ => BaseSoundIds.Read
             };
             Events.Publish(new ItemVisualActionEvent(Hero.Id, item.Def.Id, ItemActionKinds.Read, Hero.Position, sound));
         }
         else if (cat is ItemCategories.Stone or ItemCategories.Runestone)
         {
-            Events.Publish(new ItemVisualActionEvent(Hero.Id, item.Def.Id, ItemActionKinds.Operate, Hero.Position, "read"));
+            Events.Publish(new ItemVisualActionEvent(Hero.Id, item.Def.Id, ItemActionKinds.Operate, Hero.Position, BaseSoundIds.Read));
         }
         else if (item.Def.Id == BaseItemIds.Waterskin)
         {
-            Events.Publish(new ItemVisualActionEvent(Hero.Id, item.Def.Id, ItemActionKinds.Drink, Hero.Position, "drink"));
+            Events.Publish(new ItemVisualActionEvent(Hero.Id, item.Def.Id, ItemActionKinds.Drink, Hero.Position, BaseSoundIds.Drink));
         }
         else
         {
@@ -207,13 +207,13 @@ public sealed partial class GameSession
             if (projectile.Def.Category == ItemCategories.Potion)
             {
                 Events.Publish(new SplashVisualEvent(position, ResolvePotionSplashColor(projectile.Def.Id), 10));
-                Events.Publish(new ItemVisualActionEvent(Hero.Id, projectile.Def.Id, "shatter", position, "shatter"));
+                Events.Publish(new ItemVisualActionEvent(Hero.Id, projectile.Def.Id, "shatter", position, BaseSoundIds.Shatter));
             }
         }
         else if (context.ProjectileHit && projectile.IsMissile &&
             (projectile.Durability -= projectile.DurabilityPerUse) <= 0.001f)
         {
-            Events.Publish(new ItemVisualActionEvent(Hero.Id, projectile.Def.Id, "shatter", position, "shatter"));
+            Events.Publish(new ItemVisualActionEvent(Hero.Id, projectile.Def.Id, "shatter", position, BaseSoundIds.Shatter));
         }
         else if (returnTurns > 0)
             _floor.PendingBoomerangs.Add((projectile, position, returnTurns));

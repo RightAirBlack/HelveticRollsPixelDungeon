@@ -13,7 +13,7 @@
     "density_scale": 0.35
   },
   "terrain_theme_id": "base:caves_terrain",
-  "bgm_id": "base:caves_1",
+  "bgm_id": "base:caves_bgm",
   "loot_table_id": "base:deep_loot",
   "spawn_table": [
     {

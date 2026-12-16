@@ -166,20 +166,20 @@ internal static class ItemBehaviors
             foreach (var cell in cells.Where(q => map.Contains(q) && map.IsPassable(q) && map.BlockingActorAt(q) == null).Take(1))
             {
                 Relocate(u.Session.Hero, cell);
-                u.Session.Events.Publish(new ItemVisualActionEvent(u.Session.Hero.Id, u.Item.Def.Id, "blink", cell, "teleport"));
+                u.Session.Events.Publish(new ItemVisualActionEvent(u.Session.Hero.Id, u.Item.Def.Id, "blink", cell, BaseSoundIds.Teleport));
             }
         });
         Add(BehaviorIds.Teleport, (u, _) =>
         {
             Teleport(u.Session.Hero);
-            u.Session.Events.Publish(new ItemVisualActionEvent(u.Session.Hero.Id, u.Item.Def.Id, "teleport", u.Session.Hero.Position, "teleport"));
+            u.Session.Events.Publish(new ItemVisualActionEvent(u.Session.Hero.Id, u.Item.Def.Id, "teleport", u.Session.Hero.Position, BaseSoundIds.Teleport));
         });
         Add(BehaviorIds.PhaseShift, (u, _) =>
         {
             if (u.TargetMob is { } mob)
             {
                 Teleport(mob);
-                u.Session.Events.Publish(new ItemVisualActionEvent(mob.Id, u.Item.Def.Id, "teleport", mob.Position, "teleport"));
+                u.Session.Events.Publish(new ItemVisualActionEvent(mob.Id, u.Item.Def.Id, "teleport", mob.Position, BaseSoundIds.Teleport));
             }
         });
         Add(BehaviorIds.MagicMapping, ApplyMagicMapping);
@@ -189,7 +189,7 @@ internal static class ItemBehaviors
                          i.Def.Category is ItemCategories.Wand or ItemCategories.Artifact || i.Def.Subcategory == ItemCategories.Wand))
                 if (item.Charges < item.MaxCharges) item.Charges++;
             u.Session.Events.Publish(new SpellSpriteEvent(u.Session.Hero.Id, SpriteKeys.SpellCharge));
-            u.Session.Events.Publish(new ItemVisualActionEvent(u.Session.Hero.Id, u.Item.Def.Id, "charge", u.Session.Hero.Position, "chargeup"));
+            u.Session.Events.Publish(new ItemVisualActionEvent(u.Session.Hero.Id, u.Item.Def.Id, "charge", u.Session.Hero.Position, BaseSoundIds.Chargeup));
         });
         Add(BehaviorIds.VisibleBuff, ApplyVisibleBuff);
         Add(BehaviorIds.BlastVisible, ApplyPsionicBlast);
@@ -229,7 +229,7 @@ internal static class ItemBehaviors
             target.UpgradeLevel++;
             var curses = CursePool(u);
             target.EnchantmentId = curses[u.Session.Random.NextInt(curses.Length)];
-            u.Session.Events.Publish(new ItemVisualActionEvent(u.Session.Hero.Id, u.Item.Def.Id, "curse", u.Session.Hero.Position, "cursed"));
+            u.Session.Events.Publish(new ItemVisualActionEvent(u.Session.Hero.Id, u.Item.Def.Id, "curse", u.Session.Hero.Position, BaseSoundIds.Cursed));
         }, u => CursePool(u).Length > 0);
         Add(BehaviorIds.Alchemize, (u, _) =>
         {
@@ -261,14 +261,14 @@ internal static class ItemBehaviors
                 creature.ApplyBuff(BaseBuffIds.Apparition);
             }
             if (mobId == BaseActorIds.MagicSheep)
-                u.Session.Events.Publish(new ItemVisualActionEvent(u.Session.Hero.Id, u.Item.Def.Id, "summon", center, "sheep"));
+                u.Session.Events.Publish(new ItemVisualActionEvent(u.Session.Hero.Id, u.Item.Def.Id, "summon", center, BaseSoundIds.Sheep));
         });
         Add(BehaviorIds.Flood, ApplyFlood);
         Add(BehaviorIds.ChalicePrick, (u, _) =>
         {
             int dmg = 5 + 3 * u.Item.UpgradeLevel * u.Item.UpgradeLevel;
             u.Session.Hero.Damage(dmg, u.Item.Def.Id);
-            u.Session.Events.Publish(new ItemVisualActionEvent(u.Session.Hero.Id, u.Item.Def.Id, ItemActionKinds.Operate, u.Session.Hero.Position, "cursed"));
+            u.Session.Events.Publish(new ItemVisualActionEvent(u.Session.Hero.Id, u.Item.Def.Id, ItemActionKinds.Operate, u.Session.Hero.Position, BaseSoundIds.Cursed));
             if (u.Session.Hero.IsAlive)
             {
                 u.Item.UpgradeLevel++;
@@ -278,13 +278,13 @@ internal static class ItemBehaviors
         Add(BehaviorIds.CloakStealth, (u, _) =>
         {
             u.Session.Hero.ApplyBuff(BaseBuffIds.Invisibility);
-            u.Session.Events.Publish(new ItemVisualActionEvent(u.Session.Hero.Id, u.Item.Def.Id, ItemActionKinds.Operate, u.Session.Hero.Position, "meld"));
+            u.Session.Events.Publish(new ItemVisualActionEvent(u.Session.Hero.Id, u.Item.Def.Id, ItemActionKinds.Operate, u.Session.Hero.Position, BaseSoundIds.Meld));
         });
         Add(BehaviorIds.HornEat, (u, p) =>
         {
             u.Session.Hero.ChangeHunger(p.Number(BehaviorParameters.Amount));
             u.Session.Events.Publish(new SpellSpriteEvent(u.Session.Hero.Id, SpriteKeys.SpellFood));
-            u.Session.Events.Publish(new ItemVisualActionEvent(u.Session.Hero.Id, u.Item.Def.Id, "eat", u.Session.Hero.Position, "eat"));
+            u.Session.Events.Publish(new ItemVisualActionEvent(u.Session.Hero.Id, u.Item.Def.Id, "eat", u.Session.Hero.Position, BaseSoundIds.Eat));
         });
         Add(BehaviorIds.ChainsPull, ApplyChainsPull, CanChainsPull);
         Add(BehaviorIds.Foresight, ApplyForesight);
@@ -293,7 +293,7 @@ internal static class ItemBehaviors
             foreach (var pos in u.Session.Hero.Position.Neighbors8())
                 if (u.Session.Map.Contains(pos) && u.Session.Map[pos] == TerrainType.Floor) u.Session.Map[pos] = TerrainType.Grass;
             u.Session.Hero.ApplyBuff(p.Text(BehaviorParameters.BuffId));
-            u.Session.Events.Publish(new ItemVisualActionEvent(u.Session.Hero.Id, u.Item.Def.Id, "plant", u.Session.Hero.Position, "plant"));
+            u.Session.Events.Publish(new ItemVisualActionEvent(u.Session.Hero.Id, u.Item.Def.Id, "plant", u.Session.Hero.Position, BaseSoundIds.Plant));
         });
         Add(BehaviorIds.MysteryMeatEffect, ApplyMysteryMeat);
         Add(BehaviorIds.CarpaccioEffect, ApplyCarpaccio);
@@ -350,7 +350,7 @@ internal static class ItemBehaviors
         u.TargetItem!.EnchantmentId = chosen;
         u.Session.Events.Publish(new FlareVisualEvent(u.Session.Hero.Position, 10, 24f, 0.4f, "#88DDFF"));
         u.Session.Events.Publish(new ItemVisualActionEvent(u.Session.Hero.Id, u.Item.Def.Id, "enchant", u.Session.Hero.Position,
-            u.Item.Def.Id == BaseItemIds.Stylus ? "burning" : null));
+            u.Item.Def.Id == BaseItemIds.Stylus ? BaseSoundIds.Burning : null));
     }
 
     private static bool IsValidAugmentChoice(ItemInstance target, string choice) =>
@@ -558,7 +558,7 @@ internal static class ItemBehaviors
             if (u.Session.Map.BlockingActorAt(cell) is Mob { IsAlive: true } mob && u.Session.Database.Buffs.TryGet(BaseBuffIds.Roots, out _))
                 mob.ApplyBuff(BaseBuffIds.Roots, 4 + bonusLvl);
         }
-        u.Session.Events.Publish(new ItemVisualActionEvent(hero.Id, u.Item.Def.Id, "plant", target, "plant"));
+        u.Session.Events.Publish(new ItemVisualActionEvent(hero.Id, u.Item.Def.Id, "plant", target, BaseSoundIds.Plant));
     }
 
     private static void ApplySplashBuff(ItemUse use, JsonElement p)
@@ -679,7 +679,7 @@ internal static class ItemBehaviors
             u.Session.Hero.ApplyBuff(targetBuff, 5);
             foreach (var mob in VisibleEnemies(u))
                 mob.ApplyBuff(targetBuff, 5);
-            u.Session.Events.Publish(new ItemVisualActionEvent(u.Session.Hero.Id, u.Item.Def.Id, "lullaby", u.Session.Hero.Position, "lullaby"));
+            u.Session.Events.Publish(new ItemVisualActionEvent(u.Session.Hero.Id, u.Item.Def.Id, "lullaby", u.Session.Hero.Position, BaseSoundIds.Lullaby));
             return;
         }
 

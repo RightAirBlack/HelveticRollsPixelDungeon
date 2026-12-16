@@ -13,7 +13,7 @@
     "density_scale": 0.35
   },
   "terrain_theme_id": "base:halls_terrain",
-  "bgm_id": "base:halls_1",
+  "bgm_id": "base:halls_bgm",
   "loot_table_id": "base:deep_loot",
   "spawn_table": [
     {

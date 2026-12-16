@@ -1400,7 +1400,7 @@ public partial class DungeonRenderer : Node2D
         if (_session.GroundItem(contents[0].ItemInstanceId).Def.Id == BaseItemIds.Gold)
         {
             _particles.EmitSpeck(center, SpeckType.Coin, 5);
-            AudioManager.Instance?.PlaySfx("gold", (float)GD.RandRange(0.9, 1.1));
+            AudioManager.Instance?.PlaySfx(BaseSoundIds.Gold, pitchScale: (float)GD.RandRange(0.9, 1.1));
         }
         for (int i = 0; i < contents.Length; i++)
         {
@@ -1415,12 +1415,12 @@ public partial class DungeonRenderer : Node2D
             if (ground.IsWater())
             {
                 _particles.EmitRipple(center);
-                AudioManager.Instance?.PlaySfx("water", (float)GD.RandRange(1.0, 1.45));
+                AudioManager.Instance?.PlaySfx(BaseSoundIds.Water, pitchScale: (float)GD.RandRange(1.0, 1.45));
             }
             else
             {
-                AudioManager.Instance?.PlaySfx(ground == TerrainType.Grass ? "grass" : "step",
-                    (float)GD.RandRange(1.16, 1.25));
+                AudioManager.Instance?.PlaySfx(ground == TerrainType.Grass ? BaseSoundIds.Grass : BaseSoundIds.Step,
+                    pitchScale: (float)GD.RandRange(1.16, 1.25));
             }
         }
     }

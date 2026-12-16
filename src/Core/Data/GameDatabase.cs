@@ -21,6 +21,7 @@ public sealed record GameDatabase(
     public IDefRegistry<SpriteEffectDef> SpriteEffects { get; init; } = new DefRegistry<SpriteEffectDef>([]);
     public IDefRegistry<SpriteEffectDef> EnchantmentEffects { get; init; } = new DefRegistry<SpriteEffectDef>([]);
     public IDefRegistry<MusicDef> Music { get; init; } = new DefRegistry<MusicDef>([]);
+    public IDefRegistry<SoundDef> Sounds { get; init; } = new DefRegistry<SoundDef>([]);
     public IDefRegistry<UiIconDef> UiIcons { get; init; } = new DefRegistry<UiIconDef>([]);
     public IDefRegistry<EnchantmentDef> Enchantments { get; init; } = new DefRegistry<EnchantmentDef>([]);
     public IDefRegistry<AlchemyRecipeDef> AlchemyRecipes { get; init; } = new DefRegistry<AlchemyRecipeDef>([]);

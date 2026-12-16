@@ -40,6 +40,7 @@ public sealed class ModLoader(IDataFileProvider files)
             SpriteEffects = Registry<SpriteEffectDef>(DataCategories.SpriteEffects, packages),
             EnchantmentEffects = Registry<SpriteEffectDef>(DataCategories.EnchantmentEffects, packages),
             Music = Registry<MusicDef>(DataCategories.Music, packages),
+            Sounds = Registry<SoundDef>(DataCategories.Sounds, packages),
             UiIcons = Registry<UiIconDef>(DataCategories.UiIcons, packages),
             Enchantments = Registry<EnchantmentDef>(DataCategories.Enchantments, packages),
             AlchemyRecipes = Registry<AlchemyRecipeDef>(DataCategories.AlchemyRecipes, packages),
@@ -281,11 +282,31 @@ public sealed class ModLoader(IDataFileProvider files)
                 throw new InvalidDataException($"{entry.Path} ({pair.Key}): Expected a non-reserved swing ID, period >= 0.1, angle_degrees in (0,45), phase_warp in (-0.5,0.5).");
             if (def is SpriteEffectDef effect && effect.Components == null)
                 throw new InvalidDataException($"{entry.Path} ({pair.Key}): Expected a list of registered sprite effect components.");
-            if (def is MusicDef music && (string.IsNullOrWhiteSpace(music.Path)
-                || !music.Path.EndsWith(".ogg", StringComparison.OrdinalIgnoreCase)
-                || !(music.Path.StartsWith("res://", StringComparison.Ordinal) || music.Path.StartsWith("user://mods/", StringComparison.Ordinal))
-                || music.Path.Contains("..", StringComparison.Ordinal)))
-                throw new InvalidDataException($"{entry.Path} ({pair.Key}): Expected a res:// or user://mods/ Ogg track.");
+            if (def is MusicDef music)
+            {
+                var tracks = music.ResolveTracks();
+                if (tracks.Count == 0 || tracks.Any(p => !IsValidAudioPath(p)))
+                    throw new InvalidDataException($"{entry.Path} ({pair.Key}): Expected non-empty res:// or user://mods/ audio tracks (.ogg, .mp3, .wav).");
+                if (!float.IsFinite(music.Volume) || music.Volume <= 0f || music.Volume > 2f)
+                    throw new InvalidDataException($"{entry.Path} ({pair.Key}): Expected music volume in (0, 2].");
+                if (!float.IsFinite(music.FadeDuration) || music.FadeDuration < 0f || music.FadeDuration > 10f)
+                    throw new InvalidDataException($"{entry.Path} ({pair.Key}): Expected music fade_duration in [0, 10].");
+            }
+            if (def is SoundDef sound)
+            {
+                var clips = sound.ResolveClips();
+                if (clips.Count == 0 || clips.Any(p => !IsValidAudioPath(p)))
+                    throw new InvalidDataException($"{entry.Path} ({pair.Key}): Expected non-empty res:// or user://mods/ audio clips (.ogg, .mp3, .wav).");
+                if (!float.IsFinite(sound.Volume) || sound.Volume <= 0f || sound.Volume > 2f)
+                    throw new InvalidDataException($"{entry.Path} ({pair.Key}): Expected sound volume in (0, 2].");
+                if (!float.IsFinite(sound.PitchMin) || !float.IsFinite(sound.PitchMax)
+                    || sound.PitchMin < 0.5f || sound.PitchMax > 2f || sound.PitchMin > sound.PitchMax)
+                    throw new InvalidDataException($"{entry.Path} ({pair.Key}): Expected 0.5 <= pitch_min <= pitch_max <= 2.0.");
+                if (!float.IsFinite(sound.Cooldown) || sound.Cooldown < 0f || sound.Cooldown > 10f)
+                    throw new InvalidDataException($"{entry.Path} ({pair.Key}): Expected sound cooldown in [0, 10].");
+                if (sound.MaxInstances is < 1 or > 16)
+                    throw new InvalidDataException($"{entry.Path} ({pair.Key}): Expected sound max_instances in [1, 16].");
+            }
             if (def is UiIconDef icon)
             {
                 if (icon.Id.StartsWith(DataCategories.BasePrefix, StringComparison.OrdinalIgnoreCase))
@@ -441,6 +462,14 @@ public sealed class ModLoader(IDataFileProvider files)
 
     private static bool IsNamespacedId(string id) =>
         id.Split(':') is [{ Length: > 0 }, { Length: > 0 }] && !id.Any(char.IsWhiteSpace);
+
+    private static bool IsValidAudioPath(string? path) =>
+        !string.IsNullOrWhiteSpace(path)
+        && !path.Contains("..", StringComparison.Ordinal)
+        && (path.StartsWith("res://", StringComparison.Ordinal) || path.StartsWith("user://mods/", StringComparison.Ordinal))
+        && (path.EndsWith(".ogg", StringComparison.OrdinalIgnoreCase)
+            || path.EndsWith(".mp3", StringComparison.OrdinalIgnoreCase)
+            || path.EndsWith(".wav", StringComparison.OrdinalIgnoreCase));
 
     /// <summary>补丁和继承全部展开后再按最终列数转换坐标，避免父图集的索引影响子图集。</summary>
     /// <param name="entry">待解码的图集记录。</param>

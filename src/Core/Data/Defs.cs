@@ -287,9 +287,36 @@ public sealed record SpriteEffectDef : Def
     public required ImmutableList<string> Components { get; init; }
 }
 
+/// <summary>音效定义：支持单音轨或变体池、默认音量增益、音高随机区间、冷却防叠音与并发上限。</summary>
+public sealed record SoundDef : Def
+{
+    public string? Path { get; init; }
+    public ImmutableList<string> Clips { get; init; } = [];
+    public float Volume { get; init; } = 1.0f;
+    public float PitchMin { get; init; } = 1.0f;
+    public float PitchMax { get; init; } = 1.0f;
+    public float Cooldown { get; init; } = 0.04f;
+    public int MaxInstances { get; init; } = 3;
+    public int Priority { get; init; }
+
+    /// <summary>解析有效音频路径列表，优先使用 clips 变体池，否则回退到单个 path。</summary>
+    public IReadOnlyList<string> ResolveClips() =>
+        Clips.Count > 0 ? Clips : (Path is not null ? [Path] : []);
+}
+
+/// <summary>背景音乐定义：支持单曲或曲目轮播列表、默认音量、循环、随机与淡入淡出时长。</summary>
 public sealed record MusicDef : Def
 {
-    public required string Path { get; init; }
+    public string? Path { get; init; }
+    public ImmutableList<string> Tracks { get; init; } = [];
+    public float Volume { get; init; } = 0.55f;
+    public bool Loop { get; init; } = true;
+    public bool Shuffle { get; init; } = true;
+    public float FadeDuration { get; init; } = 0.6f;
+
+    /// <summary>解析有效曲目路径列表，优先使用 tracks 轮播列表，否则回退到单个 path。</summary>
+    public IReadOnlyList<string> ResolveTracks() =>
+        Tracks.Count > 0 ? Tracks : (Path is not null ? [Path] : []);
 }
 
 public sealed record BadgeDef : NamedDef

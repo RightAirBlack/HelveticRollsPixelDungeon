@@ -27,6 +27,12 @@ internal sealed class ScriptGameApi(GameSession session, Action checkBudget)
                 n == Math.Truncate(n) && n is >= int.MinValue and <= int.MaxValue) return (int)n;
             throw new ArgumentException($"Argument {i} to {name} must be an integer.");
         }
+        float Float(int i)
+        {
+            if (i < args.Length && args[i].IsNumber() && args[i].AsNumber() is var n && double.IsFinite(n))
+                return (float)n;
+            throw new ArgumentException($"Argument {i} to {name} must be a finite number.");
+        }
         string Str(int i) => i < args.Length && args[i].IsString() ? args[i].AsString()
             : throw new ArgumentException($"Argument {i} to {name} must be a string.");
         GridPoint Point(int i) => new(Int(i), Int(i + 1));
@@ -95,8 +101,95 @@ internal sealed class ScriptGameApi(GameSession session, Action checkBudget)
                 }
                 return Snapshot(facility is {} f ? new FacilitySnapshotDto(Ids.FacilityId(f), f.Def.Id,
                     f.Position.X, f.Position.Y, f.State, f.IsBlockingMovement, f.IsBlockingVision) : null);
+            case "playSound":
+                return PlaySound(Str(1), args.Length > 2 && args[2].IsString() ? args[2].AsString() : "");
+            case "playMusic":
+                return PlayMusic(Str(1), args.Length > 2 && args[2].IsString() ? args[2].AsString() : "");
+            case "stopMusic":
+                float? stopFade = args.Length > 1 && !args[1].IsNull() && !args[1].IsUndefined()
+                    ? Math.Clamp(Float(1), 0f, 5f) : null;
+                session.Events.Publish(new StopMusicEvent(stopFade));
+                return JsValue.Undefined;
+            case "restoreMusic":
+                float? restoreFade = args.Length > 1 && !args[1].IsNull() && !args[1].IsUndefined()
+                    ? Math.Clamp(Float(1), 0f, 5f) : null;
+                session.Events.Publish(new RestoreMusicEvent(restoreFade));
+                return JsValue.Undefined;
             default: throw new ArgumentException($"Unknown game API: {name}.");
         }
+    }
+
+    private static Dictionary<string, JsonElement>? ParseAudioOptions(string json)
+    {
+        if (string.IsNullOrEmpty(json)) return null;
+        return JsonSerializer.Deserialize<Dictionary<string, JsonElement>>(json)
+            ?? throw new ArgumentException("Audio options must be an object.");
+    }
+
+    private static float ReadFiniteFloat(Dictionary<string, JsonElement> opts, string key, float min, float max)
+    {
+        if (!opts[key].TryGetDouble(out double raw) || !double.IsFinite(raw))
+            throw new ArgumentException($"Audio option '{key}' must be a finite number.");
+        return (float)Math.Clamp(raw, min, max);
+    }
+
+    private bool PlaySound(string soundId, string optsJson)
+    {
+        if (!session.Database.Sounds.TryGet(soundId, out _)) return false;
+        var opts = ParseAudioOptions(optsJson);
+        float volume = 1f;
+        float? pitch = null;
+        float delay = 0f;
+        GridPoint? pos = null;
+
+        if (opts != null)
+        {
+            if (opts.ContainsKey("volume")) volume = ReadFiniteFloat(opts, "volume", 0.01f, 2f);
+            if (opts.ContainsKey("pitch")) pitch = ReadFiniteFloat(opts, "pitch", 0.5f, 2f);
+            if (opts.ContainsKey("delay")) delay = ReadFiniteFloat(opts, "delay", 0f, 2f);
+            bool hasX = opts.ContainsKey("x");
+            bool hasY = opts.ContainsKey("y");
+            if (hasX != hasY)
+                throw new ArgumentException("Audio options 'x' and 'y' must be provided together.");
+            if (hasX)
+            {
+                if (!opts["x"].TryGetInt32(out int x) || !opts["y"].TryGetInt32(out int y))
+                    throw new ArgumentException("Audio options 'x' and 'y' must be integers.");
+                var candidate = new GridPoint(x, y);
+                if (Hero == null || !session.Map.Contains(candidate)) return false;
+                pos = candidate;
+            }
+        }
+
+        session.Events.Publish(new PlaySoundEvent(soundId, volume, pitch, delay, pos));
+        return true;
+    }
+
+    private bool PlayMusic(string musicId, string optsJson)
+    {
+        if (!session.Database.Music.TryGet(musicId, out _)) return false;
+        var opts = ParseAudioOptions(optsJson);
+        float volume = 1f;
+        float? fade = null;
+        bool? loop = null;
+
+        if (opts != null)
+        {
+            if (opts.ContainsKey("volume")) volume = ReadFiniteFloat(opts, "volume", 0.01f, 2f);
+            if (opts.ContainsKey("fade")) fade = ReadFiniteFloat(opts, "fade", 0f, 5f);
+            if (opts.TryGetValue("loop", out var loopVal))
+            {
+                loop = loopVal.ValueKind switch
+                {
+                    JsonValueKind.True => true,
+                    JsonValueKind.False => false,
+                    _ => throw new ArgumentException("Audio option 'loop' must be a boolean.")
+                };
+            }
+        }
+
+        session.Events.Publish(new PlayMusicEvent(musicId, volume, fade, loop));
+        return true;
     }
 
     private static string Snapshot(object? value) => JsonSerializer.Serialize(value, Json);

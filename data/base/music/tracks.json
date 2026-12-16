@@ -122,5 +122,54 @@
   {
     "id": "base:theme_finale",
     "path": "res://assets/music/theme_finale.ogg"
+  },
+  {
+    "id": "base:menu_theme",
+    "tracks": [
+      "res://assets/music/theme_1.ogg",
+      "res://assets/music/theme_2.ogg"
+    ],
+    "volume": 0.5,
+    "shuffle": true
+  },
+  {
+    "id": "base:sewers_bgm",
+    "tracks": [
+      "res://assets/music/sewers_1.ogg",
+      "res://assets/music/sewers_2.ogg",
+      "res://assets/music/sewers_3.ogg"
+    ]
+  },
+  {
+    "id": "base:prison_bgm",
+    "tracks": [
+      "res://assets/music/prison_1.ogg",
+      "res://assets/music/prison_2.ogg",
+      "res://assets/music/prison_3.ogg"
+    ]
+  },
+  {
+    "id": "base:caves_bgm",
+    "tracks": [
+      "res://assets/music/caves_1.ogg",
+      "res://assets/music/caves_2.ogg",
+      "res://assets/music/caves_3.ogg"
+    ]
+  },
+  {
+    "id": "base:city_bgm",
+    "tracks": [
+      "res://assets/music/city_1.ogg",
+      "res://assets/music/city_2.ogg",
+      "res://assets/music/city_3.ogg"
+    ]
+  },
+  {
+    "id": "base:halls_bgm",
+    "tracks": [
+      "res://assets/music/halls_1.ogg",
+      "res://assets/music/halls_2.ogg",
+      "res://assets/music/halls_3.ogg"
+    ]
   }
 ]

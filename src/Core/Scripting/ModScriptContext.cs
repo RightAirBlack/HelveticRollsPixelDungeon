@@ -94,7 +94,8 @@ internal sealed class ModScriptContext : IDisposable
         (call, register) => {
             const {freeze, keys, create, defineProperty} = Object;
             const {parse, stringify} = JSON;
-            const {isFinite} = Number, {min, max, trunc} = Math;
+            const {isFinite, isSafeInteger} = Number, {min, max, trunc, imul} = Math;
+            const {isArray} = Array;
             function readonly(value) {
                 if (value !== null && typeof value === 'object') {
                     const names = keys(value);
@@ -109,6 +110,20 @@ internal sealed class ModScriptContext : IDisposable
             for (const name of ['dealDamage','heal','applyBuff','spawnMob','giveItem','log','randomInt'])
                 game[name] = (...args) => call(name, ...args);
             game.logKey = (key, args = {}) => call('logKey', key, stringify(args));
+            function checkAudioOpts(opts) {
+                if (opts != null && (typeof opts !== 'object' || isArray(opts)))
+                    throw new TypeError('Audio options must be an object.');
+            }
+            game.playSound = (id, opts) => {
+                checkAudioOpts(opts);
+                return call('playSound', id, opts == null ? '' : stringify(opts));
+            };
+            game.playMusic = (id, opts) => {
+                checkAudioOpts(opts);
+                return call('playMusic', id, opts == null ? '' : stringify(opts));
+            };
+            game.stopMusic = fadeSec => fadeSec === undefined ? call('stopMusic') : call('stopMusic', fadeSec);
+            game.restoreMusic = fadeSec => fadeSec === undefined ? call('restoreMusic') : call('restoreMusic', fadeSec);
 
             function bind(kind, id, methods) {
                 if (methods == null || typeof methods !== 'object') throw new TypeError('Expected a behavior object');
@@ -126,9 +141,6 @@ internal sealed class ModScriptContext : IDisposable
             mod.registerMobBehavior = (id, b) => bind('mob', id, b);
             mod.registerBuffBehavior = (id, b) => bind('buff', id, b);
             mod.registerFacilityBehavior = (id, b) => bind('facility', id, b);
-            const {imul} = Math;
-            const {isSafeInteger} = Number;
-            const {isArray} = Array;
             mod.registerRoomPainter = (id, fn) => {
                 if (typeof fn !== 'function') throw new TypeError('Expected a room painter function');
                 register('room', id, (_, json) => {
