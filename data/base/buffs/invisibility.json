@@ -1,12 +1,13 @@
 {
   "id": "base:invisibility",
-  "name_key": "buffs.invisibility.name",
-  "description_key": "buffs.invisibility.description",
-  "default_duration": 8,
-  "is_negative": false,
   "tags": [
     "invisible"
   ],
-  "behaviors": [],
-  "icon_key": "base:invisibility"
+  "description": {
+    "name_key": "buffs.invisibility.name",
+    "description_key": "buffs.invisibility.description",
+    "icon_key": "base:invisibility",
+    "is_negative": false,
+    "default_duration": 8
+  }
 }

@@ -1,27 +1,27 @@
 {
   "id": "base:stone_blink",
-  "name_key": "items.stone_blink.name",
-  "description_key": "items.stone_blink.description",
-  "category": "stone",
-  "subcategory": "stone",
-  "default_action": "throw",
-  "aspects": {
-    "inorganic": 2
+  "description": {
+    "name_key": "items.stone_blink.name",
+    "description_key": "items.stone_blink.description",
+    "category": "stone",
+    "subcategory": "stone",
+    "default_action": "throw",
+    "sprite_sheet_id": "base:items_sheet",
+    "icon_key": "base:stone_blink",
+    "identified": true,
+    "stackable": true
   },
-  "sprite_sheet_id": "base:items_sheet",
-  "icon_key": "base:stone_blink",
-  "stackable": true,
-  "identified": true,
-  "behaviors": [
-    {
-      "behavior_id": "blink",
-      "trigger": "shatter",
-      "params": {}
+  "components": {
+    "base:item_stats": {
+      "aspects": {
+        "inorganic": 2
+      }
     },
-    {
-      "behavior_id": "blink",
-      "trigger": "throw_hit",
-      "params": {}
+    "base:blink": {
+      "triggers": [
+        "shatter",
+        "throw_hit"
+      ]
     }
-  ]
+  }
 }

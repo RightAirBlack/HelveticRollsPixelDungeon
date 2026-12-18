@@ -1,27 +1,27 @@
 {
   "id": "base:phase_shift",
-  "name_key": "items.phase_shift.name",
-  "description_key": "items.phase_shift.description",
-  "category": "spell",
-  "subcategory": "spell",
-  "default_action": "throw",
-  "aspects": {
-    "inorganic": 2
+  "description": {
+    "name_key": "items.phase_shift.name",
+    "description_key": "items.phase_shift.description",
+    "category": "spell",
+    "subcategory": "spell",
+    "default_action": "throw",
+    "sprite_sheet_id": "base:items_sheet",
+    "icon_key": "base:phase_shift",
+    "identified": true,
+    "stackable": true
   },
-  "sprite_sheet_id": "base:items_sheet",
-  "icon_key": "base:phase_shift",
-  "stackable": true,
-  "identified": true,
-  "behaviors": [
-    {
-      "behavior_id": "phase_shift",
-      "trigger": "shatter",
-      "params": {}
+  "components": {
+    "base:item_stats": {
+      "aspects": {
+        "inorganic": 2
+      }
     },
-    {
-      "behavior_id": "phase_shift",
-      "trigger": "throw_hit",
-      "params": {}
+    "base:phase_shift": {
+      "triggers": [
+        "shatter",
+        "throw_hit"
+      ]
     }
-  ]
+  }
 }

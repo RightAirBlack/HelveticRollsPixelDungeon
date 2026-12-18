@@ -1,31 +1,32 @@
 {
   "id": "base:throwing_stone",
-  "name_key": "items.throwing_stone.name",
-  "description_key": "items.throwing_stone.description",
-  "category": "missile",
-  "identified": true,
-  "stackable": true,
-  "behaviors": [
-    {
-      "behavior_id": "throw_damage",
-      "trigger": "throw_hit",
-      "params": {
-        "min": 2,
-        "max": 5
-      }
-    }
-  ],
-  "sprite_sheet_id": "base:items_sheet",
-  "icon_key": "base:throwing_stone",
-  "subcategory": "thrown",
-  "default_action": "throw",
-  "aspects": {
-    "inorganic": 2
+  "description": {
+    "name_key": "items.throwing_stone.name",
+    "description_key": "items.throwing_stone.description",
+    "category": "missile",
+    "subcategory": "thrown",
+    "default_action": "throw",
+    "sprite_sheet_id": "base:items_sheet",
+    "icon_key": "base:throwing_stone",
+    "identified": true,
+    "stackable": true,
+    "strength_requirement": 10,
+    "tier": 1,
+    "base_durability": 7
   },
-  "tier": 1,
-  "base_durability": 7,
-  "strength_requirement": 10,
-  "extra": {
-    "sticky": false
+  "components": {
+    "base:item_stats": {
+      "aspects": {
+        "inorganic": 2
+      },
+      "extra": {
+        "sticky": false
+      }
+    },
+    "base:throw_damage": {
+      "min": 2,
+      "max": 5,
+      "trigger": "throw_hit"
+    }
   }
 }

@@ -1,27 +1,28 @@
 {
   "id": "base:chargrilled_meat",
-  "name_key": "items.chargrilled_meat.name",
-  "description_key": "items.chargrilled_meat.description",
-  "category": "food",
-  "subcategory": "food",
-  "default_action": "eat",
-  "aspects": {
-    "fiery": 1
-  },
-  "sprite_sheet_id": "base:items_sheet",
-  "icon_key": "base:chargrilled_meat",
-  "stackable": true,
-  "identified": true,
   "tags": [
     "meat"
   ],
-  "behaviors": [
-    {
-      "behavior_id": "restore_hunger",
-      "trigger": "use",
-      "params": {
-        "amount": 160
+  "description": {
+    "name_key": "items.chargrilled_meat.name",
+    "description_key": "items.chargrilled_meat.description",
+    "category": "food",
+    "subcategory": "food",
+    "default_action": "eat",
+    "sprite_sheet_id": "base:items_sheet",
+    "icon_key": "base:chargrilled_meat",
+    "identified": true,
+    "stackable": true
+  },
+  "components": {
+    "base:item_stats": {
+      "aspects": {
+        "fiery": 1
       }
+    },
+    "base:restore_hunger": {
+      "amount": 160,
+      "trigger": "use"
     }
-  ]
+  }
 }

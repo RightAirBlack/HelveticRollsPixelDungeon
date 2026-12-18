@@ -1,17 +1,23 @@
 {
   "id": "base:broken_seal",
-  "name_key": "items.broken_seal.name",
-  "description_key": "items.broken_seal.description",
-  "category": "misc_equipment",
-  "subcategory": "misc_equipment",
-  "aspects": {
-    "steel": 1
+  "description": {
+    "name_key": "items.broken_seal.name",
+    "description_key": "items.broken_seal.description",
+    "category": "misc_equipment",
+    "subcategory": "misc_equipment",
+    "sprite_sheet_id": "base:items_sheet",
+    "icon_key": "base:broken_seal",
+    "identified": true,
+    "equip_slot": "Misc"
   },
-  "sprite_sheet_id": "base:items_sheet",
-  "icon_key": "base:broken_seal",
-  "equip_slot": "Misc",
-  "identified": true,
-  "stat_bonuses": {
-    "base:defense_max": 1
+  "components": {
+    "base:item_stats": {
+      "aspects": {
+        "steel": 1
+      },
+      "stat_bonuses": {
+        "base:defense_max": 1
+      }
+    }
   }
 }

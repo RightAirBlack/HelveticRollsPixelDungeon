@@ -1,16 +1,18 @@
 {
   "id": "base:dev_stats",
-  "name_key": "items.dev_stats.name",
-  "description_key": "items.dev_stats.description",
-  "category": "developer_tool",
   "tags": [
     "developer"
   ],
-  "sprite_sheet_id": "base:items_sheet",
-  "icon_key": "base:dev_stats",
-  "identified": true,
-  "can_drop": false,
-  "can_throw": false,
-  "can_sell": false,
-  "default_action": "use"
+  "description": {
+    "name_key": "items.dev_stats.name",
+    "description_key": "items.dev_stats.description",
+    "category": "developer_tool",
+    "default_action": "use",
+    "sprite_sheet_id": "base:items_sheet",
+    "icon_key": "base:dev_stats",
+    "can_drop": false,
+    "can_throw": false,
+    "can_sell": false,
+    "identified": true
+  }
 }

@@ -29,7 +29,7 @@ public sealed partial class GameSession
             RoomLockKind.Iron => TerrainType.ClosedDoor,
             _ => TerrainType.OpenDoor
         };
-        Events.Publish(new LockOpenedEvent(gate.Door));
+        GameplayEvents.Publish(new LockOpenedEvent(gate.Door));
         return true;
     }
 

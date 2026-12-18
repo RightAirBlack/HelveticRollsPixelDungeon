@@ -1,45 +1,38 @@
 {
   "id": "base:guard",
-  "name_key": "mobs.guard.name",
-  "description_key": "mobs.guard.description",
-  "base_stats": {
-    "base:max_hp": 40,
-    "base:hp": 40,
-    "base:accuracy": 12,
-    "base:evasion": 10,
-    "base:attack_min": 4,
-    "base:attack_max": 12,
-    "base:defense_min": 0,
-    "base:defense_max": 7,
-    "base:move_speed": 1,
-    "base:attack_speed": 1,
-    "base:view_distance": 8
+  "description": {
+    "name_key": "mobs.guard.name",
+    "description_key": "mobs.guard.description",
+    "sprite_sheet_id": "base:guard_sprite",
+    "ai_type": "Sleeping"
   },
-  "ai_type": "Sleeping",
-  "experience": 7,
-  "max_experience_level": 14,
-  "loot_table_id": "base:guard_drops",
-  "behaviors": [
-    {
-      "behavior_id": "ai_sleeping",
-      "trigger": "turn"
+  "components": {
+    "base:stats": {
+      "base": {
+        "base:max_hp": 40,
+        "base:hp": 40,
+        "base:accuracy": 12,
+        "base:evasion": 10,
+        "base:attack_min": 4,
+        "base:attack_max": 12,
+        "base:defense_min": 0,
+        "base:defense_max": 7,
+        "base:move_speed": 1,
+        "base:attack_speed": 1,
+        "base:view_distance": 8
+      }
     },
-    {
-      "behavior_id": "ai_wandering",
-      "trigger": "turn"
+    "base:experience_reward": {
+      "amount": 7,
+      "max_level": 14
     },
-    {
-      "behavior_id": "chain_pull",
-      "trigger": "turn"
+    "base:loot_table": {
+      "table_id": "base:guard_drops"
     },
-    {
-      "behavior_id": "ai_fleeing",
-      "trigger": "turn"
-    },
-    {
-      "behavior_id": "ai_hunting",
-      "trigger": "turn"
-    }
-  ],
-  "sprite_sheet_id": "base:guard_sprite"
+    "base:ai_sleeping": {},
+    "base:ai_wandering": {},
+    "base:chain_pull": {},
+    "base:ai_fleeing": {},
+    "base:ai_hunting": {}
+  }
 }

@@ -1,32 +1,31 @@
 {
   "id": "base:frozen_carpaccio",
-  "name_key": "items.frozen_carpaccio.name",
-  "description_key": "items.frozen_carpaccio.description",
-  "category": "food",
-  "subcategory": "food",
-  "default_action": "eat",
-  "aspects": {
-    "icy": 1
-  },
-  "sprite_sheet_id": "base:items_sheet",
-  "icon_key": "base:frozen_carpaccio",
-  "stackable": true,
-  "identified": true,
   "tags": [
     "meat"
   ],
-  "behaviors": [
-    {
-      "behavior_id": "restore_hunger",
-      "trigger": "use",
-      "params": {
-        "amount": 150
+  "description": {
+    "name_key": "items.frozen_carpaccio.name",
+    "description_key": "items.frozen_carpaccio.description",
+    "category": "food",
+    "subcategory": "food",
+    "default_action": "eat",
+    "sprite_sheet_id": "base:items_sheet",
+    "icon_key": "base:frozen_carpaccio",
+    "identified": true,
+    "stackable": true
+  },
+  "components": {
+    "base:item_stats": {
+      "aspects": {
+        "icy": 1
       }
     },
-    {
-      "behavior_id": "carpaccio_effect",
-      "trigger": "use",
-      "params": {}
+    "base:restore_hunger": {
+      "amount": 150,
+      "trigger": "use"
+    },
+    "base:carpaccio_effect": {
+      "trigger": "use"
     }
-  ]
+  }
 }

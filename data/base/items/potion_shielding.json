@@ -1,26 +1,27 @@
 {
   "id": "base:potion_shielding",
-  "name_key": "items.potion_shielding.name",
-  "description_key": "items.potion_shielding.description",
-  "category": "potion",
-  "subcategory": "exotic_potion",
-  "default_action": "drink",
-  "aspects": {
-    "glass": 1
+  "description": {
+    "name_key": "items.potion_shielding.name",
+    "description_key": "items.potion_shielding.description",
+    "category": "potion",
+    "subcategory": "exotic_potion",
+    "default_action": "drink",
+    "sprite_sheet_id": "base:items_sheet",
+    "icon_key": "base:potion_shielding",
+    "corner_icon_key": "base:potion_shielding",
+    "identifiable": true,
+    "identification_base_id": "base:potion_healing",
+    "stackable": true
   },
-  "sprite_sheet_id": "base:items_sheet",
-  "icon_key": "base:potion_shielding",
-  "stackable": true,
-  "identifiable": true,
-  "identification_base_id": "base:potion_healing",
-  "behaviors": [
-    {
-      "behavior_id": "apply_buff_on_use",
-      "trigger": "use",
-      "params": {
-        "buff_id": "base:shield"
+  "components": {
+    "base:item_stats": {
+      "aspects": {
+        "glass": 1
       }
+    },
+    "base:apply_buff_on_use": {
+      "buff_id": "base:shield",
+      "trigger": "use"
     }
-  ],
-  "corner_icon_key": "base:potion_shielding"
+  }
 }

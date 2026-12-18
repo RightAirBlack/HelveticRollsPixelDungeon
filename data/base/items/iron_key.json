@@ -1,11 +1,13 @@
 {
   "id": "base:iron_key",
-  "name_key": "items.iron_key.name",
-  "description_key": "items.iron_key.description",
-  "category": "misc_consumable",
-  "subcategory": "misc_consumable",
-  "sprite_sheet_id": "base:items_sheet",
-  "icon_key": "base:iron_key",
-  "identified": true,
-  "stackable": true
+  "description": {
+    "name_key": "items.iron_key.name",
+    "description_key": "items.iron_key.description",
+    "category": "misc_consumable",
+    "subcategory": "misc_consumable",
+    "sprite_sheet_id": "base:items_sheet",
+    "icon_key": "base:iron_key",
+    "identified": true,
+    "stackable": true
+  }
 }

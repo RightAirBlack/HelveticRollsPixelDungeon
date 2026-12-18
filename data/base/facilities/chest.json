@@ -1,16 +1,30 @@
 {
   "id": "base:chest",
-  "name_key": "facilities.chest.name",
-  "description_key": "facilities.chest.description",
-  "is_interactable": true,
-  "blocks_movement": true,
-  "blocks_vision": false,
-  "sprite_id": "base:chests",
-  "default_state": "closed",
-  "default_frame": "base:chest",
-  "states": {
-    "remains": { "frame": "base:remains" },
-    "locked": { "frame": "base:locked_chest" },
-    "crystal": { "frame": "base:crystal_chest" }
+  "description": {
+    "name_key": "facilities.chest.name",
+    "description_key": "facilities.chest.description",
+    "blocks_movement": true,
+    "blocks_vision": false,
+    "is_interactable": true,
+    "sprite_id": "base:chests",
+    "default_frame": "base:chest",
+    "default_state": "closed"
+  },
+  "component_groups": {
+    "remains": {
+      "base:facility_state": {
+        "frame": "base:remains"
+      }
+    },
+    "locked": {
+      "base:facility_state": {
+        "frame": "base:locked_chest"
+      }
+    },
+    "crystal": {
+      "base:facility_state": {
+        "frame": "base:crystal_chest"
+      }
+    }
   }
 }

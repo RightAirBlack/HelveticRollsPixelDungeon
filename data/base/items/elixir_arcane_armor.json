@@ -1,24 +1,25 @@
 {
   "id": "base:elixir_arcane_armor",
-  "name_key": "items.elixir_arcane_armor.name",
-  "description_key": "items.elixir_arcane_armor.description",
-  "category": "potion",
-  "subcategory": "brew_elixir",
-  "default_action": "drink",
-  "aspects": {
-    "glass": 1
+  "description": {
+    "name_key": "items.elixir_arcane_armor.name",
+    "description_key": "items.elixir_arcane_armor.description",
+    "category": "potion",
+    "subcategory": "brew_elixir",
+    "default_action": "drink",
+    "sprite_sheet_id": "base:items_sheet",
+    "icon_key": "base:elixir_arcane_armor",
+    "identified": true,
+    "stackable": true
   },
-  "sprite_sheet_id": "base:items_sheet",
-  "icon_key": "base:elixir_arcane_armor",
-  "stackable": true,
-  "identified": true,
-  "behaviors": [
-    {
-      "behavior_id": "apply_buff_on_use",
-      "trigger": "use",
-      "params": {
-        "buff_id": "base:arcane_armor"
+  "components": {
+    "base:item_stats": {
+      "aspects": {
+        "glass": 1
       }
+    },
+    "base:apply_buff_on_use": {
+      "buff_id": "base:arcane_armor",
+      "trigger": "use"
     }
-  ]
+  }
 }

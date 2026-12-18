@@ -4,7 +4,7 @@
 
 工作区内有两个可独立安装的示例。把对应文件夹复制到主菜单「模组管理」页面底部显示的目录，确保每个文件夹的第一层有 `mod.json`。重新进入管理页，启用后选择「保存并应用」。
 
-- [例子装备包](../examples/mods/example_equipment/) 的 `items/` 用 `copy_from` 继承基础装备。启用后新建战士，背包里会有例子剑、例子枪和例子法杖。旧存档不会补发。示例的 `heroes/warrior.json` 会整体替换初始背包数组，多个包修改该数组时，以最后加载的包为准。
+- [例子装备包](../examples/mods/example_equipment/) 的 `items/` 用 `copy_from` 继承基础装备。启用后新建战士，背包里会有例子剑、例子枪和例子法杖。旧存档不会补发。示例的 `heroes/warrior.json` 通过补丁修改 `components.base:starting_loadout.inventory`，多个包同时补丁该数组时，以最后加载的包为准。
 - [房间示例](../examples/mods/example_rooms/) 演示普通房、上锁特殊房与纯 JSON 隐藏房。详见[房间定义与 JS 画笔](room_modding.md)。
 
 ---
@@ -77,6 +77,18 @@ user://mods/my_awesome_mod/
 
 物品默认先显示放下、扔出，再显示专属动作。`can_throw: false` 单独移除扔出，`can_drop: false` 同时移除两者。整袋操作会检查袋内成员的对应限制。`default_action` 仍单独决定默认动作和快捷栏用途。
 
+### 2.2 五段式实体 JSON 架构（heroes / mobs / items / buffs / facilities / enchantments）
+
+全部实体定义统一采用五段式结构（`EntityDef`）：
+
+1. **顶层头信息**：`id`、`copy_from`、`abstract`、`merge_mode`、`tags`
+2. **`description`**：纯静态元数据与 UI 展示属性（如 `name_key`、`description_key`、`category`、`ai_type`、`blocks_movement` 等）
+3. **`components`**：`map[component_id -> config]`。所有组件 ID 须使用 `命名空间:本地名`；在 `copy_from` 或 `merge_mode: "patch"` 中将某组件键设为 `null` 可移除继承/原有的组件
+4. **`component_groups`**：`map[group_id -> map[component_id -> config]]`。激活组（`active_groups`）按顺序叠加在 `components` 之上，移除某组后自动无损回退到底层配置；组内将某个组件设为 `null` 可在激活该组期间临时屏蔽该组件
+5. **`events`**：`map[event_id -> response]`，纯状态机编排节点，支持增删组件组（`add`/`remove`）、顺序执行（`sequence`）、加权随机（`randomize`）、触发子事件（`trigger`）、向外派发自定义玩法事件（`emit`）与轻量提示（`play_sound`、`log`）
+
+> 组件在代码中保持**无状态**（只读生效配置）；需要跨回合/跨楼层保留的运行时状态统一存入实体黑板 `EntityBlackboard`（支持 `bool` / 有限数字 / `string` 标量）、`StatSet` 或 `Buff`。
+
 ## 3. 数据模块与高清贴图缩放
 
 ### 3.1 高清贴图与分辨率无关缩放（`sprites/*.json`）
@@ -108,7 +120,7 @@ Mod 可以在 `sprites/*.json` 中为已有格子添加自己的帧名，物品�
 所有包含 `frames` 命名帧表的图集都必须声明或继承 `frame_columns`。列数取贴图宽度除以单帧宽度的整数部分，右侧留白不足一格时舍去。单格图集也要写 `"frame_columns": 1`，帧坐标为 `[0, 0]`。加载器在合并补丁与继承后将坐标转换为 `y * frame_columns + x`。旧的短帧名和单个整数坐标不再接受。
 
 - 角色预览优先取 `base:idle`。动画名称仍为 `idle`，`animations.idle.frames` 保留整数播放序列。缺少待机命名帧时使用待机动画首帧。
-- 设施的 `default_frame` 和 `states.*.frame` 使用完整帧 ID，例如 `base:open`。状态名仍为 `open`。
+- 设施的 `default_frame` 和 `component_groups.<state>.base:facility_state.frame` 使用完整帧 ID，例如 `base:open`。状态名仍为 `open`。
 - 物品的 `corner_icon_key` 指定角标帧，例如 `base:potion_healing`。`corner_sprite_sheet_id` 默认为 `base:item_icons_sheet`。
 - `base:items_sheet` 的 `appearance_pools` 按 `potion`、`scroll`、`ring` 列出可随机分配的命名帧。每种普通药水或卷轴需要一个独立外观，译名键为 `appearance.<完整帧名>`。物品的 `icon_key` 保留给图鉴等固定预览。
 - 合剂或秘卷设置 `identifiable: true`，用 `identification_base_id` 引用普通款。两者共用鉴定进度，特殊款使用普通款外观帧名加 `_exotic` 的帧及译名。英雄的 `starting_known_items` 指定新局已知的物品 ID，不会向背包发放物品。
@@ -153,7 +165,7 @@ Mod 可以在 `sprites/*.json` 中为已有格子添加自己的帧名，物品�
 区域的 `next_region_id` 指向下一区域，其 `min_depth` 应等于本区 `max_depth + 1`。末区省略该字段，从末层出口下楼即胜利。每个普通层都要有对应的 `extra.mob_counts`、`extra.item_counts` 和可用的怪物生成条目。
 
 ### 3.2 `Facility` 不可移动立体设施（`facilities/*.json`）
-将雕像、门、高草、路障、展示台等抽象为 `FacilityDef`（支持多 `states` 切换通行性与遮挡视野，如开关门、踩平高草），与怪物、英雄共同进入 Godot `YSort` 层自动排序。
+将雕像、门、高草、路障、展示台等抽象为 `FacilityDef`，利用 `component_groups.<state>.base:facility_state` 在不同状态间切换贴图帧、通行性与视野遮挡（如开关门、踩平高草），与怪物、英雄共同进入 Godot `YSort` 层自动排序。
 
 ---
 
@@ -273,49 +285,35 @@ Mod 可以在 `sprites/*.json` 中为已有格子添加自己的帧名，物品�
 
 ---
 
-## 5. 内置 `behavior_id` 清单
+## 5. 内置 `component_id` 清单（`base:*`）
 
-| 类别 | `behavior_id` | 常用 `params` 参数 | 说明 |
+| 类别 | `component_id` | 常用配置字段 | 说明 |
 | --- | --- | --- | --- |
-| 英雄初始化 | `warrior_rules` | `capacity`, `xp_base`, `xp_per_level`, `level_heal`, `hungry_at`, `starving_at`, `hunger_per_time`, `hungry_buff_id`, `starving_buff_id`, `natural_buff_id` | 两档饥饿效果使用不同 ID，省略 `hungry_buff_id` 时沿用 `base:hungry` |
-| 物品使用 | `heal_hp` | `amount` | 立即治疗固定生命 |
-| 物品使用 | `restore_hunger` | `amount` | 恢复饱食度 |
-| 物品使用 | `upgrade_equipment` | `amount` | 升级目标武器/护甲 |
-| 物品使用 | `identify_item` | `{}` | 鉴定目标物品 |
-| 物品使用 | `apply_buff_on_use` | `buff_id` | 施加指定 Buff |
-| 物品使用 | `increase_stat` | `stat_id`, `amount` | 永久增加指定属性 |
-| 投掷命中 | `throw_damage` | `min`, `max` | 投掷命中敌人造成伤害 |
-| 怪物 AI | `ai_sleeping` | `wake_cost`, `distance_factor` | 默认醒来耗时 1，距离系数 1。负面状态也能唤醒 |
-| 怪物 AI | `ai_wandering` | `distance_factor` | 默认距离系数 0.5，察觉敌人后继续执行后续行为 |
-| 怪物 AI | `ai_hunting` | `attack_range` | 默认近战 1 格，超过 1 格还需双向射线畅通 |
-| 怪物 AI | `ai_fleeing` 或 `ai_flee_low_hp` | `flee_fraction`, `escape_distance` | 默认仅受恐惧驱动。追猎时可按血量比例逃跑，失去视野后的脱离阈值默认 6 |
-| 怪物 AI | `ai_passive` | `wake_on_damage` | 默认不还击，设为 true 后受伤可进入追猎 |
-| 怪物 AI | `water_heal` | `water_heal` | 水中每次行动前回血，不占行动 |
-| 怪物 AI | `goo_pump_charge` | 见 `data/base/mobs/goo.json` | 近身概率蓄力，失去目标或超出范围会取消 |
-| 怪物受击/命中 | `chance_apply_buff_on_hit` | `chance`, `buff_id` | 命中概率附加 Buff |
-| 怪物受击/命中 | `split_on_hit` | `min_hp`, `chance` | 受物理伤害后分裂出同种怪物 |
-| Buff 效果 | `ooze_dot` | `damage` | 渗液腐蚀，入水立即清除 |
-| Buff 效果 | `bleeding_dot` | `initial`, `decay` | 流血伤害逐回合递减 |
-| Buff 效果 | `starving_dot` | `interval`, `damage` | 饥饿掉血 |
-| Buff 效果 | `regeneration` | `interval`, `amount`, `blocked_by_tag` | 自然恢复生命 |
+| 数据组件 | `base:stats` / `base:per_level_stats` / `base:starting_loadout` / `base:experience_reward` / `base:loot_table` / `base:item_stats` / `base:bag` / `base:stat_modifiers` / `base:halo` / `base:facility_state` | 各对应静态数值表 | 挂载后由 `EntityDef` 与各系统读取；可在 `patch` 中精准覆盖子字段 |
+| 内建规则与传感器 | `base:warrior_rules`、`base:wading_tracker`、`base:frozen_shatter`、`base:damage_sensor`、`base:hp_threshold_sensor`、`base:terrain_sensor`、`base:turn_sensor`、`base:interact_sensor` | `event`、`fraction`、`mode`、`min_damage`、`damage_types`、`terrain` | 传感器收到对应玩法事件后向宿主 `ComponentHost` 触发状态机 `events` |
+| 物品使用 | `base:heal_hp`、`base:restore_hunger`、`base:upgrade_equipment`、`base:identify_item`、`base:apply_buff_on_use`、`base:increase_stat` | `trigger` / `triggers`、`amount`、`buff_id`、`stat_id` / `bonuses` | 投掷物与药水常用 `"triggers": ["shatter", "throw_hit"]` 合并多种触发时机 |
+| 投掷命中 | `base:throw_damage` | `min`、`max`、`trigger: "throw_hit"` | 投掷命中敌人造成伤害 |
+| 怪物 AI | `base:ai_sleeping`、`base:ai_wandering`、`base:ai_hunting`、`base:ai_fleeing` / `base:ai_flee_low_hp`、`base:ai_passive` | `wake_cost`、`distance_factor`、`attack_range`、`flee_fraction`、`escape_distance`、`wake_on_damage` | 按优先级执行 AI 行动；`base:ai_passive` 设 `wake_on_damage: true` 可受伤还击 |
+| 怪物特技 | `base:water_heal`、`base:goo_pump_charge`、`base:chance_apply_buff_on_hit`、`base:split_on_hit`、`base:raise_skeleton`、`base:escape_with_loot`、`base:drop_exit_key` | 见 `data/base/mobs/*.json` | 支持在同一无状态组件上同时承接 `turn`/`hit`/`damaged`/`death` |
+| Buff 效果 | `base:ooze_dot`、`base:bleeding_dot`、`base:burning_dot`、`base:poison_dot`、`base:starving_dot`、`base:regeneration`、`base:frozen` 等 | `damage`、`interval`、`amount`、`blocked_by_tag` | 周期 Tick 与地形交互 |
 
 ### 怪物的初始状态和行动顺序
 
-`ai_type` 决定出生状态，可选 `Sleeping`（默认）、`Wandering`、`Hunting`、`Fleeing` 和 `Passive`。每次行动按数组顺序处理 `turn` 行为，直到有行为消耗行动。先放回血等维护行为，再放逃跑、睡眠和游荡，最后放特殊攻击和常规追猎。被动怪若需要反击，应在追猎前绑定 `ai_passive`，并开启 `wake_on_damage`。
+`description.ai_type` 决定出生状态，可选 `Sleeping`（默认）、`Wandering`、`Hunting`、`Fleeing` 和 `Passive`。
 
-例如在 Mod 的 `mobs/rat.json` 中让老鼠更警觉，并在剩余生命不超过四分之一时逃跑。补丁会替换整个 `behaviors` 数组，修改带有特殊技能的怪物时也要保留相应绑定。
+例如在 Mod 的 `mobs/rat.json` 中让老鼠更警觉，并在剩余生命不超过四分之一时逃跑（也可以直接对单条组件做增量 patch，不需要重抄整张列表）：
 
 ```json
 {
   "id": "base:marsupial_rat",
   "merge_mode": "patch",
-  "ai_type": "Sleeping",
-  "behaviors": [
-    { "behavior_id": "ai_fleeing", "trigger": "turn", "params": { "flee_fraction": 0.25, "escape_distance": 6 } },
-    { "behavior_id": "ai_sleeping", "trigger": "turn", "params": { "distance_factor": 0.75, "wake_cost": 1 } },
-    { "behavior_id": "ai_wandering", "trigger": "turn", "params": { "distance_factor": 0.5 } },
-    { "behavior_id": "ai_hunting", "trigger": "turn", "params": { "attack_range": 1 } }
-  ]
+  "description": { "ai_type": "Sleeping" },
+  "components": {
+    "base:ai_flee_low_hp": { "flee_fraction": 0.25, "escape_distance": 6 },
+    "base:ai_sleeping": { "distance_factor": 0.75, "wake_cost": 1 },
+    "base:ai_wandering": { "distance_factor": 0.5 },
+    "base:ai_hunting": { "attack_range": 1 }
+  }
 }
 ```
 
@@ -331,54 +329,72 @@ Mod 可以在 `sprites/*.json` 中为已有格子添加自己的帧名，物品�
 
 ### 6.1 沙箱安全红线
 1. **每个 Mod 拥有独立 `Jint.Engine`**：全局变量与原型链互不污染。
-2. **禁止 CLR 反射与文件访问**：禁止调用任何 `.NET` / `System.*` 类型；`Strict(true)`、单次调用限制 **250 ms 超时 / 50,000 条语句 / 64 层递归 / 16 MiB 内存**。
-3. **纯 DTO / 整型 ID 边界**：引擎层与表现层严禁传递 `Godot.Node` 或 C# 可变领域对象，JS 仅通过整型的 `actorId`/`facilityId` 与冻结的 DTO 快照和 `game.*` 交互。
-4. **容错隔离**：运行时脚本异常或超时将被捕获并记录到 `ModScriptHost.Diagnostics`，不会崩溃主游戏循环。
+2. **禁止 CLR 反射与文件访问**：禁止调用任何 `.NET` / `System.*` 类型；`Strict(true)`、单次调用限制 **250 ms 超时 / 50,000 条语句 / 64 层递归 / 16 MiB 内存**；单 Mod 动态事件订阅上限 256 个。
+3. **纯 DTO / 整型 ID 边界**：引擎层与表现层严禁传递 `Godot.Node` 或 C# 可变领域对象，JS 仅通过整型的 `entityId`/`actorId`/`facilityId` 与冻结快照和 `game.*` 交互；`Before` 阶段仅在回调无异常正常返回后才提交改写字段。
+4. **容错隔离**：运行时脚本异常或超时将被捕获并记录到 `ModScriptHost.Diagnostics`，不会崩溃主游戏循环；脚本加载失败时对应组件会自动降级为 `UnavailableComponent`。
 
 ### 6.2 可用全局接口（`mod.*` & `game.*`）
 
-#### 注册自定义行为（无缝接入 JSON `behavior_id`）
+#### 注册无状态组件（无缝接入 JSON `components` / `component_groups`）
 ```javascript
-mod.registerItemBehavior("my_mod:my_use", {
-    canUse(ctx) { return true; },
-    use(ctx) {
-        // ctx: { actorId, itemId, itemInstanceId, targetItemId, targetItemInstanceId, targetMobId, params }
-        game.heal(ctx.actorId, ctx.params.amount || 5);
+// 一个组件可同时声明玩法事件监听与物品/怪物/Buff/设施回调，配置经 ctx.config 读取
+mod.registerComponent("my_mod:berserk_charm", {
+    // 读档静默恢复时不重触 onAttach；副手槽位(SecondaryWeapon)附魔仅在切换到主手时挂载激活
+    onAttach(ctx) {},   // ctx: { entityId, defId, config }
+    onDetach(ctx) {},
+    events: {
+        // 支持简写函数（默认 after）或完整对象 { phase, role, priority, handle }
+        "base:damage": {
+            phase: "before",
+            role: "attacker",
+            priority: 10,
+            handle(ctx) {
+                // ctx: { eventId, phase, entityId, defId, config, event }
+                ctx.event.damage = Math.trunc(ctx.event.damage * (ctx.config.mult || 1.5));
+            }
+        }
     }
 });
 
-mod.registerMobBehavior("my_mod:boss_skill", {
-    takeTurn(ctx) { return false; }, // 返回 true 表示已处理完本回合
+mod.registerComponent("my_mod:my_item", {
+    canUse(ctx) { return true; },
+    use(ctx) { game.heal(ctx.actorId, ctx.config.amount || 5); }
+});
+
+mod.registerComponent("my_mod:boss_skill", {
+    takeTurn(ctx) { return false; }, // 返回 true 表示已消耗本回合
     onHit(ctx) {},
     onDamaged(ctx) {},
     onDeath(ctx) {}
 });
 
-mod.registerBuffBehavior("my_mod:custom_dot", {
+mod.registerComponent("my_mod:custom_dot", {
     apply(ctx) {},
     tick(ctx) {},
     onTerrain(ctx) {},
     remove(ctx) {}
 });
 
-mod.registerFacilityBehavior("my_mod:altar", {
-    onInteract(ctx) {
-        // ctx: { actorId, facilityId, defId, x, y, params }
-        game.giveItem(ctx.actorId, "base:ration", 1);
-    }
+mod.registerComponent("my_mod:altar", {
+    onInteract(ctx) { game.giveItem(ctx.actorId, "base:ration", 1); }
 });
 
-// 注册自定义房间画笔（绘制期间禁用 game.*，完整字段规范见 docs/room_modding.md）
+// 注册自定义房间画笔（绘制期间禁用 game.* 与实时订阅，完整字段规范见 docs/room_modding.md）
 mod.registerRoomPainter("my_mod:custom_room", room => ([
     { x: 0, y: 0, tile: "water", mob_id: "base:marsupial_rat" }
 ]));
 ```
 
-#### 只读事件与可改写拦截钩子
-- `mod.onEvent(eventName, fn)`：监听核心 `EventBus` 只读事件快照（如 `"CombatEvent"`、`"FloorChangedEvent"`、`"HealthChangedEvent"`）。
-- `mod.onBeforeDamage(ctx => ...)`：伤害扣血前拦截，`ctx` 含 `{ attackerId, targetId, damage, damageType, cancelled }`，可改写 `ctx.damage` 或设置 `ctx.cancelled = true`。
-- `mod.onBeforeTurn(ctx => ...)`：角色行动前拦截，`ctx` 含 `{ actorId, cancelled }`。
-- `mod.onBeforeItemUse(ctx => ...)`：使用/投掷物品前拦截，`ctx` 含 `{ actorId, itemId, targetMobId, cancelled }`。
+#### 统一玩法事件总线订阅（`mod.events.*`）
+- `const off = mod.events.on(eventId, fn, opts?)`：监听命名空间化玩法事件（如 `"base:combat"`、`"base:floor_changed"`、`"my_mod:custom_evt"`），返回 `off()` 退订句柄。`opts` 支持 `{ priority?, entityId?, role?, phase? }`。
+- `mod.events.onBefore(eventId, fn, opts?)`：在 `before` 阶段接收可改写 `event`（例如修改 `event.damage` 或调用 `event.cancel()` 短路）；当前支持 `before` 阶段的核心事件包括 `base:damage`、`base:turn`、`base:move` 与 `base:item_use`。
+- `mod.events.once(eventId, fn, opts?)`：仅触发一次后自动销毁。
+
+#### 实体状态机、黑板与自定义事件发射（`game.events.*` & `game.entities.*`）
+- `game.events.emit(eventId, payload?)`：派发自定义命名空间事件（如 `"my_mod:bell_rang"`，禁止冒充核心 `base:*` 事件）。
+- `game.entities.triggerEvent(entityId, eventId)`：触发指定实体 JSON `events` 状态机。
+- `game.entities.addGroup(entityId, groupId)` / `removeGroup` / `hasGroup`：在实体上动态切换 `component_groups`（需确保目标 ID 属于当前在场实体）。
+- `game.entities.getProp(entityId, key)` / `setProp(entityId, key, val)` / `removeProp(entityId, key)`：读写实体持久化标量黑板（只接受 `boolean` / 有限 `number` / `string`）。
 
 #### 核心状态操作与查询（`game.*`）
 - 修改：`game.dealDamage(targetId, amount, sourceId, damageType)`、`game.heal(targetId, amount)`、`game.applyBuff(targetId, buffId, duration)`、`game.spawnMob(mobId, x, y)`、`game.giveItem(actorId, itemId, count)`

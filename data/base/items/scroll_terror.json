@@ -1,25 +1,26 @@
 {
   "id": "base:scroll_terror",
-  "name_key": "items.scroll_terror.name",
-  "description_key": "items.scroll_terror.description",
-  "category": "scroll",
-  "subcategory": "scroll",
-  "default_action": "read",
-  "aspects": {
-    "paper": 2
+  "description": {
+    "name_key": "items.scroll_terror.name",
+    "description_key": "items.scroll_terror.description",
+    "category": "scroll",
+    "subcategory": "scroll",
+    "default_action": "read",
+    "sprite_sheet_id": "base:items_sheet",
+    "icon_key": "base:scroll_terror",
+    "corner_icon_key": "base:scroll_terror",
+    "identifiable": true,
+    "stackable": true
   },
-  "sprite_sheet_id": "base:items_sheet",
-  "icon_key": "base:scroll_terror",
-  "stackable": true,
-  "identifiable": true,
-  "behaviors": [
-    {
-      "behavior_id": "visible_buff",
-      "trigger": "use",
-      "params": {
-        "buff_id": "base:terror"
+  "components": {
+    "base:item_stats": {
+      "aspects": {
+        "paper": 2
       }
+    },
+    "base:visible_buff": {
+      "buff_id": "base:terror",
+      "trigger": "use"
     }
-  ],
-  "corner_icon_key": "base:scroll_terror"
+  }
 }

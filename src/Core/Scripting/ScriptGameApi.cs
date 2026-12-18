@@ -1,6 +1,7 @@
 using System.Text.Json;
 using HelveticRolls.Core.Actors;
 using HelveticRolls.Core.Common;
+using HelveticRolls.Core.Components;
 using HelveticRolls.Core.Data;
 using HelveticRolls.Core.Events;
 using HelveticRolls.Core.Items;
@@ -67,13 +68,13 @@ internal sealed class ScriptGameApi(GameSession session, Action checkBudget)
                 return GiveItem(Int(1), Str(2), Int(3));
             case "randomInt": return session.Random.NextInt(Int(1), Int(2));
             case "log":
-                session.Events.Publish(new GameMessageEvent(Str(1)));
+                session.PresentationEvents.Publish(new GameMessageEvent(Str(1)));
                 return JsValue.Undefined;
             case "logKey":
                 var values = JsonSerializer.Deserialize<Dictionary<string, JsonElement>>(Str(2));
                 if (values?.Values.Any(v => v.ValueKind is JsonValueKind.Array or JsonValueKind.Object) == true)
                     throw new ArgumentException("Log arguments must be scalar values.");
-                session.Events.Publish(new GameMessageEvent(session.Localization.T(Str(1), values)));
+                session.PresentationEvents.Publish(new GameMessageEvent(session.Localization.T(Str(1), values)));
                 return JsValue.Undefined;
             case "getHero":
                 return Snapshot(Hero is {} h ? new HeroSnapshotDto(Ids.ActorId(h.Id), h.Def.Id, h.Position.X,
@@ -108,13 +109,41 @@ internal sealed class ScriptGameApi(GameSession session, Action checkBudget)
             case "stopMusic":
                 float? stopFade = args.Length > 1 && !args[1].IsNull() && !args[1].IsUndefined()
                     ? Math.Clamp(Float(1), 0f, 5f) : null;
-                session.Events.Publish(new StopMusicEvent(stopFade));
+                session.PresentationEvents.Publish(new StopMusicEvent(stopFade));
                 return JsValue.Undefined;
             case "restoreMusic":
                 float? restoreFade = args.Length > 1 && !args[1].IsNull() && !args[1].IsUndefined()
                     ? Math.Clamp(Float(1), 0f, 5f) : null;
-                session.Events.Publish(new RestoreMusicEvent(restoreFade));
+                session.PresentationEvents.Publish(new RestoreMusicEvent(restoreFade));
                 return JsValue.Undefined;
+            case "emitEvent":
+                return EmitCustomEvent(Str(1), args.Length > 2 && args[2].IsString() ? args[2].AsString() : "");
+            case "entityTriggerEvent":
+                if (session.State != SessionState.Playing || Ids.ResolveHost(session, Int(1)) is not { } trigHost)
+                    return false;
+                return trigHost.TriggerEvent(Str(2));
+            case "entityAddGroup":
+                if (session.State != SessionState.Playing || Ids.ResolveHost(session, Int(1)) is not { } addHost)
+                    return false;
+                return addHost.AddGroup(Str(2));
+            case "entityRemoveGroup":
+                if (session.State != SessionState.Playing || Ids.ResolveHost(session, Int(1)) is not { } remHost)
+                    return false;
+                return remHost.RemoveGroup(Str(2));
+            case "entityHasGroup":
+                if (Ids.ResolveHost(session, Int(1)) is not { } hasHost)
+                    return false;
+                return hasHost.HasGroup(Str(2));
+            case "entityGetProp":
+                if (Ids.ResolveHost(session, Int(1)) is not { } getHost)
+                    return "null";
+                return getHost.Blackboard.TryGetRaw(Str(2), out var rawProp) ? rawProp.GetRawText() : "null";
+            case "entitySetProp":
+                return SetEntityProp(Int(1), Str(2), Str(3));
+            case "entityRemoveProp":
+                if (session.State != SessionState.Playing || Ids.ResolveHost(session, Int(1)) is not { } delHost)
+                    return false;
+                return delHost.Blackboard.Remove(Str(2));
             default: throw new ArgumentException($"Unknown game API: {name}.");
         }
     }
@@ -161,7 +190,7 @@ internal sealed class ScriptGameApi(GameSession session, Action checkBudget)
             }
         }
 
-        session.Events.Publish(new PlaySoundEvent(soundId, volume, pitch, delay, pos));
+        session.PresentationEvents.Publish(new PlaySoundEvent(soundId, volume, pitch, delay, pos));
         return true;
     }
 
@@ -188,11 +217,46 @@ internal sealed class ScriptGameApi(GameSession session, Action checkBudget)
             }
         }
 
-        session.Events.Publish(new PlayMusicEvent(musicId, volume, fade, loop));
+        session.PresentationEvents.Publish(new PlayMusicEvent(musicId, volume, fade, loop));
         return true;
     }
 
     private static string Snapshot(object? value) => JsonSerializer.Serialize(value, Json);
+
+    private bool EmitCustomEvent(string eventId, string payloadJson)
+    {
+        if (!IsValidNamespacedId(eventId))
+            throw new ArgumentException($"Custom event ID must be 'namespace:local_name', got '{eventId}'.");
+        if (GameplayEventIds.IsCoreEvent(eventId))
+            throw new ArgumentException($"Scripts cannot emit core gameplay event '{eventId}'.");
+        if (session.State != SessionState.Playing) return false;
+
+        JsonElement payload = default;
+        if (!string.IsNullOrWhiteSpace(payloadJson))
+        {
+            using var doc = JsonDocument.Parse(payloadJson);
+            if (doc.RootElement.ValueKind != JsonValueKind.Object)
+                throw new ArgumentException("Custom event payload must be a JSON object.");
+            payload = doc.RootElement.Clone();
+        }
+        session.GameplayEvents.Publish(new CustomGameplayEvent(eventId, payload));
+        return true;
+    }
+
+    private bool SetEntityProp(int entityId, string key, string valueJson)
+    {
+        if (session.State != SessionState.Playing || Ids.ResolveHost(session, entityId) is not { } host)
+            return false;
+        using var doc = JsonDocument.Parse(valueJson);
+        host.Blackboard.SetScalarJson(key, doc.RootElement);
+        return true;
+    }
+
+    internal static bool IsValidNamespacedId(string id)
+    {
+        int sep = id.IndexOf(':');
+        return sep > 0 && sep < id.Length - 1 && id.IndexOf(':', sep + 1) < 0;
+    }
 
     private bool GiveItem(int actorId, string itemId, int count)
     {

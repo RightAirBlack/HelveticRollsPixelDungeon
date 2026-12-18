@@ -1,17 +1,23 @@
 {
   "id": "base:mimic_tooth",
-  "name_key": "items.mimic_tooth.name",
-  "description_key": "items.mimic_tooth.description",
-  "category": "trinket",
-  "subcategory": "trinket",
-  "aspects": {
-    "inorganic": 1
+  "description": {
+    "name_key": "items.mimic_tooth.name",
+    "description_key": "items.mimic_tooth.description",
+    "category": "trinket",
+    "subcategory": "trinket",
+    "sprite_sheet_id": "base:items_sheet",
+    "icon_key": "base:mimic_tooth",
+    "identified": true,
+    "equip_slot": "Misc"
   },
-  "sprite_sheet_id": "base:items_sheet",
-  "icon_key": "base:mimic_tooth",
-  "equip_slot": "Misc",
-  "identified": true,
-  "stat_bonuses": {
-    "base:attack_max": 1
+  "components": {
+    "base:item_stats": {
+      "aspects": {
+        "inorganic": 1
+      },
+      "stat_bonuses": {
+        "base:attack_max": 1
+      }
+    }
   }
 }

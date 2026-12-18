@@ -2,7 +2,7 @@ using System.Buffers.Binary;
 using System.Text.Json;
 using System.Text.RegularExpressions;
 using HelveticRolls.Core.Items;
-using HelveticRolls.Core.Behaviors;
+using HelveticRolls.Core.Components;
 using HelveticRolls.Core.Data;
 using HelveticRolls.Core.Mods;
 
@@ -26,7 +26,7 @@ public sealed class AssetAndLocalizationAuditTests
 
         Assert.Empty(data.Database.ValidateReferences());
 
-        var registry = BehaviorRegistry.CreateDefault();
+        var registry = ComponentRegistry.CreateDefault();
         var zh = SewerDataTests.ReadLocale("zh_CN", baseDir);
         var en = SewerDataTests.ReadLocale("en_US", baseDir);
         Assert.Equal(zh.Keys.Order(StringComparer.Ordinal), en.Keys.Order(StringComparer.Ordinal));
@@ -45,7 +45,7 @@ public sealed class AssetAndLocalizationAuditTests
         Assert.NotEmpty(db.GuideEntries);
         Assert.NotEmpty(db.Badges);
         Assert.NotEmpty(db.Changelogs);
-        foreach (var entry in db.Enchantments.Cast<NamedDef>().Concat(db.Badges))
+        foreach (var entry in db.Enchantments.Cast<INamedDef>().Concat(db.Badges))
         {
             AssertHasTranslation(entry.NameKey);
             AssertHasTranslation(entry.DescriptionKey);
@@ -109,16 +109,16 @@ public sealed class AssetAndLocalizationAuditTests
         {
             AssertHasTranslation(hero.NameKey);
             AssertHasTranslation(hero.DescriptionKey);
-            foreach (var b in hero.Behaviors)
-                Assert.NotNull(registry.Resolve<IHeroSetupBehavior>(b.BehaviorId));
+            foreach (string id in hero.Components.Keys)
+                Assert.NotNull(registry.Resolve(id));
         }
 
         foreach (var mob in data.Database.Mobs)
         {
             AssertHasTranslation(mob.NameKey);
             AssertHasTranslation(mob.DescriptionKey);
-            foreach (var b in mob.Behaviors)
-                Assert.NotNull(registry.Resolve<IMobBehavior>(b.BehaviorId));
+            foreach (string id in mob.Components.Keys)
+                Assert.NotNull(registry.Resolve(id));
         }
 
         foreach (var item in data.Database.Items)
@@ -130,24 +130,24 @@ public sealed class AssetAndLocalizationAuditTests
             Assert.NotEmpty(item.Aspects);
             AssertHasTranslation(item.NameKey);
             AssertHasTranslation(item.DescriptionKey);
-            foreach (var b in item.Behaviors)
-                Assert.NotNull(registry.Resolve<IItemUseBehavior>(b.BehaviorId));
+            foreach (string id in item.Components.Keys)
+                Assert.NotNull(registry.Resolve(id));
         }
 
         foreach (var buff in data.Database.Buffs)
         {
             AssertHasTranslation(buff.NameKey);
             AssertHasTranslation(buff.DescriptionKey);
-            foreach (var b in buff.Behaviors)
-                Assert.NotNull(registry.Resolve<IBuffBehavior>(b.BehaviorId));
+            foreach (string id in buff.Components.Keys)
+                Assert.NotNull(registry.Resolve(id));
         }
 
         foreach (var fac in data.Database.Facilities)
         {
             AssertHasTranslation(fac.NameKey);
             AssertHasTranslation(fac.DescriptionKey);
-            foreach (var b in fac.Behaviors)
-                Assert.NotNull(registry.Resolve<IFacilityBehavior>(b.BehaviorId));
+            foreach (string id in fac.Components.Keys)
+                Assert.NotNull(registry.Resolve(id));
         }
     }
 

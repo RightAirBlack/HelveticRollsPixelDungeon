@@ -1,25 +1,35 @@
 {
   "id": "base:mimic",
-  "name_key": "mobs.mimic.name",
-  "description_key": "mobs.mimic.description",
-  "base_stats": {
-    "base:max_hp": 6,
-    "base:hp": 6,
-    "base:accuracy": 6,
-    "base:evasion": 2,
-    "base:attack_min": 1,
-    "base:attack_max": 2,
-    "base:defense_min": 0,
-    "base:defense_max": 0,
-    "base:move_speed": 1,
-    "base:attack_speed": 1,
-    "base:view_distance": 8
+  "description": {
+    "name_key": "mobs.mimic.name",
+    "description_key": "mobs.mimic.description",
+    "sprite_sheet_id": "base:mimic_sprite",
+    "ai_type": "Hunting"
   },
-  "ai_type": "Hunting",
-  "experience": 0,
-  "behaviors": [
-    { "behavior_id": "ai_wandering", "trigger": "turn", "params": { "distance_factor": 0.5 } },
-    { "behavior_id": "ai_hunting", "trigger": "turn", "params": { "attack_range": 1 } }
-  ],
-  "sprite_sheet_id": "base:mimic_sprite"
+  "components": {
+    "base:stats": {
+      "base": {
+        "base:max_hp": 6,
+        "base:hp": 6,
+        "base:accuracy": 6,
+        "base:evasion": 2,
+        "base:attack_min": 1,
+        "base:attack_max": 2,
+        "base:defense_min": 0,
+        "base:defense_max": 0,
+        "base:move_speed": 1,
+        "base:attack_speed": 1,
+        "base:view_distance": 8
+      }
+    },
+    "base:experience_reward": {
+      "amount": 0
+    },
+    "base:ai_wandering": {
+      "distance_factor": 0.5
+    },
+    "base:ai_hunting": {
+      "attack_range": 1
+    }
+  }
 }

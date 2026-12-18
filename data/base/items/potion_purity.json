@@ -1,37 +1,32 @@
 {
   "id": "base:potion_purity",
-  "name_key": "items.potion_purity.name",
-  "description_key": "items.potion_purity.description",
-  "category": "potion",
-  "subcategory": "potion",
-  "default_action": "drink",
-  "aspects": {
-    "glass": 1
+  "description": {
+    "name_key": "items.potion_purity.name",
+    "description_key": "items.potion_purity.description",
+    "category": "potion",
+    "subcategory": "potion",
+    "default_action": "drink",
+    "sprite_sheet_id": "base:items_sheet",
+    "icon_key": "base:potion_purity",
+    "corner_icon_key": "base:potion_purity",
+    "identifiable": true,
+    "stackable": true
   },
-  "sprite_sheet_id": "base:items_sheet",
-  "icon_key": "base:potion_purity",
-  "stackable": true,
-  "identifiable": true,
-  "behaviors": [
-    {
-      "behavior_id": "cleanse",
-      "trigger": "use",
-      "params": {}
-    },
-    {
-      "behavior_id": "purify_area",
-      "trigger": "shatter",
-      "params": {
-        "radius": 2
+  "components": {
+    "base:item_stats": {
+      "aspects": {
+        "glass": 1
       }
     },
-    {
-      "behavior_id": "purify_area",
-      "trigger": "throw_hit",
-      "params": {
-        "radius": 2
-      }
+    "base:cleanse": {
+      "trigger": "use"
+    },
+    "base:purify_area": {
+      "radius": 2,
+      "triggers": [
+        "shatter",
+        "throw_hit"
+      ]
     }
-  ],
-  "corner_icon_key": "base:potion_purity"
+  }
 }

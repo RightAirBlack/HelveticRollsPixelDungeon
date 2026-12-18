@@ -1,25 +1,28 @@
 using System.Text.Json;
 using HelveticRolls.Core.Actors;
-using HelveticRolls.Core.Behaviors;
+using HelveticRolls.Core.Components;
 using HelveticRolls.Core.Data;
+using HelveticRolls.Core.Events;
 using HelveticRolls.Core.Mods;
 using Jint;
 
 namespace HelveticRolls.Core.Scripting;
 
-// 每个宿主绑定一个会话。按 ModLoader 已确定的拓扑顺序安装行为与钩子，
-// 引擎在同一 Mod 的文件间复用，JS 对象和函数始终留在创建它们的引擎中。
-public sealed class ModScriptHost(LoadedGameData data, ScriptSandboxOptions? sandbox = null) : IScriptHookDispatcher
+/// <summary>
+/// 绑定单个 <see cref="GameSession"/> 的 Mod 脚本宿主：
+/// 按 Mod 拓扑顺序加载独立 Jint 引擎上下文，在加载提交后统一把 JS 组件与事件订阅接入 <see cref="IComponentRegistry"/> 与 <see cref="IGameplayEventBus"/>。
+/// </summary>
+public sealed class ModScriptHost(LoadedGameData data, ScriptSandboxOptions? sandbox = null)
 {
+    internal const int MaxActiveSubscriptionsPerMod = 256;
+
     internal ScriptSandboxOptions Options { get; } = sandbox ?? new();
     internal int CallbackDepth { get; set; }
     private readonly List<ScriptDiagnostic> _diagnostics = [];
     public IReadOnlyList<ScriptDiagnostic> Diagnostics => _diagnostics.AsReadOnly();
-    private readonly Dictionary<string, List<ScriptCallback>> _hooks = [];
     private readonly Dictionary<string, ScriptCallback> _painters = new(StringComparer.Ordinal);
     private readonly HashSet<string> _missingPainters = new(StringComparer.Ordinal);
     internal bool DrawingRoom { get; private set; }
-    private readonly List<IDisposable> _subscriptions = [];
     private readonly List<ModScriptContext> _contexts = [];
     private GameSession? _session;
     private bool _disposed;
@@ -33,9 +36,9 @@ public sealed class ModScriptHost(LoadedGameData data, ScriptSandboxOptions? san
         {
             var files = packages[mod.Id];
             if (!files.Any()) continue;
-            var ctx = new ModScriptContext(this, mod.Id);
+            var ctx = new ModScriptContext(this, session, mod.Id);
             _contexts.Add(ctx);
-            try { ctx.Install(session); }
+            try { ctx.Install(); }
             catch (Exception ex) when (ex is JintException or TimeoutException)
             {
                 Report(mod.Id, files.First().Path, "init", ex);
@@ -44,27 +47,33 @@ public sealed class ModScriptHost(LoadedGameData data, ScriptSandboxOptions? san
             }
             foreach (var file in files) ctx.Load(file);
         }
+
         if (_diagnostics.Any(d => d.Operation is "load" or "init"))
         {
-            // 文件失败后，引用该文件行为的 JSON 仍在数据库中。保留已注册的旧实现，
-            // 仅为缺失契约安装无副作用的占位；不可用物品无法使用，也不会被消耗。
-            var disabled = new UnavailableBehavior();
-            FillMissing<IItemUseBehavior>(data.Database.Items.SelectMany(d => d.Behaviors), disabled);
-            FillMissing<IMobBehavior>(data.Database.Mobs.SelectMany(d => d.Behaviors), disabled);
-            FillMissing<IBuffBehavior>(data.Database.Buffs.SelectMany(d => d.Behaviors), disabled);
-            FillMissing<IFacilityBehavior>(data.Database.Facilities.SelectMany(d => d.Behaviors), disabled);
+            // 文件失败后，引用该文件组件的实体定义仍在数据库中；为缺失的组件注册安全无副作用的占位，防止游玩崩溃。
+            var disabled = new UnavailableComponent();
+            IEnumerable<EntityDef> allEntities = data.Database.Heroes.Cast<EntityDef>()
+                .Concat(data.Database.Mobs)
+                .Concat(data.Database.Items)
+                .Concat(data.Database.Buffs)
+                .Concat(data.Database.Facilities)
+                .Concat(data.Database.Enchantments);
+
+            foreach (var entity in allEntities)
+            {
+                foreach (string id in entity.Components.Keys)
+                    FillIfMissing(id, disabled);
+                foreach (var group in entity.ComponentGroups.Values)
+                    foreach (var (id, val) in group)
+                        if (val.ValueKind != JsonValueKind.Null)
+                            FillIfMissing(id, disabled);
+            }
         }
 
-        void FillMissing<T>(IEnumerable<BehaviorBinding> bindings, T fallback) where T : class
+        void FillIfMissing(string componentId, UnavailableComponent fallback)
         {
-            foreach (string id in bindings.Select(b => b.BehaviorId).Distinct(StringComparer.Ordinal))
-            {
-                try { session.Behaviors.Resolve<T>(id); }
-                catch (Exception ex) when (ex is InvalidDataException or KeyNotFoundException)
-                {
-                    session.Behaviors.RegisterOrReplace(id, fallback);
-                }
-            }
+            if (!session.Components.TryResolve(componentId, out _))
+                session.Components.RegisterOrReplace(componentId, fallback);
         }
 
         foreach (var room in data.Database.Rooms)
@@ -80,40 +89,60 @@ public sealed class ModScriptHost(LoadedGameData data, ScriptSandboxOptions? san
     internal void Detach(GameSession session)
     {
         if (_session != session) return;
-        foreach (var sub in _subscriptions) sub.Dispose();
         foreach (var ctx in _contexts) ctx.Dispose();
-        _subscriptions.Clear();
         _contexts.Clear();
-        _hooks.Clear();
         _painters.Clear();
         _missingPainters.Clear();
         _session = null;
         _disposed = true;
     }
 
-    internal Action PrepareRegistration(string kind, string id, ScriptCallback callback)
+    internal Action PrepareComponentRegistration(string componentId, string metaJson, ScriptCallback callback)
     {
-        ArgumentException.ThrowIfNullOrWhiteSpace(id);
-        var session = _session!;
-        var registry = session.Behaviors;
-        switch (kind)
+        if (!ScriptGameApi.IsValidNamespacedId(componentId))
+            throw new ArgumentException($"Component ID must be 'namespace:local_name', got '{componentId}'.");
+
+        var meta = JsonSerializer.Deserialize<ComponentRegistrationMeta>(metaJson, DefJson.Options)
+            ?? throw new InvalidDataException($"Invalid metadata for component '{componentId}'.");
+        HashSet<string> methods = meta.Methods is { Count: > 0 }
+            ? new(meta.Methods, StringComparer.Ordinal)
+            : new(StringComparer.Ordinal);
+
+        List<ComponentEventSubscription> subscriptions = [];
+        if (meta.Events is { Count: > 0 })
         {
-            case "item": return () => registry.RegisterOrReplace<IItemUseBehavior>(id, new JsItemUseBehavior(callback));
-            case "mob": return () => registry.RegisterOrReplace<IMobBehavior>(id, new JsMobBehavior(callback));
-            case "buff": return () => registry.RegisterOrReplace<IBuffBehavior>(id, new JsBuffBehavior(callback));
-            case "facility": return () => registry.RegisterOrReplace<IFacilityBehavior>(id, new JsFacilityBehavior(callback));
-            case "room": return () => _painters[id] = callback;
-            case "event":
-                var subscribe = ScriptEvents.Prepare(id, session.Events, session.ScriptEntities, dto => callback.Invoke("event", dto));
-                return () => _subscriptions.Add(subscribe());
-            case "hook":
-                return () =>
-                {
-                    if (!_hooks.TryGetValue(id, out var handlers)) _hooks.Add(id, handlers = []);
-                    handlers.Add(callback);
-                };
-            default: throw new ArgumentException("Unknown registration type.");
+            foreach (var ev in meta.Events)
+            {
+                if (!ScriptGameApi.IsValidNamespacedId(ev.EventId))
+                    throw new ArgumentException($"Subscribed event ID must be 'namespace:local_name', got '{ev.EventId}'.");
+                string phase = string.IsNullOrWhiteSpace(ev.Phase) ? EventPhases.After : ev.Phase;
+                if (phase is not (EventPhases.Before or EventPhases.After))
+                    throw new ArgumentException($"Invalid event phase '{phase}' on component '{componentId}'.");
+                string role = string.IsNullOrWhiteSpace(ev.Role) ? EventRoles.Any : ev.Role;
+                int priority = ev.Priority ?? EventPriority.Normal;
+                subscriptions.Add(new(ev.EventId, phase, role, priority));
+            }
         }
+
+        var session = _session!;
+        return () => session.Components.RegisterOrReplace(
+            componentId,
+            new JsComponentAdapter(callback, subscriptions.AsReadOnly(), methods));
+    }
+
+    internal Action PreparePainterRegistration(string roomScriptId, ScriptCallback callback)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(roomScriptId);
+        return () => _painters[roomScriptId] = callback;
+    }
+
+    internal EventScope? ResolveEventScope(int? entityId, string? role)
+    {
+        if (entityId is not { } id) return null;
+        var session = _session!;
+        if (!session.ScriptEntities.TryGetRawEntityId(id, out string rawId))
+            throw new ArgumentException($"Unknown entity ID {id} for scoped event listener.");
+        return new(rawId, string.IsNullOrWhiteSpace(role) ? EventRoles.Any : role);
     }
 
     /// <summary>房间画笔仅收到序列化快照。回传 JSON 在沙箱调用内构造，解析和引用检查通过后才能落图。</summary>
@@ -150,20 +179,22 @@ public sealed class ModScriptHost(LoadedGameData data, ScriptSandboxOptions? san
         _diagnostics.Add(new(modId, path, operation, ex.GetType().Name, ex.Message, behaviorId, hookName));
     }
 
-    public void DispatchBeforeDamage(DamageInterceptDto ctx) => Dispatch("onBeforeDamage", ctx);
-    public void DispatchBeforeTurn(TurnInterceptDto ctx) => Dispatch("onBeforeTurn", ctx);
-    public void DispatchBeforeItemUse(ItemUseInterceptDto ctx) => Dispatch("onBeforeItemUse", ctx);
-
-    private void Dispatch(string name, InterceptDto ctx)
+    private sealed record ComponentRegistrationMeta
     {
-        if (!_hooks.TryGetValue(name, out var handlers)) return;
-        foreach (var callback in handlers)
-        {
-            // 每个 Mod 看到前者已提交的值。取消立即短路，后续处理器不能撤销取消。
-            if (ctx.Cancelled) break;
-            var result = callback.Invoke(name, ctx);
-            if (result.IsBoolean() && result.AsBoolean()) ctx.Cancelled = true;
-            else if (ctx is DamageInterceptDto damage && result.IsNumber()) damage.Damage = (int)result.AsNumber();
-        }
+        public List<string>? Methods { get; init; }
+        public List<ComponentEventMeta>? Events { get; init; }
     }
+
+    private sealed record ComponentEventMeta
+    {
+        public required string EventId { get; init; }
+        public string? Phase { get; init; }
+        public string? Role { get; init; }
+        public int? Priority { get; init; }
+    }
+}
+
+internal sealed class ScriptCallback(ModScriptContext context, string path, string id, Jint.Native.JsValue fn)
+{
+    internal Jint.Native.JsValue Invoke(string method, object dto) => context.Invoke(path, id, fn, method, dto);
 }

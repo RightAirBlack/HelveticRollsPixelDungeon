@@ -1,31 +1,28 @@
 {
   "id": "base:stone_blast",
-  "name_key": "items.stone_blast.name",
-  "description_key": "items.stone_blast.description",
-  "category": "stone",
-  "subcategory": "stone",
-  "default_action": "throw",
-  "aspects": {
-    "inorganic": 2
+  "description": {
+    "name_key": "items.stone_blast.name",
+    "description_key": "items.stone_blast.description",
+    "category": "stone",
+    "subcategory": "stone",
+    "default_action": "throw",
+    "sprite_sheet_id": "base:items_sheet",
+    "icon_key": "base:stone_blast",
+    "identified": true,
+    "stackable": true
   },
-  "sprite_sheet_id": "base:items_sheet",
-  "icon_key": "base:stone_blast",
-  "stackable": true,
-  "identified": true,
-  "behaviors": [
-    {
-      "behavior_id": "explosion",
-      "trigger": "shatter",
-      "params": {
-        "amount": 8
+  "components": {
+    "base:item_stats": {
+      "aspects": {
+        "inorganic": 2
       }
     },
-    {
-      "behavior_id": "explosion",
-      "trigger": "throw_hit",
-      "params": {
-        "amount": 8
-      }
+    "base:explosion": {
+      "amount": 8,
+      "triggers": [
+        "shatter",
+        "throw_hit"
+      ]
     }
-  ]
+  }
 }

@@ -1,23 +1,25 @@
 {
   "id": "base:cloak_of_shadows",
-  "name_key": "items.cloak_of_shadows.name",
-  "description_key": "items.cloak_of_shadows.description",
-  "category": "artifact",
-  "subcategory": "artifact",
-  "default_action": "activate",
-  "aspects": {
-    "silver": 2
+  "description": {
+    "name_key": "items.cloak_of_shadows.name",
+    "description_key": "items.cloak_of_shadows.description",
+    "category": "artifact",
+    "subcategory": "artifact",
+    "default_action": "activate",
+    "sprite_sheet_id": "base:items_sheet",
+    "icon_key": "base:cloak_of_shadows",
+    "identified": true,
+    "equip_slot": "Artifact",
+    "base_charges": 3
   },
-  "sprite_sheet_id": "base:items_sheet",
-  "icon_key": "base:cloak_of_shadows",
-  "equip_slot": "Artifact",
-  "base_charges": 3,
-  "identified": true,
-  "behaviors": [
-    {
-      "behavior_id": "cloak_stealth",
-      "trigger": "activate",
-      "params": {}
+  "components": {
+    "base:item_stats": {
+      "aspects": {
+        "silver": 2
+      }
+    },
+    "base:cloak_stealth": {
+      "trigger": "activate"
     }
-  ]
+  }
 }

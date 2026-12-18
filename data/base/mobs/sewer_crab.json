@@ -1,53 +1,45 @@
 {
   "id": "base:sewer_crab",
-  "name_key": "mobs.sewer_crab.name",
-  "description_key": "mobs.sewer_crab.description",
-  "base_stats": {
-    "base:max_hp": 15,
-    "base:hp": 15,
-    "base:accuracy": 9,
-    "base:evasion": 4,
-    "base:attack_min": 2,
-    "base:attack_max": 6,
-    "base:defense_min": 2,
-    "base:defense_max": 4,
-    "base:move_speed": 2,
-    "base:attack_speed": 1,
-    "base:view_distance": 8
+  "description": {
+    "name_key": "mobs.sewer_crab.name",
+    "description_key": "mobs.sewer_crab.description",
+    "sprite_sheet_id": "base:crab_sprite",
+    "ai_type": "Sleeping"
   },
-  "ai_type": "Sleeping",
-  "experience": 4,
-  "loot_table_id": "base:crab_drops",
-  "behaviors": [
-    {
-      "behavior_id": "ai_fleeing",
-      "trigger": "turn",
-      "params": {
-        "flee_fraction": 0
+  "components": {
+    "base:stats": {
+      "base": {
+        "base:max_hp": 15,
+        "base:hp": 15,
+        "base:accuracy": 9,
+        "base:evasion": 4,
+        "base:attack_min": 2,
+        "base:attack_max": 6,
+        "base:defense_min": 2,
+        "base:defense_max": 4,
+        "base:move_speed": 2,
+        "base:attack_speed": 1,
+        "base:view_distance": 8
       }
     },
-    {
-      "behavior_id": "ai_sleeping",
-      "trigger": "turn",
-      "params": {
-        "wake_cost": 1.0,
-        "distance_factor": 1
-      }
+    "base:experience_reward": {
+      "amount": 4
     },
-    {
-      "behavior_id": "ai_wandering",
-      "trigger": "turn",
-      "params": {
-        "distance_factor": 0.5
-      }
+    "base:loot_table": {
+      "table_id": "base:crab_drops"
     },
-    {
-      "behavior_id": "ai_hunting",
-      "trigger": "turn",
-      "params": {
-        "attack_range": 1
-      }
+    "base:ai_fleeing": {
+      "flee_fraction": 0
+    },
+    "base:ai_sleeping": {
+      "wake_cost": 1.0,
+      "distance_factor": 1
+    },
+    "base:ai_wandering": {
+      "distance_factor": 0.5
+    },
+    "base:ai_hunting": {
+      "attack_range": 1
     }
-  ],
-  "sprite_sheet_id": "base:crab_sprite"
+  }
 }

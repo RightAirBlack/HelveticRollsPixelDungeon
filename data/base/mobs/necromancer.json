@@ -1,49 +1,38 @@
 {
   "id": "base:necromancer",
-  "name_key": "mobs.necromancer.name",
-  "description_key": "mobs.necromancer.description",
-  "base_stats": {
-    "base:max_hp": 40,
-    "base:hp": 40,
-    "base:accuracy": 10,
-    "base:evasion": 14,
-    "base:attack_min": 0,
-    "base:attack_max": 0,
-    "base:defense_min": 0,
-    "base:defense_max": 5,
-    "base:move_speed": 1,
-    "base:attack_speed": 1,
-    "base:view_distance": 8
+  "description": {
+    "name_key": "mobs.necromancer.name",
+    "description_key": "mobs.necromancer.description",
+    "sprite_sheet_id": "base:necromancer_sprite",
+    "ai_type": "Sleeping"
   },
-  "ai_type": "Sleeping",
-  "experience": 7,
-  "max_experience_level": 14,
-  "loot_table_id": "base:necromancer_drops",
-  "behaviors": [
-    {
-      "behavior_id": "ai_sleeping",
-      "trigger": "turn"
+  "components": {
+    "base:stats": {
+      "base": {
+        "base:max_hp": 40,
+        "base:hp": 40,
+        "base:accuracy": 10,
+        "base:evasion": 14,
+        "base:attack_min": 0,
+        "base:attack_max": 0,
+        "base:defense_min": 0,
+        "base:defense_max": 5,
+        "base:move_speed": 1,
+        "base:attack_speed": 1,
+        "base:view_distance": 8
+      }
     },
-    {
-      "behavior_id": "ai_wandering",
-      "trigger": "turn"
+    "base:experience_reward": {
+      "amount": 7,
+      "max_level": 14
     },
-    {
-      "behavior_id": "raise_skeleton",
-      "trigger": "turn"
+    "base:loot_table": {
+      "table_id": "base:necromancer_drops"
     },
-    {
-      "behavior_id": "raise_skeleton",
-      "trigger": "death"
-    },
-    {
-      "behavior_id": "ai_fleeing",
-      "trigger": "turn"
-    },
-    {
-      "behavior_id": "ai_hunting",
-      "trigger": "turn"
-    }
-  ],
-  "sprite_sheet_id": "base:necromancer_sprite"
+    "base:ai_sleeping": {},
+    "base:ai_wandering": {},
+    "base:raise_skeleton": {},
+    "base:ai_fleeing": {},
+    "base:ai_hunting": {}
+  }
 }

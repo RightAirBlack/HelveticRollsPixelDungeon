@@ -666,7 +666,7 @@ public partial class InventoryDialog : Control
         bool canEquip = !string.IsNullOrWhiteSpace(item.Def.EquipSlot);
         bool isWand = item.Def.Category == ItemCategories.Wand || item.Def.Subcategory == ItemCategories.Wand;
         bool isArtifact = item.Def.Category == ItemCategories.Artifact;
-        bool canUse = item.Bag == null && !item.IsGun && !isWand && !isArtifact && item.Def.Behaviors.Any(b => b.Trigger is null or BehaviorTriggers.Use);
+        bool canUse = item.Bag == null && !item.IsGun && !isWand && !isArtifact && item.Def.Components.Keys.Any(k => k is not (ComponentIds.ItemStats or ComponentIds.Bag));
 
         // 对齐原版 Item.actions，先放通用动作，再追加各类物品的专属动作。
         if (item.Def.CanDrop)
@@ -762,7 +762,7 @@ public partial class InventoryDialog : Control
         {
             if (isEquipped)
             {
-                bool needsTarget = item.Def.Behaviors.Any(b => b.BehaviorId == BehaviorIds.ChainsPull);
+                bool needsTarget = item.Def.Components.ContainsKey(ComponentIds.ChainsPull);
                 var actBtn = CreateUseActionButton(
                     _app.Text("ui.activate"),
                     isDefault: defaultAction is ItemActions.Activate or null,

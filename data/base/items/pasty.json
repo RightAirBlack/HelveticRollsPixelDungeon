@@ -1,24 +1,25 @@
 {
   "id": "base:pasty",
-  "name_key": "items.pasty.name",
-  "description_key": "items.pasty.description",
-  "category": "food",
-  "stackable": true,
-  "behaviors": [
-    {
-      "behavior_id": "restore_hunger",
-      "trigger": "use",
-      "params": {
-        "amount": 300
-      }
-    }
-  ],
-  "sprite_sheet_id": "base:items_sheet",
-  "icon_key": "base:pasty",
-  "subcategory": "food",
-  "default_action": "eat",
-  "aspects": {
-    "sugar": 2
+  "description": {
+    "name_key": "items.pasty.name",
+    "description_key": "items.pasty.description",
+    "category": "food",
+    "subcategory": "food",
+    "default_action": "eat",
+    "sprite_sheet_id": "base:items_sheet",
+    "icon_key": "base:pasty",
+    "identified": true,
+    "stackable": true
   },
-  "identified": true
+  "components": {
+    "base:item_stats": {
+      "aspects": {
+        "sugar": 2
+      }
+    },
+    "base:restore_hunger": {
+      "amount": 300,
+      "trigger": "use"
+    }
+  }
 }

@@ -1,18 +1,24 @@
 {
   "id": "base:ring_haste",
-  "name_key": "items.ring_haste.name",
-  "description_key": "items.ring_haste.description",
-  "category": "ring",
-  "subcategory": "ring",
-  "aspects": {
-    "gold": 1
+  "description": {
+    "name_key": "items.ring_haste.name",
+    "description_key": "items.ring_haste.description",
+    "category": "ring",
+    "subcategory": "ring",
+    "sprite_sheet_id": "base:items_sheet",
+    "icon_key": "base:ring_haste",
+    "corner_icon_key": "base:ring_haste",
+    "identifiable": true,
+    "equip_slot": "Ring"
   },
-  "sprite_sheet_id": "base:items_sheet",
-  "icon_key": "base:ring_haste",
-  "equip_slot": "Ring",
-  "identifiable": true,
-  "stat_bonuses": {
-    "base:move_speed": 0.25
-  },
-  "corner_icon_key": "base:ring_haste"
+  "components": {
+    "base:item_stats": {
+      "aspects": {
+        "gold": 1
+      },
+      "stat_bonuses": {
+        "base:move_speed": 0.25
+      }
+    }
+  }
 }

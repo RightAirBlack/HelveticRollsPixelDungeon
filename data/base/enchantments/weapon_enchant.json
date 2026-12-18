@@ -1,121 +1,107 @@
 [
   {
     "id": "base:blazing",
-    "name_key": "enchantments.blazing.name",
-    "description_key": "enchantments.blazing.description",
-    "kind": "weapon_enchant",
-    "rarity": "common",
-    "is_curse": false,
-    "color_hex": "#FF6622",
-    "proc_chance": 0.25,
-    "behaviors": [
-      {
-        "behavior_id": "blazing",
-        "trigger": "proc",
-        "params": {}
-      }
-    ]
+    "description": {
+      "name_key": "enchantments.blazing.name",
+      "description_key": "enchantments.blazing.description",
+      "kind": "weapon_enchant",
+      "rarity": "common",
+      "is_curse": false,
+      "color_hex": "#FF6622",
+      "proc_chance": 0.25
+    },
+    "components": {
+      "base:blazing": {}
+    }
   },
   {
     "id": "base:chilling",
-    "name_key": "enchantments.chilling.name",
-    "description_key": "enchantments.chilling.description",
-    "kind": "weapon_enchant",
-    "rarity": "common",
-    "is_curse": false,
-    "color_hex": "#88DDFF",
-    "proc_chance": 0.25,
-    "behaviors": [
-      {
-        "behavior_id": "chilling",
-        "trigger": "proc",
-        "params": {}
-      }
-    ]
+    "description": {
+      "name_key": "enchantments.chilling.name",
+      "description_key": "enchantments.chilling.description",
+      "kind": "weapon_enchant",
+      "rarity": "common",
+      "is_curse": false,
+      "color_hex": "#88DDFF",
+      "proc_chance": 0.25
+    },
+    "components": {
+      "base:chilling": {}
+    }
   },
   {
     "id": "base:shocking",
-    "name_key": "enchantments.shocking.name",
-    "description_key": "enchantments.shocking.description",
-    "kind": "weapon_enchant",
-    "rarity": "common",
-    "is_curse": false,
-    "color_hex": "#99AAFF",
-    "proc_chance": 0.25,
-    "behaviors": [
-      {
-        "behavior_id": "shocking",
-        "trigger": "proc",
-        "params": {}
-      }
-    ]
+    "description": {
+      "name_key": "enchantments.shocking.name",
+      "description_key": "enchantments.shocking.description",
+      "kind": "weapon_enchant",
+      "rarity": "common",
+      "is_curse": false,
+      "color_hex": "#99AAFF",
+      "proc_chance": 0.25
+    },
+    "components": {
+      "base:shocking": {}
+    }
   },
   {
     "id": "base:vampiric",
-    "name_key": "enchantments.vampiric.name",
-    "description_key": "enchantments.vampiric.description",
-    "kind": "weapon_enchant",
-    "rarity": "rare",
-    "is_curse": false,
-    "color_hex": "#AA2244",
-    "proc_chance": 0.15,
-    "behaviors": [
-      {
-        "behavior_id": "vampiric",
-        "trigger": "proc",
-        "params": {}
-      }
-    ]
+    "description": {
+      "name_key": "enchantments.vampiric.name",
+      "description_key": "enchantments.vampiric.description",
+      "kind": "weapon_enchant",
+      "rarity": "rare",
+      "is_curse": false,
+      "color_hex": "#AA2244",
+      "proc_chance": 0.15
+    },
+    "components": {
+      "base:vampiric": {}
+    }
   },
   {
     "id": "base:grim",
-    "name_key": "enchantments.grim.name",
-    "description_key": "enchantments.grim.description",
-    "kind": "weapon_enchant",
-    "rarity": "rare",
-    "is_curse": false,
-    "color_hex": "#442255",
-    "proc_chance": 0.15,
-    "behaviors": [
-      {
-        "behavior_id": "grim",
-        "trigger": "proc",
-        "params": {}
-      }
-    ]
+    "description": {
+      "name_key": "enchantments.grim.name",
+      "description_key": "enchantments.grim.description",
+      "kind": "weapon_enchant",
+      "rarity": "rare",
+      "is_curse": false,
+      "color_hex": "#442255",
+      "proc_chance": 0.15
+    },
+    "components": {
+      "base:grim": {}
+    }
   },
   {
     "id": "base:elastic",
-    "name_key": "enchantments.elastic.name",
-    "description_key": "enchantments.elastic.description",
-    "kind": "weapon_enchant",
-    "rarity": "uncommon",
-    "is_curse": false,
-    "color_hex": "#BB88FF",
-    "proc_chance": 0.25,
-    "behaviors": [
-      {
-        "behavior_id": "elastic",
-        "trigger": "proc",
-        "params": {}
-      }
-    ]
+    "description": {
+      "name_key": "enchantments.elastic.name",
+      "description_key": "enchantments.elastic.description",
+      "kind": "weapon_enchant",
+      "rarity": "uncommon",
+      "is_curse": false,
+      "color_hex": "#BB88FF",
+      "proc_chance": 0.25
+    },
+    "components": {
+      "base:elastic": {}
+    }
   },
   {
     "id": "base:lucky",
-    "name_key": "enchantments.lucky.name",
-    "description_key": "enchantments.lucky.description",
-    "kind": "weapon_enchant",
-    "rarity": "uncommon",
-    "is_curse": false,
-    "color_hex": "#FFCC44",
-    "proc_chance": 0.25,
-    "behaviors": [
-      {
-        "behavior_id": "lucky",
-        "trigger": "proc",
-        "params": {}
-      }
-    ]
+    "description": {
+      "name_key": "enchantments.lucky.name",
+      "description_key": "enchantments.lucky.description",
+      "kind": "weapon_enchant",
+      "rarity": "uncommon",
+      "is_curse": false,
+      "color_hex": "#FFCC44",
+      "proc_chance": 0.25
+    },
+    "components": {
+      "base:lucky": {}
+    }
   }
 ]

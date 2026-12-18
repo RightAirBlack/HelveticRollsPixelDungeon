@@ -1,21 +1,19 @@
 {
   "id": "base:alchemy_pot",
-  "name_key": "facilities.alchemy_pot.name",
-  "description_key": "facilities.alchemy_pot.description",
-  "blocks_movement": true,
-  "blocks_vision": false,
-  "is_interactable": true,
-  "sprite_id": "base:alchemy_pot",
-  "default_state": "intact",
-  "default_frame": "base:intact",
   "tags": [
     "alchemy"
   ],
-  "behaviors": [
-    {
-      "behavior_id": "open_alchemy_pot",
-      "trigger": "interact",
-      "params": {}
-    }
-  ]
+  "description": {
+    "name_key": "facilities.alchemy_pot.name",
+    "description_key": "facilities.alchemy_pot.description",
+    "blocks_movement": true,
+    "blocks_vision": false,
+    "is_interactable": true,
+    "sprite_id": "base:alchemy_pot",
+    "default_frame": "base:intact",
+    "default_state": "intact"
+  },
+  "components": {
+    "base:open_alchemy_pot": {}
+  }
 }

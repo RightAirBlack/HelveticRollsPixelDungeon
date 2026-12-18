@@ -1455,13 +1455,13 @@ public partial class DungeonSceneController : Control
 
     private void BindSessionEvents()
     {
-        _subscriptions.Add(_session.Events.Subscribe<FloorChangedEvent>(e => PlayFloorIntro(e.Depth, e.FirstVisit)));
-        _subscriptions.Add(_session.Events.Subscribe<SearchPerformedEvent>(ev =>
+        _subscriptions.Add(_session.GameplayEvents.Subscribe<FloorChangedEvent>(e => PlayFloorIntro(e.Depth, e.FirstVisit), priority: EventPriority.Presentation));
+        _subscriptions.Add(_session.GameplayEvents.Subscribe<SearchPerformedEvent>(ev =>
         {
             if (ev.DiscoveredCells.Count > 0) AppendLog("$ui.search.noticed");
-        }));
-        _subscriptions.Add(_session.Events.Subscribe<GameMessageEvent>(AppendGameMessage));
-        _subscriptions.Add(_session.Events.Subscribe<CombatEvent>(e =>
+        }, priority: EventPriority.Presentation));
+        _subscriptions.Add(_session.PresentationEvents.Subscribe<GameMessageEvent>(AppendGameMessage));
+        _subscriptions.Add(_session.GameplayEvents.Subscribe<CombatEvent>(e =>
         {
             if (e.AttackerId == _session.Hero.Id) _attackTargetId = e.TargetId;
             AppendLog($"${e.MessageKey}", new
@@ -1470,32 +1470,32 @@ public partial class DungeonSceneController : Control
                 target = ResolveActorNameSource(e.TargetId),
                 damage = e.Damage
             });
-        }));
-        _subscriptions.Add(_session.Events.Subscribe<BossChargeEvent>(e => AppendLog($"${e.MessageKey}")));
-        _subscriptions.Add(_session.Events.Subscribe<LevelUpEvent>(e => AppendLog("$log.level", new { level = e.Level })));
-        _subscriptions.Add(_session.Events.Subscribe<RegionClearedEvent>(_ => AppendLog("$log.cleared")));
-        _subscriptions.Add(_session.Events.Subscribe<AlchemyPotOpenedEvent>(_ => CallDeferred(nameof(OpenAlchemyPotModal))));
-        _subscriptions.Add(_session.Events.Subscribe<ItemIdentifiedEvent>(e =>
+        }, priority: EventPriority.Presentation));
+        _subscriptions.Add(_session.GameplayEvents.Subscribe<BossChargeEvent>(e => AppendLog($"${e.MessageKey}"), priority: EventPriority.Presentation));
+        _subscriptions.Add(_session.GameplayEvents.Subscribe<LevelUpEvent>(e => AppendLog("$log.level", new { level = e.Level }), priority: EventPriority.Presentation));
+        _subscriptions.Add(_session.GameplayEvents.Subscribe<RegionClearedEvent>(_ => AppendLog("$log.cleared"), priority: EventPriority.Presentation));
+        _subscriptions.Add(_session.PresentationEvents.Subscribe<AlchemyPotOpenedEvent>(_ => CallDeferred(nameof(OpenAlchemyPotModal))));
+        _subscriptions.Add(_session.GameplayEvents.Subscribe<ItemIdentifiedEvent>(e =>
         {
             if (_app.Data.Database.Items.TryGet(e.DefId, out var def))
                 AppendLog("$log.identified", new { item = $"${def.NameKey}" });
-        }));
-        _subscriptions.Add(_session.Events.Subscribe<AlchemyCraftedEvent>(e =>
+        }, priority: EventPriority.Presentation));
+        _subscriptions.Add(_session.GameplayEvents.Subscribe<AlchemyCraftedEvent>(e =>
         {
             if (_app.Data.Database.Items.TryGet(e.OutputItemId, out var def))
                 AppendLog("$log.alchemy_crafted", new { item = $"${ItemDisplayHelper.RunNameKey(_app, def, _session.IdentificationState)}", count = e.OutputCount });
-        }));
-        _subscriptions.Add(_session.Events.Subscribe<ItemEnergizedEvent>(e =>
+        }, priority: EventPriority.Presentation));
+        _subscriptions.Add(_session.GameplayEvents.Subscribe<ItemEnergizedEvent>(e =>
         {
             if (_app.Data.Database.Items.TryGet(e.ItemDefId, out var def))
                 AppendLog("$log.alchemy_energized", new { item = $"${ItemDisplayHelper.RunNameKey(_app, def, _session.IdentificationState)}", energy = e.EnergyGained });
-        }));
-        _subscriptions.Add(_session.Events.Subscribe<EnchantmentTriggeredEvent>(e =>
+        }, priority: EventPriority.Presentation));
+        _subscriptions.Add(_session.GameplayEvents.Subscribe<EnchantmentTriggeredEvent>(e =>
         {
             if (_app.Data.Database.Enchantments.TryGet(e.EnchantmentId, out var ench))
                 AppendLog("$log.enchant_triggered", new { enchant = $"${ench.NameKey}" });
-        }));
-        _subscriptions.Add(_session.Events.Subscribe<GameStateChangedEvent>(_ => CallDeferred(nameof(ShowEndStateIfFinished))));
+        }, priority: EventPriority.Presentation));
+        _subscriptions.Add(_session.GameplayEvents.Subscribe<GameStateChangedEvent>(_ => CallDeferred(nameof(ShowEndStateIfFinished)), priority: EventPriority.Presentation));
     }
 
     private void OpenAlchemyPotModal()
@@ -1607,7 +1607,7 @@ public partial class DungeonSceneController : Control
         // 3. 顶部居中 BossHealthBar
         var activeBoss = _session.Mobs.FirstOrDefault(m =>
             m.IsAlive && (m.Def.Tags.Contains(DefTags.Boss, StringComparer.OrdinalIgnoreCase)
-                          || m.Def.Behaviors.Any(b => b.BehaviorId.Contains(BehaviorIds.BossMarker, StringComparison.OrdinalIgnoreCase))
+                          || m.Components.EffectiveComponents.ContainsKey(ComponentIds.BossMarker)
                           || m.IsCharging));
         if (activeBoss != null && (_bossEncounteredOnFloor || hero.FieldOfView.Contains(activeBoss.Position) || activeBoss.Hp < activeBoss.MaxHp))
         {
@@ -1880,7 +1880,7 @@ public partial class DungeonSceneController : Control
             case ItemActions.Activate:
                 if (_session.Hero.Inventory.EquippedSlotOf(item) == null)
                     ExecuteSimpleCommand(new EquipItemCommand(item.Id));
-                else if (item.Def.Behaviors.Any(b => b.BehaviorId == BehaviorIds.ChainsPull))
+                else if (item.Def.Components.ContainsKey(ComponentIds.ChainsPull))
                     BeginTargeting(item, TargetingActionKind.ActivateArtifact);
                 else
                     ExecuteSimpleCommand(new ActivateArtifactCommand(item.Id));
@@ -1902,13 +1902,13 @@ public partial class DungeonSceneController : Control
         if (_renderer.IsVisualTimelineBusy || _session.HasPendingWorldTurns) return;
         if (SubmitHeroAction(new UseItemCommand(item.Id)))
             return;
-        if (item.Def.Behaviors.Any(b => b.Trigger is null or BehaviorTriggers.Use))
+        if (item.Def.Components.Keys.Any(k => k is not (ComponentIds.ItemStats or ComponentIds.Bag or ComponentIds.ThrowDamage)))
         {
             CloseAllModalsExcept(_inventoryDialog);
             _inventoryDialog.OpenForItemTarget(_session, item);
             UpdateBlockingState();
         }
-        else if (_session.Hero.Inventory.CanThrow(item) && item.Def.Behaviors.Any(b => b.Trigger is BehaviorTriggers.ThrowHit or BehaviorTriggers.Shatter))
+        else if (_session.Hero.Inventory.CanThrow(item) && (item.Def.Components.ContainsKey(ComponentIds.ThrowDamage) || item.Def.Components.ContainsKey(ComponentIds.ShatterBlob) || item.Def.Components.ContainsKey(ComponentIds.SeedGas)))
         {
             BeginTargeting(item, TargetingActionKind.ThrowItem);
         }

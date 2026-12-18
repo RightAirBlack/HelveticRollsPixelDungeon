@@ -1,23 +1,25 @@
 {
   "id": "base:curse_infusion",
-  "name_key": "items.curse_infusion.name",
-  "description_key": "items.curse_infusion.description",
-  "category": "spell",
-  "subcategory": "spell",
-  "default_action": "use",
-  "aspects": {
-    "inorganic": 2
+  "description": {
+    "name_key": "items.curse_infusion.name",
+    "description_key": "items.curse_infusion.description",
+    "category": "spell",
+    "subcategory": "spell",
+    "default_action": "use",
+    "target_filter": "curse_infusion_target",
+    "sprite_sheet_id": "base:items_sheet",
+    "icon_key": "base:curse_infusion",
+    "identified": true,
+    "stackable": true
   },
-  "sprite_sheet_id": "base:items_sheet",
-  "icon_key": "base:curse_infusion",
-  "stackable": true,
-  "identified": true,
-  "behaviors": [
-    {
-      "behavior_id": "curse_infusion",
-      "trigger": "use",
-      "params": {}
+  "components": {
+    "base:item_stats": {
+      "aspects": {
+        "inorganic": 2
+      }
+    },
+    "base:curse_infusion": {
+      "trigger": "use"
     }
-  ],
-  "target_filter": "curse_infusion_target"
+  }
 }

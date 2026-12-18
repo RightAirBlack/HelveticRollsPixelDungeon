@@ -1,3 +1,5 @@
+using HelveticRolls.Core.Actors;
+using HelveticRolls.Core.Components;
 using HelveticRolls.Core.Data;
 using HelveticRolls.Core.Stats;
 
@@ -10,6 +12,7 @@ public sealed class ItemInstance
         ArgumentOutOfRangeException.ThrowIfNegativeOrZero(quantity);
         if (!def.Stackable && quantity != 1) throw new ArgumentException("Non-stackable items require separate instances.");
         (Id, Def, Quantity) = (id, def, quantity);
+        Components = new ComponentHost(id, def);
         if (def.Bag != null) Bag = new Bag(def.Bag, this);
         IsIdentified = def.Identified;
         EnchantmentId = string.IsNullOrWhiteSpace(def.DefaultEnchantmentId) ? null : def.DefaultEnchantmentId;
@@ -23,6 +26,11 @@ public sealed class ItemInstance
 
     public string Id { get; private set; }
     public ItemDef Def { get; }
+    public ComponentHost Components { get; private set; }
+    internal ComponentHost? EnchantmentComponents { get; private set; }
+    private string? _boundActorId;
+    private GameSession? _boundSession;
+    private bool _enchantmentActive = true;
     public Bag? Bag { get; internal set; }
     public int Quantity { get; internal set; }
     private int _upgradeLevel;
@@ -49,7 +57,17 @@ public sealed class ItemInstance
     public string? AppearanceKey => Identification?.ResolveIconKey(Def, IsIdentified) ?? Def.IconKey;
     public BlessedType BlessedType { get; internal set; }
     public bool BlessedTypeKnown { get; internal set; }
-    public string? EnchantmentId { get; internal set; }
+    private string? _enchantmentId;
+    public string? EnchantmentId
+    {
+        get => _enchantmentId;
+        internal set
+        {
+            if (string.Equals(_enchantmentId, value, StringComparison.Ordinal)) return;
+            _enchantmentId = value;
+            RefreshEnchantmentBinding(restoreMode: false);
+        }
+    }
     public int Charges { get; internal set; }
     public int MaxCharges { get; internal set; }
     public double PartialCharge { get; internal set; }
@@ -80,9 +98,60 @@ public sealed class ItemInstance
         detached.Quantity = 1;
         detached.Aspects = new(Aspects);
         detached.RefreshBonuses = null;
+        detached._boundActorId = null;
+        detached._enchantmentActive = true;
+        detached.EnchantmentComponents = null;
+        detached.Components = new ComponentHost(id, Def, _boundSession);
+        detached.Components.RestoreState(Components.ActiveGroups, Components.Blackboard.Snapshot);
         Quantity--;
         if (IsMissile) Durability = 100f;
         return detached;
+    }
+
+    internal void BindSession(GameSession session)
+    {
+        if (_boundSession == session) return;
+        _boundSession = session;
+        var host = new ComponentHost(Id, Def, session);
+        host.RestoreState(Components.ActiveGroups, Components.Blackboard.Snapshot);
+        Components = host;
+    }
+
+    internal void BindEquipped(string actorId, GameSession? session, bool restoreMode = false, bool allowEnchantment = true)
+    {
+        if (session != null) BindSession(session);
+        _boundActorId = actorId;
+        _enchantmentActive = allowEnchantment;
+        Components.BindScope(actorId, fireLifecycle: !restoreMode);
+        RefreshEnchantmentBinding(restoreMode);
+    }
+
+    internal void SetEnchantmentActive(bool active, bool restoreMode = false)
+    {
+        if (_enchantmentActive == active) return;
+        _enchantmentActive = active;
+        RefreshEnchantmentBinding(restoreMode);
+    }
+
+    internal void UnbindEquipped()
+    {
+        _boundActorId = null;
+        _enchantmentActive = true;
+        Components.UnbindScope();
+        EnchantmentComponents?.UnbindScope();
+        EnchantmentComponents = null;
+    }
+
+    private void RefreshEnchantmentBinding(bool restoreMode)
+    {
+        EnchantmentComponents?.UnbindScope();
+        EnchantmentComponents = null;
+        if (!_enchantmentActive || _boundActorId == null || _boundSession == null || string.IsNullOrWhiteSpace(_enchantmentId)) return;
+        if (!_boundSession.Database.Enchantments.TryGet(_enchantmentId, out var enchantDef)) return;
+        EnchantmentComponents = new ComponentHost($"enchant:{Id}:{_enchantmentId}", enchantDef, _boundSession);
+        EnchantmentComponents.BindScope(_boundActorId, fireLifecycle: !restoreMode);
+        if (!restoreMode)
+            EnchantmentComponents.TriggerEvent(EntityEventIds.OnSpawn);
     }
 
     internal bool CanStackWith(ItemInstance other) =>
@@ -109,7 +178,7 @@ public sealed class ItemInstance
 
 public enum EquipmentSlot { Weapon, SecondaryWeapon, Armor, Artifact, Misc, Ring }
 
-public sealed class Inventory(int capacity, StatSet stats) : Belongings(capacity)
+public sealed class Inventory(int capacity, StatSet stats, string? ownerId = null, GameSession? session = null) : Belongings(capacity)
 {
     private readonly Dictionary<EquipmentSlot, ItemInstance> _equipment = [];
     public const int QuickSlotsPerPage = 4;
@@ -200,6 +269,8 @@ public sealed class Inventory(int capacity, StatSet stats) : Belongings(capacity
         _equipment[slot] = item;
         item.RefreshBonuses = ApplyBonuses;
         ApplyBonuses(item);
+        if (!string.IsNullOrEmpty(ownerId))
+            item.BindEquipped(ownerId, session, restoreMode: false, allowEnchantment: slot != EquipmentSlot.SecondaryWeapon);
         return true;
     }
 
@@ -223,8 +294,16 @@ public sealed class Inventory(int capacity, StatSet stats) : Belongings(capacity
         if (!CanSwitchWeapon()) return false;
         _equipment.Remove(EquipmentSlot.Weapon, out var main);
         _equipment.Remove(EquipmentSlot.SecondaryWeapon, out var secondary);
-        if (main != null) _equipment[EquipmentSlot.SecondaryWeapon] = main;
-        if (secondary != null) _equipment[EquipmentSlot.Weapon] = secondary;
+        if (main != null)
+        {
+            _equipment[EquipmentSlot.SecondaryWeapon] = main;
+            main.SetEnchantmentActive(false);
+        }
+        if (secondary != null)
+        {
+            _equipment[EquipmentSlot.Weapon] = secondary;
+            secondary.SetEnchantmentActive(true);
+        }
         return true;
     }
 
@@ -236,6 +315,7 @@ public sealed class Inventory(int capacity, StatSet stats) : Belongings(capacity
         if (item.IsCursed || EquippedSlotOf(item) is not {} slot) return false;
         item.RefreshBonuses = null;
         stats.RemoveSource(item.Id);
+        item.UnbindEquipped();
         return _equipment.Remove(slot);
     }
 
@@ -297,6 +377,8 @@ public sealed class Inventory(int capacity, StatSet stats) : Belongings(capacity
         {
             _equipment[slot] = item;
             item.RefreshBonuses = ApplyBonuses;
+            if (!string.IsNullOrEmpty(ownerId))
+                item.BindEquipped(ownerId, session, restoreMode: true, allowEnchantment: slot != EquipmentSlot.SecondaryWeapon);
         }
     }
 

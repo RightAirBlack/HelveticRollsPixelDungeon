@@ -1,4 +1,4 @@
-using HelveticRolls.Core.Actors;
+﻿using HelveticRolls.Core.Actors;
 using HelveticRolls.Core.Commands;
 using HelveticRolls.Core.Events;
 
@@ -9,7 +9,7 @@ public class TurnSchedulerTests
     [Fact]
     public void HeroSuspendsWorldAndEachCommandAdvancesExactlyOneHeroInterval()
     {
-        var events = new EventBus();
+        var events = new GameplayEventBus();
         List<PlayerInputRequestedEvent> pauses = [];
         using var subscription = events.Subscribe<PlayerInputRequestedEvent>(pauses.Add);
         var scheduler = new TurnScheduler(events);

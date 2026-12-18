@@ -1,19 +1,18 @@
 {
   "id": "base:natural_recovery",
-  "name_key": "buffs.natural_recovery.name",
-  "description_key": "buffs.natural_recovery.description",
-  "default_duration": -1,
-  "is_negative": false,
   "tags": [],
-  "behaviors": [
-    {
-      "behavior_id": "regeneration",
-      "params": {
-        "amount": 1,
-        "interval": 12,
-        "blocked_by_tag": "blocks_natural_healing"
-      }
+  "description": {
+    "name_key": "buffs.natural_recovery.name",
+    "description_key": "buffs.natural_recovery.description",
+    "icon_key": "base:natural_recovery",
+    "is_negative": false,
+    "default_duration": -1
+  },
+  "components": {
+    "base:regeneration": {
+      "amount": 1,
+      "interval": 12,
+      "blocked_by_tag": "blocks_natural_healing"
     }
-  ],
-  "icon_key": "base:natural_recovery"
+  }
 }

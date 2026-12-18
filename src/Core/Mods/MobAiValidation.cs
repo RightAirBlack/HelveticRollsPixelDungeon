@@ -14,18 +14,22 @@ internal static class MobAiValidation
         if (mob.AiType != null && !states.Contains(mob.AiType, StringComparer.OrdinalIgnoreCase))
             throw new InvalidDataException($"{path} ({mob.Id}): Invalid ai_type '{mob.AiType}'.");
 
-        foreach (var binding in mob.Behaviors)
-        {
-            if (binding.BehaviorId is not (BehaviorIds.AiSleeping or BehaviorIds.AiWandering or BehaviorIds.AiHunting
-                or BehaviorIds.AiPassive or BehaviorIds.AiFleeing or BehaviorIds.AiFleeLowHp
-                or BehaviorIds.GooPumpCharge or BehaviorIds.WaterHeal)) continue;
+        ValidateComponentMap(mob.Components, mob.Id, path);
+        foreach (var (groupId, groupComponents) in mob.ComponentGroups)
+            ValidateComponentMap(groupComponents, $"{mob.Id} group '{groupId}'", path);
+    }
 
-            string source = $"{path} ({mob.Id}, {binding.BehaviorId})";
-            if (binding.Trigger is not (null or BehaviorTriggers.Turn))
-                throw new InvalidDataException($"{source}: Expected trigger '{BehaviorTriggers.Turn}'.");
-            var p = binding.Params.GetValueOrDefault();
+    private static void ValidateComponentMap(IReadOnlyDictionary<string, JsonElement> components, string ownerLabel, string path)
+    {
+        foreach (var (componentId, p) in components)
+        {
+            if (componentId is not (ComponentIds.AiSleeping or ComponentIds.AiWandering or ComponentIds.AiHunting
+                or ComponentIds.AiPassive or ComponentIds.AiFleeing or ComponentIds.AiFleeLowHp
+                or ComponentIds.GooPumpCharge or ComponentIds.WaterHeal)) continue;
+
+            string source = $"{path} ({ownerLabel}, {componentId})";
             if (p.ValueKind is not (JsonValueKind.Undefined or JsonValueKind.Object))
-                throw new InvalidDataException($"{source}: Expected a params object.");
+                throw new InvalidDataException($"{source}: Expected a config object.");
 
             bool Read(string key, out JsonElement value)
             {
@@ -48,31 +52,31 @@ internal static class MobAiValidation
                     throw new InvalidDataException($"{source}: Expected number {key} in [{min}, {max}].");
             }
 
-            switch (binding.BehaviorId)
+            switch (componentId)
             {
-                case BehaviorIds.AiSleeping:
+                case ComponentIds.AiSleeping:
                     Number(BehaviorParameters.WakeCost, 0.001, double.MaxValue);
-                    goto case BehaviorIds.AiWandering;
-                case BehaviorIds.AiWandering:
+                    goto case ComponentIds.AiWandering;
+                case ComponentIds.AiWandering:
                     Number(BehaviorParameters.DistanceFactor, 0, double.MaxValue);
                     break;
-                case BehaviorIds.AiHunting:
+                case ComponentIds.AiHunting:
                     Integer(BehaviorParameters.AttackRange, 1);
                     break;
-                case BehaviorIds.AiFleeing:
-                case BehaviorIds.AiFleeLowHp:
+                case ComponentIds.AiFleeing:
+                case ComponentIds.AiFleeLowHp:
                     Number(BehaviorParameters.FleeFraction);
                     Integer(BehaviorParameters.EscapeDistance, 1);
                     break;
-                case BehaviorIds.AiPassive:
+                case ComponentIds.AiPassive:
                     if (Read(BehaviorParameters.WakeOnDamage, out var wake) && wake.ValueKind is not (JsonValueKind.True or JsonValueKind.False))
                         throw new InvalidDataException($"{source}: Expected boolean {BehaviorParameters.WakeOnDamage}.");
                     break;
-                case BehaviorIds.WaterHeal:
+                case ComponentIds.WaterHeal:
                     Integer(BehaviorParameters.WaterHeal, 0);
                     Integer(BehaviorParameters.Amount, 0);
                     break;
-                case BehaviorIds.GooPumpCharge:
+                case ComponentIds.GooPumpCharge:
                     int radius = Integer(BehaviorParameters.Radius, 1, required: true);
                     Integer(BehaviorParameters.StartRange, 1, radius);
                     Integer(BehaviorParameters.ChargeTurns, 1, required: true);

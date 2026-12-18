@@ -1,22 +1,26 @@
 {
   "id": "base:velvet_pouch",
   "copy_from": "base:standard_bag",
-  "name_key": "items.velvet_pouch.name",
-  "description_key": "items.velvet_pouch.description",
-  "icon_key": "base:velvet_pouch",
-  "bag": {
-    "tab_order": 10,
-    "categories": [
-      "seed",
-      "stone",
-      "runestone"
-    ],
-    "subcategories": [
-      "seed",
-      "runestone"
-    ],
-    "tags": [
-      "pouch_material"
-    ]
+  "description": {
+    "name_key": "items.velvet_pouch.name",
+    "description_key": "items.velvet_pouch.description",
+    "icon_key": "base:velvet_pouch"
+  },
+  "components": {
+    "base:bag": {
+      "tab_order": 10,
+      "categories": [
+        "seed",
+        "stone",
+        "runestone"
+      ],
+      "subcategories": [
+        "seed",
+        "runestone"
+      ],
+      "tags": [
+        "pouch_material"
+      ]
+    }
   }
 }

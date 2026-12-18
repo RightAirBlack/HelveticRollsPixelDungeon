@@ -1,23 +1,25 @@
 {
   "id": "base:scroll_teleportation",
-  "name_key": "items.scroll_teleportation.name",
-  "description_key": "items.scroll_teleportation.description",
-  "category": "scroll",
-  "subcategory": "scroll",
-  "default_action": "read",
-  "aspects": {
-    "paper": 2
+  "description": {
+    "name_key": "items.scroll_teleportation.name",
+    "description_key": "items.scroll_teleportation.description",
+    "category": "scroll",
+    "subcategory": "scroll",
+    "default_action": "read",
+    "sprite_sheet_id": "base:items_sheet",
+    "icon_key": "base:scroll_teleportation",
+    "corner_icon_key": "base:scroll_teleportation",
+    "identifiable": true,
+    "stackable": true
   },
-  "sprite_sheet_id": "base:items_sheet",
-  "icon_key": "base:scroll_teleportation",
-  "stackable": true,
-  "identifiable": true,
-  "behaviors": [
-    {
-      "behavior_id": "teleport",
-      "trigger": "use",
-      "params": {}
+  "components": {
+    "base:item_stats": {
+      "aspects": {
+        "paper": 2
+      }
+    },
+    "base:teleport": {
+      "trigger": "use"
     }
-  ],
-  "corner_icon_key": "base:scroll_teleportation"
+  }
 }

@@ -1,40 +1,34 @@
 {
   "id": "base:potion_dragons_breath",
-  "name_key": "items.potion_dragons_breath.name",
-  "description_key": "items.potion_dragons_breath.description",
-  "category": "potion",
-  "subcategory": "exotic_potion",
-  "default_action": "drink",
-  "aspects": {
-    "glass": 1
+  "description": {
+    "name_key": "items.potion_dragons_breath.name",
+    "description_key": "items.potion_dragons_breath.description",
+    "category": "potion",
+    "subcategory": "exotic_potion",
+    "default_action": "drink",
+    "sprite_sheet_id": "base:items_sheet",
+    "icon_key": "base:potion_dragons_breath",
+    "corner_icon_key": "base:potion_dragons_breath",
+    "identifiable": true,
+    "identification_base_id": "base:potion_liquid_flame",
+    "stackable": true
   },
-  "sprite_sheet_id": "base:items_sheet",
-  "icon_key": "base:potion_dragons_breath",
-  "stackable": true,
-  "identifiable": true,
-  "identification_base_id": "base:potion_liquid_flame",
-  "behaviors": [
-    {
-      "behavior_id": "dragons_breath",
-      "trigger": "use",
-      "params": {}
-    },
-    {
-      "behavior_id": "shatter_blob",
-      "trigger": "shatter",
-      "params": {
-        "blob_id": "base:fire",
-        "volume": 8
+  "components": {
+    "base:item_stats": {
+      "aspects": {
+        "glass": 1
       }
     },
-    {
-      "behavior_id": "shatter_blob",
-      "trigger": "throw_hit",
-      "params": {
-        "blob_id": "base:fire",
-        "volume": 8
-      }
+    "base:dragons_breath": {
+      "trigger": "use"
+    },
+    "base:shatter_blob": {
+      "blob_id": "base:fire",
+      "volume": 8,
+      "triggers": [
+        "shatter",
+        "throw_hit"
+      ]
     }
-  ],
-  "corner_icon_key": "base:potion_dragons_breath"
+  }
 }

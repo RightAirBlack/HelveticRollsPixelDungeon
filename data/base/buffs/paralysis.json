@@ -1,17 +1,16 @@
 {
   "id": "base:paralysis",
-  "name_key": "buffs.paralysis.name",
-  "description_key": "buffs.paralysis.description",
-  "default_duration": 6,
-  "is_negative": true,
   "tags": [
     "paralysis"
   ],
-  "icon_key": "base:paralysis",
-  "behaviors": [
-    {
-      "behavior_id": "magic_sleep",
-      "params": {}
-    }
-  ]
+  "description": {
+    "name_key": "buffs.paralysis.name",
+    "description_key": "buffs.paralysis.description",
+    "icon_key": "base:paralysis",
+    "is_negative": true,
+    "default_duration": 6
+  },
+  "components": {
+    "base:magic_sleep": {}
+  }
 }

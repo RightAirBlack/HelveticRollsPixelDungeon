@@ -1,25 +1,26 @@
 {
   "id": "base:sandals_of_nature",
-  "name_key": "items.sandals_of_nature.name",
-  "description_key": "items.sandals_of_nature.description",
-  "category": "artifact",
-  "subcategory": "artifact",
-  "default_action": "activate",
-  "aspects": {
-    "silver": 2
+  "description": {
+    "name_key": "items.sandals_of_nature.name",
+    "description_key": "items.sandals_of_nature.description",
+    "category": "artifact",
+    "subcategory": "artifact",
+    "default_action": "activate",
+    "sprite_sheet_id": "base:items_sheet",
+    "icon_key": "base:sandals_of_nature",
+    "identified": true,
+    "equip_slot": "Artifact",
+    "base_charges": 3
   },
-  "sprite_sheet_id": "base:items_sheet",
-  "icon_key": "base:sandals_of_nature",
-  "equip_slot": "Artifact",
-  "base_charges": 3,
-  "identified": true,
-  "behaviors": [
-    {
-      "behavior_id": "sandals_growth",
-      "trigger": "activate",
-      "params": {
-        "buff_id": "base:barkskin"
+  "components": {
+    "base:item_stats": {
+      "aspects": {
+        "silver": 2
       }
+    },
+    "base:sandals_growth": {
+      "buff_id": "base:barkskin",
+      "trigger": "activate"
     }
-  ]
+  }
 }

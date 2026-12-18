@@ -1,25 +1,26 @@
 {
   "id": "base:horn_of_plenty",
-  "name_key": "items.horn_of_plenty.name",
-  "description_key": "items.horn_of_plenty.description",
-  "category": "artifact",
-  "subcategory": "artifact",
-  "default_action": "activate",
-  "aspects": {
-    "silver": 2
+  "description": {
+    "name_key": "items.horn_of_plenty.name",
+    "description_key": "items.horn_of_plenty.description",
+    "category": "artifact",
+    "subcategory": "artifact",
+    "default_action": "activate",
+    "sprite_sheet_id": "base:items_sheet",
+    "icon_key": "base:horn_of_plenty",
+    "identified": true,
+    "equip_slot": "Artifact",
+    "base_charges": 3
   },
-  "sprite_sheet_id": "base:items_sheet",
-  "icon_key": "base:horn_of_plenty",
-  "equip_slot": "Artifact",
-  "base_charges": 3,
-  "identified": true,
-  "behaviors": [
-    {
-      "behavior_id": "horn_eat",
-      "trigger": "activate",
-      "params": {
-        "amount": 90
+  "components": {
+    "base:item_stats": {
+      "aspects": {
+        "silver": 2
       }
+    },
+    "base:horn_eat": {
+      "amount": 90,
+      "trigger": "activate"
     }
-  ]
+  }
 }

@@ -1,23 +1,25 @@
 {
   "id": "base:alchemize",
-  "name_key": "items.alchemize.name",
-  "description_key": "items.alchemize.description",
-  "category": "spell",
-  "subcategory": "spell",
-  "default_action": "use",
-  "aspects": {
-    "inorganic": 2
+  "description": {
+    "name_key": "items.alchemize.name",
+    "description_key": "items.alchemize.description",
+    "category": "spell",
+    "subcategory": "spell",
+    "default_action": "use",
+    "target_filter": "alchemize_target",
+    "sprite_sheet_id": "base:items_sheet",
+    "icon_key": "base:alchemize",
+    "identified": true,
+    "stackable": true
   },
-  "sprite_sheet_id": "base:items_sheet",
-  "icon_key": "base:alchemize",
-  "stackable": true,
-  "identified": true,
-  "behaviors": [
-    {
-      "behavior_id": "alchemize",
-      "trigger": "use",
-      "params": {}
+  "components": {
+    "base:item_stats": {
+      "aspects": {
+        "inorganic": 2
+      }
+    },
+    "base:alchemize": {
+      "trigger": "use"
     }
-  ],
-  "target_filter": "alchemize_target"
+  }
 }

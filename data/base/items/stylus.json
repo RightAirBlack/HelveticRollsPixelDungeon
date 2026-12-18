@@ -1,24 +1,28 @@
 {
   "id": "base:stylus",
-  "tags": ["scroll_supply"],
-  "name_key": "items.stylus.name",
-  "description_key": "items.stylus.description",
-  "category": "misc_consumable",
-  "subcategory": "misc_consumable",
-  "default_action": "use",
-  "aspects": {
-    "inorganic": 2
-  },
-  "sprite_sheet_id": "base:items_sheet",
-  "icon_key": "base:stylus",
-  "stackable": true,
-  "identified": true,
-  "behaviors": [
-    {
-      "behavior_id": "stylus",
-      "trigger": "use",
-      "params": {}
-    }
+  "tags": [
+    "scroll_supply"
   ],
-  "target_filter": "stylus_target"
+  "description": {
+    "name_key": "items.stylus.name",
+    "description_key": "items.stylus.description",
+    "category": "misc_consumable",
+    "subcategory": "misc_consumable",
+    "default_action": "use",
+    "target_filter": "stylus_target",
+    "sprite_sheet_id": "base:items_sheet",
+    "icon_key": "base:stylus",
+    "identified": true,
+    "stackable": true
+  },
+  "components": {
+    "base:item_stats": {
+      "aspects": {
+        "inorganic": 2
+      }
+    },
+    "base:stylus": {
+      "trigger": "use"
+    }
+  }
 }

@@ -1,23 +1,25 @@
 {
   "id": "base:chalice_of_blood",
-  "name_key": "items.chalice_of_blood.name",
-  "description_key": "items.chalice_of_blood.description",
-  "category": "artifact",
-  "subcategory": "artifact",
-  "default_action": "activate",
-  "aspects": {
-    "silver": 2
+  "description": {
+    "name_key": "items.chalice_of_blood.name",
+    "description_key": "items.chalice_of_blood.description",
+    "category": "artifact",
+    "subcategory": "artifact",
+    "default_action": "activate",
+    "sprite_sheet_id": "base:items_sheet",
+    "icon_key": "base:chalice_of_blood",
+    "identified": true,
+    "equip_slot": "Artifact",
+    "base_charges": 3
   },
-  "sprite_sheet_id": "base:items_sheet",
-  "icon_key": "base:chalice_of_blood",
-  "equip_slot": "Artifact",
-  "base_charges": 3,
-  "identified": true,
-  "behaviors": [
-    {
-      "behavior_id": "chalice_prick",
-      "trigger": "activate",
-      "params": {}
+  "components": {
+    "base:item_stats": {
+      "aspects": {
+        "silver": 2
+      }
+    },
+    "base:chalice_prick": {
+      "trigger": "activate"
     }
-  ]
+  }
 }

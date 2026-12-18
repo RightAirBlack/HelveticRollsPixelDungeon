@@ -1,24 +1,25 @@
 {
   "id": "base:wand_prismatic_light",
-  "name_key": "items.wand_prismatic_light.name",
-  "description_key": "items.wand_prismatic_light.description",
-  "category": "wand",
-  "subcategory": "wand",
-  "default_action": "zap",
-  "aspects": {
-    "wood": 2
+  "description": {
+    "name_key": "items.wand_prismatic_light.name",
+    "description_key": "items.wand_prismatic_light.description",
+    "category": "wand",
+    "subcategory": "wand",
+    "default_action": "zap",
+    "sprite_sheet_id": "base:items_sheet",
+    "icon_key": "base:wand_prismatic_light",
+    "identified": true,
+    "base_charges": 3
   },
-  "sprite_sheet_id": "base:items_sheet",
-  "icon_key": "base:wand_prismatic_light",
-  "base_charges": 3,
-  "identified": true,
-  "behaviors": [
-    {
-      "behavior_id": "zap_prismatic",
-      "trigger": "zap",
-      "params": {
-        "amount": 6
+  "components": {
+    "base:item_stats": {
+      "aspects": {
+        "wood": 2
       }
+    },
+    "base:zap_prismatic": {
+      "amount": 6,
+      "trigger": "zap"
     }
-  ]
+  }
 }

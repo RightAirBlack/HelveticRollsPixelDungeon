@@ -13,7 +13,7 @@ namespace HelveticRolls.Core.Save;
 /// <summary>当前存档数据格式版本号。结构发生不兼容变更时递增此常量。</summary>
 public static class SaveConstants
 {
-    public const int CurrentSaveVersion = 1;
+    public const int CurrentSaveVersion = 0;
     public const int MaxSlots = 4;
 }
 
@@ -53,13 +53,15 @@ public sealed record SaveLoadResult(bool Success, GameSession? Session, SaveGame
 
 public sealed record SavedStatModifier(string SourceId, string StatId, StatOperation Operation, double Value, int Priority);
 
-public sealed record SavedBuff(string DefId, int Remaining, int Age, float? BleedLevel = null, double Time = 0);
+public sealed record SavedBuff(string DefId, int Remaining, int Age, float? BleedLevel = null, double Time = 0,
+    List<string>? ActiveGroups = null, Dictionary<string, JsonElement>? Properties = null);
 
 public sealed record SavedItem(string Id, string DefId, int Quantity, int UpgradeLevel, bool IsIdentified,
     EquipmentSlot? EquippedSlot, BlessedType BlessedType, bool BlessedTypeKnown,
     string? EnchantmentId, int Charges, int MaxCharges, double PartialCharge,
     float Durability, float MaxDurability, Dictionary<string, int> Aspects,
-    string? Augment, int FuseRemaining, SavedBag? Bag);
+    string? Augment, int FuseRemaining, SavedBag? Bag,
+    List<string>? ActiveGroups = null, Dictionary<string, JsonElement>? Properties = null);
 
 public sealed record SavedBag(BagDef Rules, List<SavedItem> Items);
 
@@ -80,6 +82,8 @@ public sealed record SavedHero
     public Dictionary<string, double> BaseStats { get; init; } = new(StringComparer.Ordinal);
     public List<SavedStatModifier> Modifiers { get; init; } = [];
     public List<SavedBuff> Buffs { get; init; } = [];
+    public List<string> ActiveGroups { get; init; } = [];
+    public Dictionary<string, JsonElement> Properties { get; init; } = new(StringComparer.Ordinal);
     public required SavedInventory Inventory { get; init; }
 }
 
@@ -95,6 +99,8 @@ public sealed record SavedFacility
     public List<SavedItem>? Contents { get; init; }
     public string? MimicId { get; init; }
     public required string State { get; init; }
+    public List<string> ActiveGroups { get; init; } = [];
+    public Dictionary<string, JsonElement> Properties { get; init; } = new(StringComparer.Ordinal);
     public Dictionary<string, JsonElement> CustomState { get; init; } = new(StringComparer.Ordinal);
 }
 
@@ -127,6 +133,8 @@ public sealed record SavedMob
     public Dictionary<string, double> BaseStats { get; init; } = new(StringComparer.Ordinal);
     public List<SavedStatModifier> Modifiers { get; init; } = [];
     public List<SavedBuff> Buffs { get; init; } = [];
+    public List<string> ActiveGroups { get; init; } = [];
+    public Dictionary<string, JsonElement> Properties { get; init; } = new(StringComparer.Ordinal);
 }
 
 public sealed record SavedGroundItem(string ItemInstanceId, GridPoint Position, SavedItem Item);

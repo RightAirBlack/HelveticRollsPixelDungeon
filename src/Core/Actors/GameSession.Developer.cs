@@ -54,7 +54,7 @@ public sealed partial class GameSession
     {
         if (ResolveDeveloperTool(id) != DeveloperTool.Invincibility) return false;
         IsInvincible = !IsInvincible;
-        Events.Publish(new GameMessageEvent(IsInvincible ? "dev.enabled" : "dev.disabled"));
+        PresentationEvents.Publish(new GameMessageEvent(IsInvincible ? "dev.enabled" : "dev.disabled"));
         return true;
     }
 

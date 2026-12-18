@@ -1,23 +1,24 @@
 {
   "id": "base:gold",
-  "name_key": "items.gold.name",
-  "description_key": "items.gold.description",
-  "category": "misc_consumable",
-  "subcategory": "misc_consumable",
-  "aspects": {
-    "gold": 1
+  "description": {
+    "name_key": "items.gold.name",
+    "description_key": "items.gold.description",
+    "category": "misc_consumable",
+    "subcategory": "misc_consumable",
+    "sprite_sheet_id": "base:items_sheet",
+    "icon_key": "base:gold",
+    "identified": true,
+    "stackable": true
   },
-  "sprite_sheet_id": "base:items_sheet",
-  "icon_key": "base:gold",
-  "stackable": true,
-  "identified": true,
-  "behaviors": [
-    {
-      "behavior_id": "gain_alchemy_energy",
-      "trigger": "use",
-      "params": {
-        "amount": 1
+  "components": {
+    "base:item_stats": {
+      "aspects": {
+        "gold": 1
       }
+    },
+    "base:gain_alchemy_energy": {
+      "amount": 1,
+      "trigger": "use"
     }
-  ]
+  }
 }

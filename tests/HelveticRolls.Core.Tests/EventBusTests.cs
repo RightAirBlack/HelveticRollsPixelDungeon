@@ -7,12 +7,12 @@ public class EventBusTests
     [Fact]
     public void PublishUsesRuntimeTypeAndSubscriptionOrder()
     {
-        IEventBus bus = new EventBus();
+        IPresentationEventBus bus = new PresentationEventBus();
         List<string> received = [];
         using var first = bus.Subscribe<GameMessageEvent>(e => received.Add("1" + e.MessageKey));
         using var second = bus.Subscribe<GameMessageEvent>(e => received.Add("2" + e.MessageKey));
-        using var other = bus.Subscribe<TurnAdvancedEvent>(_ => received.Add("wrong"));
-        IGameEvent message = new GameMessageEvent("hello");
+        using var other = bus.Subscribe<PlaySoundEvent>(_ => received.Add("wrong"));
+        IPresentationEvent message = new GameMessageEvent("hello");
         Assert.Empty(bus.Publish(message));
         Assert.Equal(new[] { "1hello", "2hello" }, received);
     }
@@ -20,7 +20,7 @@ public class EventBusTests
     [Fact]
     public void DuplicateCallbacksHaveIndependentIdempotentTokens()
     {
-        IEventBus bus = new EventBus();
+        IGameplayEventBus bus = new GameplayEventBus();
         int calls = 0;
         Action<TurnAdvancedEvent> listener = _ => calls++;
         var first = bus.Subscribe(listener);
@@ -39,7 +39,7 @@ public class EventBusTests
     [Fact]
     public void FailureIsReportedAfterRemainingSubscribersRun()
     {
-        var bus = new EventBus();
+        var bus = new PresentationEventBus();
         var failure = new InvalidOperationException("mod");
         int calls = 0;
         using var broken = bus.Subscribe<GameMessageEvent>(_ => throw failure);
@@ -51,7 +51,7 @@ public class EventBusTests
     [Fact]
     public void SubscriptionChangesAffectTheNextPublication()
     {
-        var bus = new EventBus();
+        var bus = new GameplayEventBus();
         List<string> received = [];
         IDisposable? original = null;
         using var first = bus.Subscribe<TurnAdvancedEvent>(e =>

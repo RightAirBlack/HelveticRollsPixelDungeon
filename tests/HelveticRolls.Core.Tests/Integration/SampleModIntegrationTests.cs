@@ -68,7 +68,7 @@ public sealed class SampleModIntegrationTests
         // 4. 启动含 Jint 脚本宿主的真实会话，测试 Facility 快速查找、JS 互动赠礼、吃瑞士卷回血与 onBeforeDamage 拦截。
         var messages = new List<string>();
         using var session = new GameSession(loaded, seed: 1001, sandbox: new ScriptSandboxOptions { StrictThrowOnError = true });
-        session.Events.Subscribe<GameMessageEvent>(m => messages.Add(m.MessageKey));
+        session.PresentationEvents.Subscribe<GameMessageEvent>(m => messages.Add(m.MessageKey));
 
         var displayPos = session.Hero.Position.Neighbors8().First(p =>
             session.Map.Contains(p) && session.Map.IsPassable(p)
@@ -115,7 +115,7 @@ public sealed class SampleModIntegrationTests
         // 也顺便用另一个临时脚本直接配合 SampleMod 验证 cream_ward_cancel 与 damage > 1 精确减伤。
         using var combatGame = new GameSession(loaded, seed: 2026, sandbox: new ScriptSandboxOptions { StrictThrowOnError = true });
         var combatMsgs = new List<string>();
-        combatGame.Events.Subscribe<GameMessageEvent>(e => combatMsgs.Add(e.MessageKey));
+        combatGame.PresentationEvents.Subscribe<GameMessageEvent>(e => combatMsgs.Add(e.MessageKey));
         var slimeDef = loaded.Database.Mobs["swiss_roll_sample:cream_slime"];
         Assert.NotNull(slimeDef);
         // 寻找最近的怪物走到旁边挨打一两下，必然触发 onBeforeDamage 减伤与 sample_mod.ward_blocked 日志。

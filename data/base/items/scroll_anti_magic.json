@@ -1,26 +1,27 @@
 {
   "id": "base:scroll_anti_magic",
-  "name_key": "items.scroll_anti_magic.name",
-  "description_key": "items.scroll_anti_magic.description",
-  "category": "scroll",
-  "subcategory": "exotic_scroll",
-  "default_action": "read",
-  "aspects": {
-    "paper": 2
+  "description": {
+    "name_key": "items.scroll_anti_magic.name",
+    "description_key": "items.scroll_anti_magic.description",
+    "category": "scroll",
+    "subcategory": "exotic_scroll",
+    "default_action": "read",
+    "sprite_sheet_id": "base:items_sheet",
+    "icon_key": "base:scroll_anti_magic",
+    "corner_icon_key": "base:scroll_anti_magic",
+    "identifiable": true,
+    "identification_base_id": "base:scroll_remove_curse",
+    "stackable": true
   },
-  "sprite_sheet_id": "base:items_sheet",
-  "icon_key": "base:scroll_anti_magic",
-  "stackable": true,
-  "identifiable": true,
-  "identification_base_id": "base:scroll_remove_curse",
-  "behaviors": [
-    {
-      "behavior_id": "apply_buff_on_use",
-      "trigger": "use",
-      "params": {
-        "buff_id": "base:arcane_armor"
+  "components": {
+    "base:item_stats": {
+      "aspects": {
+        "paper": 2
       }
+    },
+    "base:apply_buff_on_use": {
+      "buff_id": "base:arcane_armor",
+      "trigger": "use"
     }
-  ],
-  "corner_icon_key": "base:scroll_anti_magic"
+  }
 }

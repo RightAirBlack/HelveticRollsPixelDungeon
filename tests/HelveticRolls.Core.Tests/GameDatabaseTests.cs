@@ -1,5 +1,5 @@
 using System.Text.Json;
-using HelveticRolls.Core.Behaviors;
+using HelveticRolls.Core.Components;
 using HelveticRolls.Core.Data;
 
 namespace HelveticRolls.Core.Tests;
@@ -16,14 +16,20 @@ public class GameDatabaseTests
             {"id":"base:r","merge_mode":"patch","spawn_table":[{"mob_id":"world:rat","min_depth":1,"max_depth":4,"weight":2}]}
             """),
             ("base/heroes/h.json", """
-            {"id":"base:h","base_stats":{"base:hp":1},"per_level_stats":{"base:hp":2},"starting_equipment":["base:sword"],
-             "starting_inventory":["base:bag"],"quick_slots":[null,"base:bag"],"sprite_sheet_id":"base:sheet"}
+            {"id":"base:h",
+             "description":{"sprite_sheet_id":"base:sheet"},
+             "components":{
+               "base:stats":{"base":{"base:hp":1}},
+               "base:per_level_stats":{"base:hp":2},
+               "base:starting_loadout":{"equipment":["base:sword"],"inventory":["base:bag"],"quick_slots":[null,"base:bag"]}
+             }}
             """),
             ("base/buffs/b.json", """
-            {"id":"base:b","modifiers":[{"source_id":"base:b","stat_id":"base:hp","operation":"Flat","value":1}]}
+            {"id":"base:b",
+             "components":{"base:stat_modifiers":{"modifiers":[{"source_id":"base:b","stat_id":"base:hp","operation":"Flat","value":1}]}}}
             """),
-            ("base/items/i.json", """{"id":"base:i","stat_bonuses":{"base:hp":2}}"""),
-            ("base/mobs/boss.json", """{"id":"base:boss","loot_table_id":"base:loot"}"""),
+            ("base/items/i.json", """{"id":"base:i","components":{"base:item_stats":{"stat_bonuses":{"base:hp":2}}}}"""),
+            ("base/mobs/boss.json", """{"id":"base:boss","components":{"base:loot_table":{"table_id":"base:loot"}}}"""),
             ("base/loot_tables/nested.json", """
             {"id":"base:loot","entries":[{"table_id":"world:child"},{"item_id":"world:coin"},{},{"table_id":"base:loot","item_id":"base:i"}]}
             """)).Database;
@@ -40,7 +46,7 @@ public class GameDatabaseTests
     }
 
     [Fact]
-    public void CrossPackReferencesAndBehaviorParametersResolveAfterMerging()
+    public void CrossPackReferencesAndComponentConfigsResolveAfterMerging()
     {
         var db = TestPacks.Load(
             ("base/loot_tables/base.json", """{"id":"base:loot","entries":[{"table_id":"mod:extra","weight":2}]}"""),
@@ -49,8 +55,9 @@ public class GameDatabaseTests
             {"id":"mod:extra","entries":[{"item_id":"mod:leaf","min_count":2,"max_count":4,"min_depth":1,"max_depth":3}]}
             """),
             ("mods/x/items/leaf.json", """
-            {"id":"mod:leaf","category":"food","stackable":true,"sprite_sheet_id":"mod:icons","icon_key":"mod:leaf",
-             "behaviors":[{"trigger":"use","behavior_id":"mod:heal","params":{"amount":3}}]}
+            {"id":"mod:leaf",
+             "description":{"category":"food","stackable":true,"sprite_sheet_id":"mod:icons","icon_key":"mod:leaf"},
+             "components":{"mod:heal":{"trigger":"use","amount":3}}}
             """),
             ("mods/x/sprites/icons.json", """
             {"id":"mod:icons","frame_width":16,"frame_height":16,"texture_path":"res://items.png",
@@ -60,13 +67,16 @@ public class GameDatabaseTests
         Assert.Equal(2, db.Sprites["mod:icons"].Frames["mod:leaf"]);
         Assert.Equal(4, db.Sprites["mod:icons"].Animations["idle"].Fps);
         Assert.Equal(3, db.LootTables["mod:extra"].Entries[0].MaxDepth);
-        var binding = Assert.Single(db.Items["mod:leaf"].Behaviors);
-        var registry = new BehaviorRegistry();
-        registry.Register<Action<List<int>, JsonElement?>>("mod:heal",
-            (received, args) => received.Add(args!.Value.GetProperty("amount").GetInt32()));
+        var (componentId, cfg) = Assert.Single(db.Items["mod:leaf"].Components);
+        Assert.Equal("mod:heal", componentId);
+        var registry = new ComponentRegistry();
+        registry.Register("mod:heal", new ProbeComponent());
         List<int> received = [];
-        registry.Resolve<Action<List<int>, JsonElement?>>(binding.BehaviorId)(received, binding.Params);
-        Assert.Equal("use", binding.Trigger);
+        Assert.True(registry.Resolve<ProbeComponent>(componentId) != null);
+        received.Add(cfg.GetProperty("amount").GetInt32());
+        Assert.Equal("use", cfg.GetProperty("trigger").GetString());
         Assert.Equal(3, Assert.Single(received));
     }
+
+    private sealed class ProbeComponent : IGameplayComponent;
 }

@@ -1,6 +1,6 @@
 using System.Text.Json;
-using HelveticRolls.Core.Behaviors;
 using HelveticRolls.Core.Common;
+using HelveticRolls.Core.Components;
 using HelveticRolls.Core.Data;
 using HelveticRolls.Core.Events;
 using HelveticRolls.Core.Items;
@@ -18,17 +18,24 @@ public enum Faction { Player, Enemy, Neutral }
 /// </summary>
 public abstract class Character : Actor
 {
-    protected Character(GameSession session, string id, ActorDef def, Faction faction, int priority)
+    protected Character(GameSession session, string id, ActorDef def, Faction faction, int priority, bool restoreMode = false)
         : base(id, priority)
     {
         Session = session;
         Faction = faction;
         Stats = new(session.Database.Stats);
         foreach (var (stat, value) in def.BaseStats) Stats.SetBase(stat, value);
+        Components = new(id, def, session);
+        if (!restoreMode)
+        {
+            Components.BindScope(id);
+            Components.TriggerEvent(EntityEventIds.OnSpawn);
+        }
     }
 
     public GameSession Session { get; }
     public abstract ActorDef Def { get; }
+    public ComponentHost Components { get; }
     public Faction Faction { get; }
     public StatSet Stats { get; }
     public int Hp => (int)Stats.GetFinal(BaseStatIds.Hp);
@@ -126,11 +133,11 @@ public abstract class Character : Actor
         if (Scheduler is { } scheduler && buff.Scheduler == null)
             scheduler.Add(buff);
 
-        Session.Events.Publish(new BuffChangedEvent(Id, buff.Def.Id, true));
-        foreach (var (handler, p) in Hooks(buff, BehaviorTriggers.Apply)) handler.Apply(this, buff, p);
+        buff.BindComponents(this, restoreMode: false);
+        Session.GameplayEvents.Publish(new BuffChangedEvent(Id, buff.Def.Id, true));
+        foreach (var (handler, p) in BuffComponents(buff)) handler.Apply(this, buff, p);
         if (Map != null)
         {
-            if (buff.Def.Tags.Contains(DefTags.Levitating)) RefreshWading();
             TerrainInteraction(buff, Map[Position]);
             if (this is Hero && AffectsVision(buff)) RefreshVision();
         }
@@ -140,15 +147,15 @@ public abstract class Character : Actor
     internal void DetachBuffInternal(Buff buff)
     {
         if (!_buffs.Remove(buff)) return;
+        buff.UnbindComponents();
         buff.Scheduler?.Remove(buff);
         Stats.RemoveSource(buff.Def.Id);
         if (Map != null && this is Hero && AffectsVision(buff)) RefreshVision();
-        Session.Events.Publish(new BuffChangedEvent(Id, buff.Def.Id, false));
+        Session.GameplayEvents.Publish(new BuffChangedEvent(Id, buff.Def.Id, false));
         // 移除回调可重新施加同一 Buff，先结清旧修正与事件，保留新实例的修正。
-        foreach (var (handler, p) in Hooks(buff, BehaviorTriggers.Remove)) handler.Remove(this, buff, p);
+        foreach (var (handler, p) in BuffComponents(buff)) handler.Remove(this, buff, p);
         if (Map != null && IsAlive && buff.Def.Tags.Contains(DefTags.Levitating) && !IsLevitating)
         {
-            RefreshWading();
             if (this is Hero) Session.LandHero();
         }
     }
@@ -158,13 +165,12 @@ public abstract class Character : Actor
     internal void TickBuff(Buff buff)
     {
         if (!IsAlive || !_buffs.Contains(buff)) return;
-        foreach (var (handler, p) in Hooks(buff, BehaviorTriggers.Tick))
+        foreach (var (handler, p) in BuffComponents(buff))
             if (IsAlive && buff.IsAlive) handler.Tick(this, buff, p);
     }
 
     internal void OnTerrain(TerrainType terrain)
     {
-        RefreshWading();
         foreach (var buff in _buffs.ToArray()) TerrainInteraction(buff, terrain);
     }
 
@@ -181,11 +187,18 @@ public abstract class Character : Actor
 
     private void TerrainInteraction(Buff buff, TerrainType terrain)
     {
-        foreach (var (handler, p) in Hooks(buff, BehaviorTriggers.Terrain)) handler.OnTerrain(this, buff, terrain, p);
+        foreach (var (handler, p) in BuffComponents(buff)) handler.OnTerrain(this, buff, terrain, p);
     }
 
-    private IEnumerable<(IBuffBehavior, JsonElement)> Hooks(Buff buff, string trigger) =>
-        Session.Behaviors.Bind<IBuffBehavior>(buff.Def.Behaviors, trigger);
+    private IEnumerable<(IBuffTickComponent Component, JsonElement Config)> BuffComponents(Buff buff)
+    {
+        var map = buff.Components?.EffectiveComponents ?? buff.Def.Components;
+        foreach (var (id, cfg) in map)
+        {
+            if (Session.Components.TryResolve(id, out var comp) && comp is IBuffTickComponent tickComp)
+                yield return (tickComp, cfg);
+        }
+    }
 
     /// <summary>读档时直接还原 Buff 实例列表（不重复触发 Apply 回调，避免二次伤害或重置冷却）。</summary>
     internal void RestoreBuff(BuffDef def, int remaining, int age)
@@ -196,6 +209,7 @@ public abstract class Character : Actor
             Time = Time
         };
         buff.BindTargetForRestore(this);
+        buff.BindComponents(this, restoreMode: true);
         _buffs.Add(buff);
     }
 
@@ -207,18 +221,13 @@ public abstract class Character : Actor
         int delta = Math.Min(amount, MaxHp - Hp);
         if (delta <= 0) return;
         Stats.SetBase(BaseStatIds.Hp, Hp + delta);
-        Session.Events.Publish(new HealthChangedEvent(Id, delta, cause));
+        Session.GameplayEvents.Publish(new HealthChangedEvent(Id, delta, cause));
     }
 
     internal void Damage(int amount, string cause, Character? source = null)
     {
         if (IsAlive && amount > 0 && Session.Combat.FinalDamage(source, this, amount, cause) is int damage)
-        {
-            if (damage > 0 && this is Hero hero && cause is "magic" or "wand" or "lightning" or "fire" or "burning" or BaseBuffIds.Burning or "frost" or "light")
-                damage = EnchantmentBehaviors.Trigger(Session, hero.Inventory.Equipped(EquipmentSlot.Armor),
-                    source ?? this, this, damage, cause, armor: true);
             ApplyDamage(damage, cause, source);
-        }
     }
 
     internal void ApplyDamage(int amount, string cause) => ApplyDamage(amount, cause, null);
@@ -236,17 +245,8 @@ public abstract class Character : Actor
             if (source != null) mob.AlertOnDamage(source);
             else if (mob.State == MobState.Sleeping) mob.Alerted = true;
         }
-        Session.Events.Publish(new HealthChangedEvent(Id, -delta, cause));
-        // Break frost encasement on physical hits and leave brief chill behind.
-        if (delta > 0 && IsAlive && cause is "melee" or "throw" or "gun" or "blast" or "trap")
-        {
-            if (Buffs.FirstOrDefault(b => b.Def.Id == BaseBuffIds.Frozen) is { } frozen)
-            {
-                RemoveBuff(frozen);
-                if (Session.Database.Buffs.TryGet(BaseBuffIds.Chilled, out _))
-                    ApplyBuff(BaseBuffIds.Chilled, 4);
-            }
-        }
+        Session.GameplayEvents.Publish(new HealthChangedEvent(Id, -delta, cause));
+        Session.GameplayEvents.Publish(new DamageEvent(source?.Id, Id, delta, cause, Data.EventPhases.After, rawDamage: amount, killed: died));
         if (died && this is Hero) Session.RecordHeroDeathCause(cause, source);
         // 监听器可能同步造成第二次伤害；只由真正扣尽 HP 的那次调用结算死亡。
         if (died) Session.OnDeath(this);

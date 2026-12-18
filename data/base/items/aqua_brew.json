@@ -1,27 +1,27 @@
 {
   "id": "base:aqua_brew",
-  "name_key": "items.aqua_brew.name",
-  "description_key": "items.aqua_brew.description",
-  "category": "potion",
-  "subcategory": "brew_elixir",
-  "default_action": "throw",
-  "aspects": {
-    "glass": 1
+  "description": {
+    "name_key": "items.aqua_brew.name",
+    "description_key": "items.aqua_brew.description",
+    "category": "potion",
+    "subcategory": "brew_elixir",
+    "default_action": "throw",
+    "sprite_sheet_id": "base:items_sheet",
+    "icon_key": "base:aqua_brew",
+    "identified": true,
+    "stackable": true
   },
-  "sprite_sheet_id": "base:items_sheet",
-  "icon_key": "base:aqua_brew",
-  "stackable": true,
-  "identified": true,
-  "behaviors": [
-    {
-      "behavior_id": "flood",
-      "trigger": "shatter",
-      "params": {}
+  "components": {
+    "base:item_stats": {
+      "aspects": {
+        "glass": 1
+      }
     },
-    {
-      "behavior_id": "flood",
-      "trigger": "throw_hit",
-      "params": {}
+    "base:flood": {
+      "triggers": [
+        "shatter",
+        "throw_hit"
+      ]
     }
-  ]
+  }
 }

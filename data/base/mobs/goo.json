@@ -1,91 +1,68 @@
 {
   "id": "base:goo",
-  "name_key": "mobs.goo.name",
-  "description_key": "mobs.goo.description",
-  "base_stats": {
-    "base:max_hp": 52,
-    "base:hp": 52,
-    "base:accuracy": 12,
-    "base:evasion": 5,
-    "base:attack_min": 2,
-    "base:attack_max": 7,
-    "base:defense_min": 1,
-    "base:defense_max": 3,
-    "base:move_speed": 1,
-    "base:attack_speed": 1,
-    "base:view_distance": 8
-  },
-  "ai_type": "Sleeping",
   "tags": [
     "boss"
   ],
-  "experience": 10,
-  "loot_table_id": "base:boss_drops",
-  "behaviors": [
-    {
-      "behavior_id": "water_heal",
-      "trigger": "turn",
-      "params": {
-        "water_heal": 1
+  "description": {
+    "name_key": "mobs.goo.name",
+    "description_key": "mobs.goo.description",
+    "sprite_sheet_id": "base:goo_sprite",
+    "ai_type": "Sleeping"
+  },
+  "components": {
+    "base:stats": {
+      "base": {
+        "base:max_hp": 52,
+        "base:hp": 52,
+        "base:accuracy": 12,
+        "base:evasion": 5,
+        "base:attack_min": 2,
+        "base:attack_max": 7,
+        "base:defense_min": 1,
+        "base:defense_max": 3,
+        "base:move_speed": 1,
+        "base:attack_speed": 1,
+        "base:view_distance": 8
       }
     },
-    {
-      "behavior_id": "ai_fleeing",
-      "trigger": "turn",
-      "params": {
-        "flee_fraction": 0
-      }
+    "base:experience_reward": {
+      "amount": 10
     },
-    {
-      "behavior_id": "ai_sleeping",
-      "trigger": "turn",
-      "params": {
-        "wake_cost": 1.0,
-        "distance_factor": 1
-      }
+    "base:loot_table": {
+      "table_id": "base:boss_drops"
     },
-    {
-      "behavior_id": "chance_apply_buff_on_hit",
-      "trigger": "hit",
-      "params": {
-        "chance": 0.35,
-        "buff_id": "base:ooze"
-      }
+    "base:water_heal": {
+      "water_heal": 1
     },
-    {
-      "behavior_id": "drop_exit_key",
-      "trigger": "death",
-      "params": {}
+    "base:ai_fleeing": {
+      "flee_fraction": 0
     },
-    {
-      "behavior_id": "ai_wandering",
-      "trigger": "turn",
-      "params": {
-        "distance_factor": 0.5
-      }
+    "base:ai_sleeping": {
+      "wake_cost": 1.0,
+      "distance_factor": 1
     },
-    {
-      "behavior_id": "goo_pump_charge",
-      "trigger": "turn",
-      "params": {
-        "charge_turns": 2,
-        "start_range": 1,
-        "chance": 0.2,
-        "low_hp_fraction": 0.5,
-        "low_hp_chance": 0.5,
-        "radius": 2,
-        "min": 10,
-        "max": 16,
-        "cooldown": 0
-      }
+    "base:chance_apply_buff_on_hit": {
+      "chance": 0.35,
+      "buff_id": "base:ooze"
     },
-    {
-      "behavior_id": "ai_hunting",
-      "trigger": "turn",
-      "params": {
-        "attack_range": 1
-      }
-    }
-  ],
-  "sprite_sheet_id": "base:goo_sprite"
+    "base:drop_exit_key": {},
+    "base:ai_wandering": {
+      "distance_factor": 0.5
+    },
+    "base:goo_pump_charge": {
+      "charge_turns": 2,
+      "start_range": 1,
+      "chance": 0.2,
+      "low_hp_fraction": 0.5,
+      "low_hp_chance": 0.5,
+      "radius": 2,
+      "min": 10,
+      "max": 16,
+      "cooldown": 0
+    },
+    "base:ai_hunting": {
+      "attack_range": 1
+    },
+    "base:boss": {}
+  }
 }

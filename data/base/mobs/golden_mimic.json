@@ -1,7 +1,9 @@
 {
   "id": "base:golden_mimic",
-  "name_key": "mobs.golden_mimic.name",
-  "description_key": "mobs.golden_mimic.description",
   "copy_from": "base:mimic",
-  "sprite_sheet_id": "base:golden_mimic_sprite"
+  "description": {
+    "name_key": "mobs.golden_mimic.name",
+    "description_key": "mobs.golden_mimic.description",
+    "sprite_sheet_id": "base:golden_mimic_sprite"
+  }
 }

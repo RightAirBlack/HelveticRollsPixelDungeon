@@ -1,18 +1,24 @@
 {
   "id": "base:ring_furor",
-  "name_key": "items.ring_furor.name",
-  "description_key": "items.ring_furor.description",
-  "category": "ring",
-  "subcategory": "ring",
-  "aspects": {
-    "gold": 1
+  "description": {
+    "name_key": "items.ring_furor.name",
+    "description_key": "items.ring_furor.description",
+    "category": "ring",
+    "subcategory": "ring",
+    "sprite_sheet_id": "base:items_sheet",
+    "icon_key": "base:ring_furor",
+    "corner_icon_key": "base:ring_furor",
+    "identifiable": true,
+    "equip_slot": "Ring"
   },
-  "sprite_sheet_id": "base:items_sheet",
-  "icon_key": "base:ring_furor",
-  "equip_slot": "Ring",
-  "identifiable": true,
-  "stat_bonuses": {
-    "base:attack_speed": 0.25
-  },
-  "corner_icon_key": "base:ring_furor"
+  "components": {
+    "base:item_stats": {
+      "aspects": {
+        "gold": 1
+      },
+      "stat_bonuses": {
+        "base:attack_speed": 0.25
+      }
+    }
+  }
 }

@@ -1,10 +1,16 @@
 {
   "id": "example_equipment:gun",
   "copy_from": "base:steel_handgun",
-  "name_key": "example_equipment.gun.name",
-  "description_key": "example_equipment.gun.description",
-  "base_charges": 12,
-  "extra": {
-    "base_cap": 12
+  "description": {
+    "name_key": "example_equipment.gun.name",
+    "description_key": "example_equipment.gun.description",
+    "base_charges": 12
+  },
+  "components": {
+    "base:item_stats": {
+      "extra": {
+        "base_cap": 12
+      }
+    }
   }
 }

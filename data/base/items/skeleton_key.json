@@ -1,11 +1,13 @@
 {
   "id": "base:skeleton_key",
-  "name_key": "items.skeleton_key.name",
-  "description_key": "items.skeleton_key.description",
-  "category": "misc_consumable",
-  "subcategory": "misc_consumable",
-  "sprite_sheet_id": "base:items_sheet",
-  "icon_key": "base:skeleton_key",
-  "identified": true,
-  "stackable": true
+  "description": {
+    "name_key": "items.skeleton_key.name",
+    "description_key": "items.skeleton_key.description",
+    "category": "misc_consumable",
+    "subcategory": "misc_consumable",
+    "sprite_sheet_id": "base:items_sheet",
+    "icon_key": "base:skeleton_key",
+    "identified": true,
+    "stackable": true
+  }
 }

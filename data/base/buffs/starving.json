@@ -1,20 +1,19 @@
 {
   "id": "base:starving",
-  "name_key": "buffs.starving.name",
-  "description_key": "buffs.starving.description",
-  "default_duration": -1,
-  "is_negative": true,
   "tags": [
     "blocks_natural_healing"
   ],
-  "behaviors": [
-    {
-      "behavior_id": "starving_dot",
-      "params": {
-        "damage": 1,
-        "interval": 3
-      }
+  "description": {
+    "name_key": "buffs.starving.name",
+    "description_key": "buffs.starving.description",
+    "icon_key": "base:starving",
+    "is_negative": true,
+    "default_duration": -1
+  },
+  "components": {
+    "base:starving_dot": {
+      "damage": 1,
+      "interval": 3
     }
-  ],
-  "icon_key": "base:starving"
+  }
 }

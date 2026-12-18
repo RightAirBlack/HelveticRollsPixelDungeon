@@ -1,18 +1,24 @@
 {
   "id": "base:ring_tenacity",
-  "name_key": "items.ring_tenacity.name",
-  "description_key": "items.ring_tenacity.description",
-  "category": "ring",
-  "subcategory": "ring",
-  "aspects": {
-    "gold": 1
+  "description": {
+    "name_key": "items.ring_tenacity.name",
+    "description_key": "items.ring_tenacity.description",
+    "category": "ring",
+    "subcategory": "ring",
+    "sprite_sheet_id": "base:items_sheet",
+    "icon_key": "base:ring_tenacity",
+    "corner_icon_key": "base:ring_tenacity",
+    "identifiable": true,
+    "equip_slot": "Ring"
   },
-  "sprite_sheet_id": "base:items_sheet",
-  "icon_key": "base:ring_tenacity",
-  "equip_slot": "Ring",
-  "identifiable": true,
-  "stat_bonuses": {
-    "base:defense_min": 1
-  },
-  "corner_icon_key": "base:ring_tenacity"
+  "components": {
+    "base:item_stats": {
+      "aspects": {
+        "gold": 1
+      },
+      "stat_bonuses": {
+        "base:defense_min": 1
+      }
+    }
+  }
 }

@@ -1,19 +1,18 @@
 {
   "id": "base:poison",
-  "name_key": "buffs.poison.name",
-  "description_key": "buffs.poison.description",
-  "default_duration": 10,
-  "is_negative": true,
   "tags": [
     "poisoned"
   ],
-  "icon_key": "base:poison",
-  "behaviors": [
-    {
-      "behavior_id": "poison_dot",
-      "params": {
-        "damage": 1
-      }
+  "description": {
+    "name_key": "buffs.poison.name",
+    "description_key": "buffs.poison.description",
+    "icon_key": "base:poison",
+    "is_negative": true,
+    "default_duration": 10
+  },
+  "components": {
+    "base:poison_dot": {
+      "damage": 1
     }
-  ]
+  }
 }

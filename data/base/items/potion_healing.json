@@ -1,25 +1,26 @@
 {
   "id": "base:potion_healing",
-  "name_key": "items.potion_healing.name",
-  "description_key": "items.potion_healing.description",
-  "category": "potion",
-  "stackable": true,
-  "behaviors": [
-    {
-      "behavior_id": "heal_hp",
-      "trigger": "use",
-      "params": {
-        "amount": 14
-      }
-    }
-  ],
-  "sprite_sheet_id": "base:items_sheet",
-  "icon_key": "base:potion_healing",
-  "subcategory": "potion",
-  "default_action": "drink",
-  "aspects": {
-    "glass": 1
+  "description": {
+    "name_key": "items.potion_healing.name",
+    "description_key": "items.potion_healing.description",
+    "category": "potion",
+    "subcategory": "potion",
+    "default_action": "drink",
+    "sprite_sheet_id": "base:items_sheet",
+    "icon_key": "base:potion_healing",
+    "corner_icon_key": "base:potion_healing",
+    "identifiable": true,
+    "stackable": true
   },
-  "identifiable": true,
-  "corner_icon_key": "base:potion_healing"
+  "components": {
+    "base:item_stats": {
+      "aspects": {
+        "glass": 1
+      }
+    },
+    "base:heal_hp": {
+      "amount": 14,
+      "trigger": "use"
+    }
+  }
 }

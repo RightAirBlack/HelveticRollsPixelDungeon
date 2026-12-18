@@ -220,23 +220,23 @@ public partial class AudioManager : Node
         _turnFlightAudioDelay = 0f;
         UpdateBgmForFloor(session.Map.Depth);
 
-        _subscriptions.Add(session.Events.Subscribe<TurnAdvancedEvent>(_ => _turnFlightAudioDelay = 0f));
+        _subscriptions.Add(session.GameplayEvents.Subscribe<TurnAdvancedEvent>(_ => _turnFlightAudioDelay = 0f, priority: EventPriority.Presentation));
 
-        _subscriptions.Add(session.Events.Subscribe<PlaySoundEvent>(e =>
+        _subscriptions.Add(session.PresentationEvents.Subscribe<PlaySoundEvent>(e =>
         {
             if (e.Position is { } pos)
                 PlaySfxAt(e.SoundId, pos, e.VolumeScale, e.PitchScale, e.DelaySec);
             else
                 PlaySfx(e.SoundId, e.VolumeScale, e.PitchScale, e.DelaySec);
         }));
-        _subscriptions.Add(session.Events.Subscribe<PlayMusicEvent>(e =>
+        _subscriptions.Add(session.PresentationEvents.Subscribe<PlayMusicEvent>(e =>
             PlayMusicOverride(e.MusicId, e.VolumeScale, e.FadeSec, e.Loop)));
-        _subscriptions.Add(session.Events.Subscribe<StopMusicEvent>(e =>
+        _subscriptions.Add(session.PresentationEvents.Subscribe<StopMusicEvent>(e =>
             StopMusicOverride(e.FadeSec)));
-        _subscriptions.Add(session.Events.Subscribe<RestoreMusicEvent>(e =>
+        _subscriptions.Add(session.PresentationEvents.Subscribe<RestoreMusicEvent>(e =>
             RestoreBaseMusic(e.FadeSec)));
 
-        _subscriptions.Add(session.Events.Subscribe<ProjectileFiredEvent>(e =>
+        _subscriptions.Add(session.PresentationEvents.Subscribe<ProjectileFiredEvent>(e =>
         {
             float dist = (float)Math.Sqrt((double)e.From.EuclideanDistanceSquared(e.To)) * 16f;
             float delay = e.Kind is "throw" or "throw_return"
@@ -253,7 +253,7 @@ public partial class AudioManager : Node
                 PlaySfx(BaseSoundIds.Zap);
         }));
 
-        _subscriptions.Add(session.Events.Subscribe<CombatEvent>(e =>
+        _subscriptions.Add(session.GameplayEvents.Subscribe<CombatEvent>(e =>
         {
             float delay = string.Equals(e.AttackKind, "melee", StringComparison.OrdinalIgnoreCase)
                 ? 0f
@@ -273,9 +273,9 @@ public partial class AudioManager : Node
                 PlaySfxDelayed(BaseSoundIds.HitStrong, delay);
             else
                 PlaySfxDelayed(BaseSoundIds.Hit, delay);
-        }));
+        }, priority: EventPriority.Presentation));
 
-        _subscriptions.Add(session.Events.Subscribe<ItemVisualActionEvent>(e =>
+        _subscriptions.Add(session.PresentationEvents.Subscribe<ItemVisualActionEvent>(e =>
         {
             if (!string.IsNullOrWhiteSpace(e.SoundId))
             {
@@ -284,10 +284,10 @@ public partial class AudioManager : Node
             }
         }));
 
-        _subscriptions.Add(session.Events.Subscribe<DoorOpenedEvent>(e =>
-            PlaySfxAt(BaseSoundIds.DoorOpen, e.Position)));
+        _subscriptions.Add(session.GameplayEvents.Subscribe<DoorOpenedEvent>(e =>
+            PlaySfxAt(BaseSoundIds.DoorOpen, e.Position), priority: EventPriority.Presentation));
 
-        _subscriptions.Add(session.Events.Subscribe<EntityMovedEvent>(e =>
+        _subscriptions.Add(session.GameplayEvents.Subscribe<MoveEvent>(e =>
         {
             if (e.EntityId != session.Hero.Id || e.StepTerrain is not { } terrain) return;
             if (terrain.IsWater())
@@ -303,21 +303,21 @@ public partial class AudioManager : Node
                 _ => BaseSoundIds.Step
             };
             PlaySfx(soundId);
-        }));
+        }, priority: EventPriority.Presentation));
 
-        _subscriptions.Add(session.Events.Subscribe<SecretsRevealedEvent>(_ =>
-            PlaySfxDelayed(BaseSoundIds.Secret, _turnFlightAudioDelay)));
-        _subscriptions.Add(session.Events.Subscribe<HeroFallingEvent>(_ => PlaySfx(BaseSoundIds.Falling)));
-        _subscriptions.Add(session.Events.Subscribe<CellBlockChangedEvent>(e =>
+        _subscriptions.Add(session.GameplayEvents.Subscribe<SecretsRevealedEvent>(_ =>
+            PlaySfxDelayed(BaseSoundIds.Secret, _turnFlightAudioDelay), priority: EventPriority.Presentation));
+        _subscriptions.Add(session.GameplayEvents.Subscribe<HeroFallingEvent>(_ => PlaySfx(BaseSoundIds.Falling), priority: EventPriority.Presentation));
+        _subscriptions.Add(session.GameplayEvents.Subscribe<CellBlockChangedEvent>(e =>
         {
             if (e.Open) PlaySfx(BaseSoundIds.DoorOpen);
-        }));
-        _subscriptions.Add(session.Events.Subscribe<LockOpenedEvent>(e =>
+        }, priority: EventPriority.Presentation));
+        _subscriptions.Add(session.GameplayEvents.Subscribe<LockOpenedEvent>(e =>
         {
             if (e.PlayUnlockSound) PlaySfx(BaseSoundIds.Unlock);
-        }));
-        _subscriptions.Add(session.Events.Subscribe<MimicRevealedEvent>(_ => PlaySfx(BaseSoundIds.Mimic)));
-        _subscriptions.Add(session.Events.Subscribe<TrapTriggeredEvent>(e =>
+        }, priority: EventPriority.Presentation));
+        _subscriptions.Add(session.GameplayEvents.Subscribe<MimicRevealedEvent>(_ => PlaySfx(BaseSoundIds.Mimic), priority: EventPriority.Presentation));
+        _subscriptions.Add(session.GameplayEvents.Subscribe<TrapTriggeredEvent>(e =>
         {
             if (!session.Hero.FieldOfView.Contains(e.Position)) return;
             PlaySfx(BaseSoundIds.Trap);
@@ -338,11 +338,11 @@ public partial class AudioManager : Node
                     PlaySfx(BaseSoundIds.Hit, pitchScale: (float)GD.RandRange(0.8, 1.25));
                     break;
             }
-        }));
-        _subscriptions.Add(session.Events.Subscribe<LightningArcsEvent>(_ => PlaySfx(BaseSoundIds.Lightning)));
-        _subscriptions.Add(session.Events.Subscribe<ExplosionVisualEvent>(_ => PlaySfxDelayed(BaseSoundIds.Blast, _turnFlightAudioDelay)));
-        _subscriptions.Add(session.Events.Subscribe<ChainsVisualEvent>(_ => PlaySfx(BaseSoundIds.Chains)));
-        _subscriptions.Add(session.Events.Subscribe<ConeVisualEvent>(e =>
+        }, priority: EventPriority.Presentation));
+        _subscriptions.Add(session.PresentationEvents.Subscribe<LightningArcsEvent>(_ => PlaySfx(BaseSoundIds.Lightning)));
+        _subscriptions.Add(session.PresentationEvents.Subscribe<ExplosionVisualEvent>(_ => PlaySfxDelayed(BaseSoundIds.Blast, _turnFlightAudioDelay)));
+        _subscriptions.Add(session.PresentationEvents.Subscribe<ChainsVisualEvent>(_ => PlaySfx(BaseSoundIds.Chains)));
+        _subscriptions.Add(session.PresentationEvents.Subscribe<ConeVisualEvent>(e =>
         {
             string sfx = e.ConeKind switch
             {
@@ -355,26 +355,26 @@ public partial class AudioManager : Node
             PlaySfx(sfx);
         }));
 
-        _subscriptions.Add(session.Events.Subscribe<ItemPickedUpEvent>(e =>
+        _subscriptions.Add(session.GameplayEvents.Subscribe<ItemPickedUpEvent>(e =>
         {
             if (e.DefId == BaseItemIds.Gold) PlaySfx(BaseSoundIds.Gold);
             else if (e.DefId == BaseItemIds.Dewdrop) PlaySfx(BaseSoundIds.Dewdrop);
             else PlaySfx(BaseSoundIds.Item);
-        }));
+        }, priority: EventPriority.Presentation));
 
-        _subscriptions.Add(session.Events.Subscribe<LevelUpEvent>(_ => PlaySfx(BaseSoundIds.Levelup)));
-        _subscriptions.Add(session.Events.Subscribe<FloorChangedEvent>(e =>
+        _subscriptions.Add(session.GameplayEvents.Subscribe<LevelUpEvent>(_ => PlaySfx(BaseSoundIds.Levelup), priority: EventPriority.Presentation));
+        _subscriptions.Add(session.GameplayEvents.Subscribe<FloorChangedEvent>(e =>
         {
             if (e.Descending && e.Depth == session.RunStats.DeepestFloor) PlaySfx(BaseSoundIds.Descend);
             ClearOverrideState();
             UpdateBgmForFloor(e.Depth);
-        }));
-        _subscriptions.Add(session.Events.Subscribe<BossChargeEvent>(_ => PlaySfx(BaseSoundIds.Chargeup)));
-        _subscriptions.Add(session.Events.Subscribe<GameStateChangedEvent>(e =>
+        }, priority: EventPriority.Presentation));
+        _subscriptions.Add(session.GameplayEvents.Subscribe<BossChargeEvent>(_ => PlaySfx(BaseSoundIds.Chargeup), priority: EventPriority.Presentation));
+        _subscriptions.Add(session.GameplayEvents.Subscribe<GameStateChangedEvent>(e =>
         {
             if (e.CurrentState == nameof(SessionState.GameOver)) PlaySfx(BaseSoundIds.Death);
             else if (e.CurrentState == nameof(SessionState.Victory)) PlaySfx(BaseSoundIds.Badge);
-        }));
+        }, priority: EventPriority.Presentation));
     }
 
     public void UnbindSession()

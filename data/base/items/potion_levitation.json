@@ -1,41 +1,34 @@
 {
   "id": "base:potion_levitation",
-  "name_key": "items.potion_levitation.name",
-  "description_key": "items.potion_levitation.description",
-  "category": "potion",
-  "subcategory": "potion",
-  "default_action": "drink",
-  "aspects": {
-    "glass": 1
+  "description": {
+    "name_key": "items.potion_levitation.name",
+    "description_key": "items.potion_levitation.description",
+    "category": "potion",
+    "subcategory": "potion",
+    "default_action": "drink",
+    "sprite_sheet_id": "base:items_sheet",
+    "icon_key": "base:potion_levitation",
+    "corner_icon_key": "base:potion_levitation",
+    "identifiable": true,
+    "stackable": true
   },
-  "sprite_sheet_id": "base:items_sheet",
-  "icon_key": "base:potion_levitation",
-  "stackable": true,
-  "identifiable": true,
-  "behaviors": [
-    {
-      "behavior_id": "apply_buff_on_use",
-      "trigger": "use",
-      "params": {
-        "buff_id": "base:levitation"
+  "components": {
+    "base:item_stats": {
+      "aspects": {
+        "glass": 1
       }
     },
-    {
-      "behavior_id": "shatter_blob",
-      "trigger": "shatter",
-      "params": {
-        "blob_id": "base:confusion_gas",
-        "volume": 28
-      }
+    "base:apply_buff_on_use": {
+      "buff_id": "base:levitation",
+      "trigger": "use"
     },
-    {
-      "behavior_id": "shatter_blob",
-      "trigger": "throw_hit",
-      "params": {
-        "blob_id": "base:confusion_gas",
-        "volume": 28
-      }
+    "base:shatter_blob": {
+      "blob_id": "base:confusion_gas",
+      "volume": 28,
+      "triggers": [
+        "shatter",
+        "throw_hit"
+      ]
     }
-  ],
-  "corner_icon_key": "base:potion_levitation"
+  }
 }

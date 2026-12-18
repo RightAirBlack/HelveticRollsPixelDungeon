@@ -41,16 +41,16 @@
 
 ### 事件驱动特效、时序同步与音频
 
-- **严禁在 UI 层预先触发使用特效**：UI 控制器不要在 `session.Execute(...)` 之前直接播放动画或粒子（命令失败/取消时会出假特效，从背包界面使用时也会漏播）；所有物品、投掷、法杖、附魔与 `Blob` 表现必须由 Core 领域事件（`DungeonEvents.cs`）驱动。
+- **严禁在 UI 层预先触发使用特效**：UI 控制器不要在 `session.Execute(...)` 之前直接播放动画或粒子（命令失败/取消时会出假特效，从背包界面使用时也会漏播）；所有物品、投掷、法杖、附魔与 `Blob` 表现必须由 Core 双总线事件（`GameplayEvents.cs` / `PresentationEvents.cs`）驱动。
 - **投射物飞行与延迟死亡生命周期**：一次同步 Core 回合会在同一调用栈连续发出发射、命中、扣血和死亡事件。`VisualSequenceQueue` 会捕获当前投射物飞行耗时（上限锁死在 `<= 0.45s` 防死锁）以延后受击飘字、流血、闪白、爆炸、水花与死亡动画；且因为 `GameSession.OnDeath` 会立刻从 `_floor.Mobs` 移除死者，`DungeonRenderer.SyncActors()` 必须在检测到 `CurrentFlightDelay > 0` 时把精灵标记为 `vis.IsDying = true` 并通过 `VisualSequenceQueue` 调度 `TriggerDeathAnimation`，随后**在 `SyncActors()` 结束之后**再调用 `_sequenceQueue.EndTurnCapture()`。
 - **动画锁与自动行动分离**：不要把 `IsVisualTimelineBusy` 混入 `DungeonInputController.IsUiBlocking`，否则 `_Process` 会把飞行期间当成弹窗阻塞并中断自动寻路或睡眠；应使用独立的 `IsAnimationBlocking` 仅在 `_UnhandledInput` 和即时指令入口处拦截新输入。
 - **音频与附魔事件判断细节**：`AudioManager` 在监听英雄 `BuffChangedEvent` 时，必须先查 `BuffDef.IsNegative` 再播放 `"debuff"`（避免回血、疾行、护盾等正面 Buff 误播负面音效）；`DungeonRenderer.OnEnchantmentTriggered` 检查武器附魔的事件类型为 `ev.Kind == "weapon_enchant"`（而非 `"weapon"`）。
 
 ### 数据驱动、种子与存档
 
-- **先核对 JSON `behavior` 再写 Core 逻辑**：改造物品效果前务必检查 `data/base/items/*.json` 实际绑定的 `behavior`（防止旧占位绑定如误指向 `upgrade_equipment`、`divination`、`identify_item`、`base:haste` 等导致逻辑错位）。
+- **先核对 JSON `components` 再写 Core 逻辑**：改造物品效果前务必检查 `data/base/items/*.json` 实际挂载的 `component_id`（防止旧配置误指或与同类组件规则冲突）。
 - **统一种子格式**：所有种子展示、开发者工具、日志、剪贴板复制与录入解析，全局必须经 `DungeonSeed.FormatAnySeed` / `ConvertFromText` 统一使用原版 26 进制 9 位大写格式 `XXX-XXX-XXX`（总空间 `5_429_503_678_976L`，随机生成跳过元音 `AEIOU`），严禁直接输出或复制原始 `long` 数值。
-- **存档格式** 统一使用版本 1。存取两端按当前结构读写完整快照，不迁移旧档或推算缺失字段。
+- **存档格式** 统一使用版本 0（`SaveConstants.CurrentSaveVersion = 0`）。存取两端按当前结构读写完整快照，不迁移旧档或推算缺失字段。
 
 ### 历史遗留与日常 API
 

@@ -1,24 +1,26 @@
 {
   "id": "base:scroll_remove_curse",
-  "name_key": "items.scroll_remove_curse.name",
-  "description_key": "items.scroll_remove_curse.description",
-  "category": "scroll",
-  "subcategory": "scroll",
-  "default_action": "read",
-  "aspects": {
-    "paper": 2
+  "description": {
+    "name_key": "items.scroll_remove_curse.name",
+    "description_key": "items.scroll_remove_curse.description",
+    "category": "scroll",
+    "subcategory": "scroll",
+    "default_action": "read",
+    "target_filter": "cursed_or_uncertain",
+    "sprite_sheet_id": "base:items_sheet",
+    "icon_key": "base:scroll_remove_curse",
+    "corner_icon_key": "base:scroll_remove_curse",
+    "identifiable": true,
+    "stackable": true
   },
-  "sprite_sheet_id": "base:items_sheet",
-  "icon_key": "base:scroll_remove_curse",
-  "stackable": true,
-  "identifiable": true,
-  "behaviors": [
-    {
-      "behavior_id": "scroll_remove_curse",
-      "trigger": "use",
-      "params": {}
+  "components": {
+    "base:item_stats": {
+      "aspects": {
+        "paper": 2
+      }
+    },
+    "base:scroll_remove_curse": {
+      "trigger": "use"
     }
-  ],
-  "corner_icon_key": "base:scroll_remove_curse",
-  "target_filter": "cursed_or_uncertain"
+  }
 }

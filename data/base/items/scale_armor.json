@@ -1,19 +1,25 @@
 {
   "id": "base:scale_armor",
-  "name_key": "items.scale_armor.name",
-  "description_key": "items.scale_armor.description",
-  "category": "armor",
-  "subcategory": "armor",
-  "aspects": {
-    "steel": 4
+  "description": {
+    "name_key": "items.scale_armor.name",
+    "description_key": "items.scale_armor.description",
+    "category": "armor",
+    "subcategory": "armor",
+    "sprite_sheet_id": "base:items_sheet",
+    "icon_key": "base:scale_armor",
+    "equip_slot": "Armor",
+    "strength_requirement": 16,
+    "tier": 4
   },
-  "sprite_sheet_id": "base:items_sheet",
-  "icon_key": "base:scale_armor",
-  "tier": 4,
-  "equip_slot": "Armor",
-  "strength_requirement": 16,
-  "base_values": {
-    "defense_min": 3,
-    "defense_max": 8
+  "components": {
+    "base:item_stats": {
+      "aspects": {
+        "steel": 4
+      },
+      "base_values": {
+        "defense_min": 3,
+        "defense_max": 8
+      }
+    }
   }
 }

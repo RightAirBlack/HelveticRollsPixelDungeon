@@ -1,4 +1,4 @@
-using HelveticRolls.Core.Commands;
+﻿using HelveticRolls.Core.Commands;
 using HelveticRolls.Core.Common;
 using HelveticRolls.Core.Events;
 using HelveticRolls.Core.World;
@@ -23,7 +23,7 @@ public sealed class SearchCommandTests
         ShadowcastFov.Compute(game.Map, origin, sightRadius);
         var expectedCells = (sightRadius == 1 ? origin.Neighbors4() : origin.Neighbors8()).ToHashSet();
         var found = new List<SearchPerformedEvent>();
-        game.Events.Subscribe<SearchPerformedEvent>(found.Add);
+        game.GameplayEvents.Subscribe<SearchPerformedEvent>(found.Add);
         double startTime = game.Scheduler.Time;
 
         Assert.True(game.Execute(new SearchCommand()));

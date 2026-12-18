@@ -1,20 +1,26 @@
 {
   "id": "base:worn_shortsword",
-  "name_key": "items.worn_shortsword.name",
-  "description_key": "items.worn_shortsword.description",
-  "category": "weapon",
-  "equip_slot": "Weapon",
-  "strength_requirement": 9,
-  "base_values": {
-    "attack_min": 1,
-    "attack_max": 4,
-    "understrength_factor": 1.25
+  "description": {
+    "name_key": "items.worn_shortsword.name",
+    "description_key": "items.worn_shortsword.description",
+    "category": "weapon",
+    "subcategory": "melee",
+    "sprite_sheet_id": "base:items_sheet",
+    "icon_key": "base:worn_shortsword",
+    "equip_slot": "Weapon",
+    "strength_requirement": 9,
+    "tier": 1
   },
-  "sprite_sheet_id": "base:items_sheet",
-  "icon_key": "base:worn_shortsword",
-  "subcategory": "melee",
-  "aspects": {
-    "steel": 2
-  },
-  "tier": 1
+  "components": {
+    "base:item_stats": {
+      "aspects": {
+        "steel": 2
+      },
+      "base_values": {
+        "attack_min": 1,
+        "attack_max": 4,
+        "understrength_factor": 1.25
+      }
+    }
+  }
 }

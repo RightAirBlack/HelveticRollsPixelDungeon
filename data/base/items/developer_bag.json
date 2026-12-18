@@ -1,23 +1,27 @@
 {
   "id": "base:developer_bag",
-  "name_key": "items.developer_bag.name",
-  "description_key": "items.developer_bag.description",
-  "category": "bag",
   "tags": [
     "developer"
   ],
-  "sprite_sheet_id": "base:items_sheet",
-  "icon_key": "base:developer_bag",
-  "identified": true,
-  "can_drop": false,
-  "can_throw": false,
-  "can_sell": false,
-  "bag": {
-    "capacity": 16,
-    "auto_collect": true,
-    "tab_order": 100,
-    "tags": [
-      "developer"
-    ]
+  "description": {
+    "name_key": "items.developer_bag.name",
+    "description_key": "items.developer_bag.description",
+    "category": "bag",
+    "sprite_sheet_id": "base:items_sheet",
+    "icon_key": "base:developer_bag",
+    "can_drop": false,
+    "can_throw": false,
+    "can_sell": false,
+    "identified": true
+  },
+  "components": {
+    "base:bag": {
+      "capacity": 16,
+      "auto_collect": true,
+      "tab_order": 100,
+      "tags": [
+        "developer"
+      ]
+    }
   }
 }

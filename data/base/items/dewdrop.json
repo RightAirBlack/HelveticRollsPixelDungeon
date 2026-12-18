@@ -1,23 +1,24 @@
 {
   "id": "base:dewdrop",
-  "name_key": "items.dewdrop.name",
-  "description_key": "items.dewdrop.description",
-  "category": "misc_consumable",
-  "stackable": true,
-  "behaviors": [
-    {
-      "behavior_id": "heal_hp",
-      "trigger": "use",
-      "params": {
-        "amount": 2
-      }
-    }
-  ],
-  "sprite_sheet_id": "base:items_sheet",
-  "icon_key": "base:dewdrop",
-  "subcategory": "misc_consumable",
-  "aspects": {
-    "inorganic": 2
+  "description": {
+    "name_key": "items.dewdrop.name",
+    "description_key": "items.dewdrop.description",
+    "category": "misc_consumable",
+    "subcategory": "misc_consumable",
+    "sprite_sheet_id": "base:items_sheet",
+    "icon_key": "base:dewdrop",
+    "identified": true,
+    "stackable": true
   },
-  "identified": true
+  "components": {
+    "base:item_stats": {
+      "aspects": {
+        "inorganic": 2
+      }
+    },
+    "base:heal_hp": {
+      "amount": 2,
+      "trigger": "use"
+    }
+  }
 }

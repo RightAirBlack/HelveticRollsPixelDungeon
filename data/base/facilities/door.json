@@ -1,50 +1,66 @@
 {
   "id": "base:door",
-  "name_key": "facilities.door.name",
-  "description_key": "facilities.door.description",
-  "blocks_movement": true,
-  "blocks_vision": true,
-  "is_interactable": true,
-  "sprite_id": "base:door_closed",
-  "default_state": "closed",
-  "default_frame": "base:closed",
   "tags": [
     "door"
   ],
-  "states": {
+  "description": {
+    "name_key": "facilities.door.name",
+    "description_key": "facilities.door.description",
+    "blocks_movement": true,
+    "blocks_vision": true,
+    "is_interactable": true,
+    "sprite_id": "base:door_closed",
+    "default_frame": "base:closed",
+    "default_state": "closed"
+  },
+  "component_groups": {
     "open": {
-      "sprite_id": "base:door_open",
-      "frame": "base:open",
-      "blocks_movement": false,
-      "blocks_vision": false
+      "base:facility_state": {
+        "sprite_id": "base:door_open",
+        "frame": "base:open",
+        "blocks_movement": false,
+        "blocks_vision": false
+      }
     },
     "locked": {
-      "sprite_id": "base:door_locked",
-      "frame": "base:locked"
+      "base:facility_state": {
+        "sprite_id": "base:door_locked",
+        "frame": "base:locked"
+      }
     },
     "crystal": {
-      "sprite_id": "base:door_crystal",
-      "frame": "base:crystal",
-      "blocks_vision": false
+      "base:facility_state": {
+        "sprite_id": "base:door_crystal",
+        "frame": "base:crystal",
+        "blocks_vision": false
+      }
     },
     "sideways_open": {
-      "sprite_id": "base:door_open",
-      "frame": "base:open",
-      "blocks_movement": false,
-      "blocks_vision": false
+      "base:facility_state": {
+        "sprite_id": "base:door_open",
+        "frame": "base:open",
+        "blocks_movement": false,
+        "blocks_vision": false
+      }
     },
     "sideways_closed": {
-      "sprite_id": "base:door_sideways_closed",
-      "frame": "base:closed"
+      "base:facility_state": {
+        "sprite_id": "base:door_sideways_closed",
+        "frame": "base:closed"
+      }
     },
     "sideways_locked": {
-      "sprite_id": "base:door_sideways_locked",
-      "frame": "base:locked"
+      "base:facility_state": {
+        "sprite_id": "base:door_sideways_locked",
+        "frame": "base:locked"
+      }
     },
     "sideways_crystal": {
-      "sprite_id": "base:door_sideways_crystal",
-      "frame": "base:crystal",
-      "blocks_vision": false
+      "base:facility_state": {
+        "sprite_id": "base:door_sideways_crystal",
+        "frame": "base:crystal",
+        "blocks_vision": false
+      }
     }
   }
 }

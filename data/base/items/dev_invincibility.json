@@ -1,16 +1,18 @@
 {
   "id": "base:dev_invincibility",
-  "name_key": "items.dev_invincibility.name",
-  "description_key": "items.dev_invincibility.description",
-  "category": "developer_tool",
   "tags": [
     "developer"
   ],
-  "sprite_sheet_id": "base:items_sheet",
-  "icon_key": "base:dev_invincibility",
-  "identified": true,
-  "can_drop": false,
-  "can_throw": false,
-  "can_sell": false,
-  "default_action": "use"
+  "description": {
+    "name_key": "items.dev_invincibility.name",
+    "description_key": "items.dev_invincibility.description",
+    "category": "developer_tool",
+    "default_action": "use",
+    "sprite_sheet_id": "base:items_sheet",
+    "icon_key": "base:dev_invincibility",
+    "can_drop": false,
+    "can_throw": false,
+    "can_sell": false,
+    "identified": true
+  }
 }

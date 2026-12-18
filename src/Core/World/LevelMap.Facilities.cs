@@ -20,6 +20,7 @@ public sealed partial class LevelMap
     }
 
     public bool HasFacilityAt(GridPoint pos) => _facilities.ContainsKey(pos);
+    public IEnumerable<FacilityInstance> Facilities => _facilities.Values.Select(p => p.Facility);
     public FacilityInstance? ChestAt(GridPoint pos) =>
         TryGetFacilityAt(pos, out var f) && f.IsChest ? f : null;
 
@@ -89,7 +90,7 @@ public sealed partial class LevelMap
         if (placement.Facility.Def.Id == BaseFacilityIds.Door && (state is FacilityStates.Open or FacilityStates.Closed)
             && placement.Facility.State.StartsWith(FacilityStates.SidewaysPrefix, StringComparison.Ordinal))
             state = FacilityStates.SidewaysPrefix + state;
-        placement.Facility.State = state;
+        placement.Facility.TransitionState(state);
         _terrain[Index(pos)] = TerrainWithFacility(placement);
         RefreshVisibility(pos, wasOpaque);
         return true;
@@ -116,6 +117,7 @@ public sealed partial class LevelMap
     private void Detach(Placement placement)
     {
         var facility = placement.Facility;
+        facility.Components.UnbindScope();
         _facilities.Remove(facility.Position);
         facility.Map = null;
         RemoveFrom(_byDef, facility.Def.Id);

@@ -1,16 +1,18 @@
 {
   "id": "base:dev_item_spawner",
-  "name_key": "items.dev_item_spawner.name",
-  "description_key": "items.dev_item_spawner.description",
-  "category": "developer_tool",
   "tags": [
     "developer"
   ],
-  "sprite_sheet_id": "base:items_sheet",
-  "icon_key": "base:dev_item_spawner",
-  "identified": true,
-  "can_drop": false,
-  "can_throw": false,
-  "can_sell": false,
-  "default_action": "use"
+  "description": {
+    "name_key": "items.dev_item_spawner.name",
+    "description_key": "items.dev_item_spawner.description",
+    "category": "developer_tool",
+    "default_action": "use",
+    "sprite_sheet_id": "base:items_sheet",
+    "icon_key": "base:dev_item_spawner",
+    "can_drop": false,
+    "can_throw": false,
+    "can_sell": false,
+    "identified": true
+  }
 }

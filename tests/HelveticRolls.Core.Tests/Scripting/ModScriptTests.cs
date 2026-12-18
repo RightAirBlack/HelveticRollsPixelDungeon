@@ -1,7 +1,8 @@
 using HelveticRolls.Core.Actors;
-using HelveticRolls.Core.Behaviors;
 using HelveticRolls.Core.Commands;
 using HelveticRolls.Core.Common;
+using HelveticRolls.Core.Components;
+using HelveticRolls.Core.Data;
 using HelveticRolls.Core.Events;
 using HelveticRolls.Core.Scripting;
 using HelveticRolls.Core.World;
@@ -11,39 +12,39 @@ namespace HelveticRolls.Core.Tests.Scripting;
 public class ModScriptTests
 {
     [Fact]
-    public void ItemBuffAndFacilityBindingsUseJsonParametersAndStableIds()
+    public void ItemBuffAndFacilityComponentsUseConfigAndStableIds()
     {
         var test = new ScriptScenario("""
-            mod.registerItemBehavior('tonic', {
+            mod.registerComponent('a:tonic', {
                 canUse(c) { return game.getActor(c.actorId).isHero && c.itemId === 'base:ration'; },
                 use(c) {
-                    game.heal(c.actorId, c.params.heal);
-                    game.applyBuff(c.actorId, 'a:aura', c.params.duration);
+                    game.heal(c.actorId, c.config.heal);
+                    game.applyBuff(c.actorId, 'a:aura', c.config.duration);
                 }
             });
-            mod.registerBuffBehavior('aura', {
+            mod.registerComponent('a:aura', {
                 apply(c) { game.log('apply:' + c.remaining); },
                 onTerrain(c) { game.log('terrain:' + c.terrain); },
-                tick(c) { game.heal(c.ownerId, c.params.hp); },
+                tick(c) { game.heal(c.ownerId, c.config.hp); },
                 remove(c) { game.log('remove'); }
             });
-            mod.registerFacilityBehavior('altar', { onInteract(c) {
+            mod.registerComponent('a:altar', { onInteract(c) {
                 const h = game.getHero(), f = game.getFacilityAt(c.x, c.y);
                 const nearest = game.findNearestFacility(h.x, h.y, 'altar');
                 if (nearest.id !== c.facilityId || f.id !== c.facilityId || !Object.isFrozen(f)) throw Error('ID');
                 if (!game.getTile(c.x,c.y).explored || f.defId !== 'a:altar') throw Error('tile');
-                game.logKey('a.greeting', {name:c.params.name});
-                game.giveItem(h.id, 'base:throwing_stone', c.params.count);
+                game.logKey('a.greeting', {name:c.config.name});
+                game.giveItem(h.id, 'base:throwing_stone', c.config.count);
             } });
             """);
         test.Files["mods/a/items/r.json"] = """
-            {"id":"base:ration","merge_mode":"patch","behaviors":[{"behavior_id":"tonic","params":{"heal":2,"duration":2}}]}
+            {"id":"base:ration","merge_mode":"patch","components":{"base:restore_hunger":null,"a:tonic":{"heal":2,"duration":2}}}
             """;
         test.Files["mods/a/buffs/a.json"] = """
-            {"id":"a:aura","behaviors":[{"behavior_id":"aura","params":{"hp":1}}]}
+            {"id":"a:aura","components":{"a:aura":{"hp":1}}}
             """;
         test.Files["mods/a/facilities/a.json"] = """
-            {"id":"a:altar","is_interactable":true,"tags":["altar"],"behaviors":[{"behavior_id":"altar","params":{"name":"altar","count":3}}]}
+            {"id":"a:altar","tags":["altar"],"description":{"is_interactable":true},"components":{"a:altar":{"name":"altar","count":3}}}
             """;
         test.Files["mods/a/i18n/en_US.json"] = """{"a.greeting":"hello {name}"}""";
         using var game = test.Start();
@@ -65,27 +66,25 @@ public class ModScriptTests
     public void SpawnedMobRunsTurnHitDamagedAndDeathThroughCombat()
     {
         var test = new ScriptScenario("""
-            mod.onEvent('GameMessageEvent', e => {
-                if (e.messageKey !== 'spawn') return;
+            mod.events.on('test:spawn', () => {
                 const h = game.getHero();
                 const id = game.spawnMob('base:marsupial_rat', h.x+1, h.y);
                 if (!id || game.getActor(id).isHero || game.spawnMob('base:marsupial_rat',h.x,h.y) !== null) throw Error('spawn');
             });
-            mod.registerMobBehavior('rat', {
-                takeTurn(c) { game.log(c.params.tag); return false; },
+            mod.registerComponent('a:rat', {
+                takeTurn(c) { game.log(c.config.tag); return false; },
                 onHit(c) { if (game.getActor(c.targetId).isHero) game.log('hit'); },
                 onDamaged(c) { if (game.getActor(c.attackerId).isHero) game.log('hurt'); },
                 onDeath(c) { game.log('death'); }
             });
             """);
         test.Files["mods/a/mobs/m.json"] = """
-            {"id":"base:marsupial_rat","merge_mode":"patch","behaviors":[
-              {"behavior_id":"rat","params":{"tag":"acting"}},{"behavior_id":"ai_sleeping","trigger":"turn"},{"behavior_id":"ai_wandering","trigger":"turn"},{"behavior_id":"ai_hunting","trigger":"turn"}]}
+            {"id":"base:marsupial_rat","merge_mode":"patch","components":{"a:rat":{"tag":"acting"}}}
             """;
         using var game = test.Start();
         var pos = game.Hero.Position + new GridPoint(1, 0);
         game.Map[pos] = TerrainType.Floor;
-        Assert.Empty(game.Events.Publish(new GameMessageEvent("spawn")));
+        Assert.Empty(game.GameplayEvents.Publish(new CustomGameplayEvent("test:spawn")));
         var rat = Assert.Single(game.Mobs);
         rat.Stats.SetBase("base:max_hp", 100);
         rat.Stats.SetBase("base:hp", 100);
@@ -105,28 +104,29 @@ public class ModScriptTests
     public void DamageHooksComposeAndCancellationSkipsLaterModsAndHpEvents()
     {
         var test = new ScriptScenario("""
-            mod.onBeforeDamage(c => { if(c.damageType === 'immune') c.cancelled=true; else c.damage /= 2; });
-            mod.onEvent('HealthChangedEvent', e => {
+            mod.events.onBefore('base:damage', c => { if(c.damageType === 'immune') c.cancel(); else c.damage /= 2; });
+            mod.events.on('base:health_changed', e => {
                 if (!Object.isFrozen(e) || e.actorId !== game.getHero().id) throw Error('snapshot');
                 game.log(e.cause + ':' + e.delta);
             });
-            mod.onEvent('GameMessageEvent', e => {
-                if (e.messageKey === 'hit' || e.messageKey === 'immune')
-                    game.dealDamage(game.getHero().id, 8, 0, e.messageKey);
+            mod.events.on('test:hit', () => game.dealDamage(game.getHero().id, 8, 0, 'hit'));
+            mod.events.on('test:immune', () => {
+                game.dealDamage(game.getHero().id, 8, 0, 'immune');
+                game.log('immune');
             });
             """);
         test.Files["mods/b/mod.json"] = """{"id":"b","dependencies":["a"],"load_order":-1}""";
         test.Files["mods/b/scripts/b.js"] = """
-            mod.onBeforeDamage(c => { game.log('second:' + c.damage); c.damage += 1; });
+            mod.events.onBefore('base:damage', c => { game.log('second:' + c.damage); c.damage += 1; });
             """;
         using var game = test.Start();
         int hp = game.Hero.Hp;
-        Assert.Empty(game.Events.Publish(new GameMessageEvent("hit")));
+        Assert.Empty(game.GameplayEvents.Publish(new CustomGameplayEvent("test:hit")));
         Assert.Equal(hp - 5, game.Hero.Hp);
         Assert.Contains("second:4", test.Messages);
         Assert.Contains("hit:-5", test.Messages);
         test.Messages.Clear();
-        Assert.Empty(game.Events.Publish(new GameMessageEvent("immune")));
+        Assert.Empty(game.GameplayEvents.Publish(new CustomGameplayEvent("test:immune")));
         Assert.Equal(hp - 5, game.Hero.Hp);
         Assert.Equal(["immune"], test.Messages);
     }
@@ -136,9 +136,9 @@ public class ModScriptTests
     {
         var test = new ScriptScenario("""
             let first = true;
-            mod.onBeforeTurn(c => { if (first && c.actorId === game.getHero().id) { first=false; c.cancelled=true; } });
-            mod.onBeforeItemUse(c => {
-                if (c.itemId === 'base:ration' && c.targetMobId === null) { game.log('blocked'); c.cancelled=true; }
+            mod.events.onBefore('base:turn', c => { if (first && c.actorId === game.getHero().id) { first=false; c.cancel(); } });
+            mod.events.onBefore('base:item_use', c => {
+                if (c.itemId === 'base:ration' && c.targetMobId === null) { game.log('blocked'); c.cancel(); }
             });
             """);
         using var game = test.Start();
@@ -158,7 +158,7 @@ public class ModScriptTests
         var test = new ScriptScenario("""
             globalThis.onlyA=42;
             Object.prototype.onlyA=true;
-            mod.registerItemBehavior('restore_hunger',{use(){game.log('A');}});
+            mod.registerComponent('base:restore_hunger',{use(){game.log('A');}});
             """);
         test.Files["mods/a/mod.json"] = """{"id":"a","scripts":["scripts/main.js","first.js"]}""";
         test.Files["mods/a/first.js"] = "game.log('A:' + onlyA);";
@@ -166,7 +166,7 @@ public class ModScriptTests
         test.Files["mods/b/mod.json"] = """{"id":"b","dependencies":["a"],"load_order":-100}""";
         test.Files["mods/b/scripts/z.js"] = """
             if(typeof onlyA !== 'undefined' || ({}).onlyA !== undefined) throw Error('leak');
-            mod.registerItemBehavior('restore_hunger',{use(){game.log('B:' + order);}});
+            mod.registerComponent('base:restore_hunger',{use(){game.log('B:' + order);}});
             """;
         test.Files["mods/b/scripts/a.js"] = "const order = 'first';";
         test.Files["mods/b/scripts/sub/ignored.js"] = "throw Error('nested');";
@@ -175,28 +175,26 @@ public class ModScriptTests
         Assert.Contains("A:42", test.Messages);
         Assert.Contains("B:first", test.Messages);
         Assert.DoesNotContain("A", test.Messages);
-        Assert.Empty(((ModScriptHost)game.ScriptHooks).Diagnostics);
+        Assert.Empty(((ModScriptHost)game.ScriptHost!).Diagnostics);
     }
 
     [Fact]
     public void CombatUsesRewrittenDamageOnceAndThrowCanBeCancelledBeforeSplittingStack()
     {
         var test = new ScriptScenario("""
-            mod.onBeforeDamage(c => { if (c.damageType === 'melee') c.damage *= 2; });
-            mod.onBeforeTurn(c => { if (!game.getActor(c.actorId).isHero) c.cancelled = true; });
-            mod.onBeforeItemUse(c => { if (game.getActor(c.targetMobId).defId === 'base:marsupial_rat') c.cancelled = true; });
-            mod.onEvent('CombatEvent', e => game.log('melee:' + e.damage));
-            mod.onEvent('GameMessageEvent', e => {
-                if (e.messageKey === 'spawn') {
-                    const h = game.getHero();
-                    game.spawnMob('base:marsupial_rat',h.x+1,h.y);
-                }
+            mod.events.onBefore('base:damage', c => { if (c.damageType === 'melee') c.damage *= 2; });
+            mod.events.onBefore('base:turn', c => { if (!game.getActor(c.actorId).isHero) c.cancel(); });
+            mod.events.onBefore('base:item_use', c => { if (c.targetMobId != null && game.getActor(c.targetMobId).defId === 'base:marsupial_rat') c.cancel(); });
+            mod.events.on('base:combat', e => game.log('melee:' + e.damage));
+            mod.events.on('test:spawn', () => {
+                const h = game.getHero();
+                game.spawnMob('base:marsupial_rat',h.x+1,h.y);
             });
             """);
         using var game = test.Start();
         var pos = game.Hero.Position + new GridPoint(1, 0);
         game.Map[pos] = TerrainType.Floor;
-        Assert.Empty(game.Events.Publish(new GameMessageEvent("spawn")));
+        Assert.Empty(game.GameplayEvents.Publish(new CustomGameplayEvent("test:spawn")));
         var rat = Assert.Single(game.Mobs);
         rat.Stats.SetBase("base:max_hp", 100);
         rat.Stats.SetBase("base:hp", 100);
@@ -225,22 +223,23 @@ public class ModScriptTests
     {
         var test = new ScriptScenario("""
             let calls = 0;
-            mod.registerItemBehavior('restore_hunger', {use(){game.log('own:' + ++calls);}});
-            mod.onEvent('FloorChangedEvent', e => game.log('floor:' + e.depth));
+            mod.registerComponent('base:restore_hunger', {use(){game.log('own:' + ++calls);}});
+            mod.events.on('base:floor_changed', e => game.log('floor:' + e.depth));
             """);
         var data = test.Load();
-        var native = BehaviorRegistry.CreateDefault();
-        using var first = new GameSession(data, 1, behaviors: native, events: test.Events);
+        var native = ComponentRegistry.CreateDefault();
+        using var first = new GameSession(data, 1, components: native, gameplayEvents: test.GameplayEvents, presentationEvents: test.PresentationEvents);
         var messages = new List<string>();
-        var secondBus = new EventBus();
-        secondBus.Subscribe<GameMessageEvent>(e => messages.Add(e.MessageKey));
-        using var second = new GameSession(data, 2, behaviors: native, events: secondBus);
+        var secondGameplay = new GameplayEventBus();
+        var secondPresentation = new PresentationEventBus();
+        secondPresentation.Subscribe<GameMessageEvent>(e => messages.Add(e.MessageKey));
+        using var second = new GameSession(data, 2, components: native, gameplayEvents: secondGameplay, presentationEvents: secondPresentation);
         Assert.True(first.Execute(new UseItemCommand(first.Item("ration").Id)));
         Assert.True(second.Execute(new UseItemCommand(second.Item("ration").Id)));
         Assert.Equal(["floor:1", "own:1"], test.Messages);
         Assert.Equal(test.Messages, messages);
         first.Dispose();
-        test.Events.Publish(new FloorChangedEvent(8));
+        test.GameplayEvents.Publish(new FloorChangedEvent(8));
         Assert.DoesNotContain("floor:8", test.Messages);
     }
 
@@ -249,31 +248,32 @@ public class ModScriptTests
     {
         var test = new ScriptScenario("""
             let id, heroId;
-            mod.onEvent('GameMessageEvent', e => {
+            mod.events.on('test:create', () => {
                 const h = game.getHero();
-                if (e.messageKey === 'create') {
-                    heroId = h.id;
-                    id = game.spawnMob('base:marsupial_rat',h.x+1,h.y);
-                    if (!id) throw Error('spawn');
-                }
-                if (e.messageKey === 'absent' && (h.id !== heroId || game.getActor(id) !== null ||
-                    game.heal(id,1) || game.dealDamage(id,1,0,'test'))) throw Error('stale');
-                if (e.messageKey === 'back') {
-                    if (game.getActor(id).id !== id) throw Error('changed id');
-                    game.dealDamage(id, 10000, heroId, 'test');
-                }
+                heroId = h.id;
+                id = game.spawnMob('base:marsupial_rat',h.x+1,h.y);
+                if (!id) throw Error('spawn');
+            });
+            mod.events.on('test:absent', () => {
+                const h = game.getHero();
+                if (h.id !== heroId || game.getActor(id) !== null ||
+                    game.heal(id,1) || game.dealDamage(id,1,0,'test')) throw Error('stale');
+            });
+            mod.events.on('test:back', () => {
+                if (game.getActor(id).id !== id) throw Error('changed id');
+                game.dealDamage(id, 10000, heroId, 'test');
             });
             """);
         using var game = test.Start();
         game.Map[game.Hero.Position + new GridPoint(1, 0)] = TerrainType.Floor;
-        Assert.Empty(game.Events.Publish(new GameMessageEvent("create")));
+        Assert.Empty(game.GameplayEvents.Publish(new CustomGameplayEvent("test:create")));
         Assert.Single(game.Mobs);
         Assert.True(game.Map.TryMoveActor(game.Hero, game.Map.ExitPos));
         Assert.True(game.Execute(new DescendCommand()));
-        Assert.Empty(game.Events.Publish(new GameMessageEvent("absent")));
+        Assert.Empty(game.GameplayEvents.Publish(new CustomGameplayEvent("test:absent")));
         Assert.True(game.Execute(new AscendCommand()));
-        Assert.Empty(game.Events.Publish(new GameMessageEvent("back")));
+        Assert.Empty(game.GameplayEvents.Publish(new CustomGameplayEvent("test:back")));
         Assert.Empty(game.Mobs);
-        Assert.Empty(game.Events.Publish(new GameMessageEvent("absent")));
+        Assert.Empty(game.GameplayEvents.Publish(new CustomGameplayEvent("test:absent")));
     }
 }

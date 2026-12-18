@@ -1,17 +1,23 @@
 {
   "id": "base:amulet",
-  "name_key": "items.amulet.name",
-  "description_key": "items.amulet.description",
-  "category": "misc_equipment",
-  "subcategory": "misc_equipment",
-  "aspects": {
-    "gold": 1
+  "description": {
+    "name_key": "items.amulet.name",
+    "description_key": "items.amulet.description",
+    "category": "misc_equipment",
+    "subcategory": "misc_equipment",
+    "sprite_sheet_id": "base:items_sheet",
+    "icon_key": "base:amulet",
+    "identified": true,
+    "equip_slot": "Misc"
   },
-  "sprite_sheet_id": "base:items_sheet",
-  "icon_key": "base:amulet",
-  "equip_slot": "Misc",
-  "identified": true,
-  "stat_bonuses": {
-    "base:defense_min": 1
+  "components": {
+    "base:item_stats": {
+      "aspects": {
+        "gold": 1
+      },
+      "stat_bonuses": {
+        "base:defense_min": 1
+      }
+    }
   }
 }

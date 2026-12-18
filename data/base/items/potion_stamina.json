@@ -1,33 +1,31 @@
 {
   "id": "base:potion_stamina",
-  "name_key": "items.potion_stamina.name",
-  "description_key": "items.potion_stamina.description",
-  "category": "potion",
-  "subcategory": "exotic_potion",
-  "default_action": "drink",
-  "aspects": {
-    "glass": 1
+  "description": {
+    "name_key": "items.potion_stamina.name",
+    "description_key": "items.potion_stamina.description",
+    "category": "potion",
+    "subcategory": "exotic_potion",
+    "default_action": "drink",
+    "sprite_sheet_id": "base:items_sheet",
+    "icon_key": "base:potion_stamina",
+    "corner_icon_key": "base:potion_stamina",
+    "identifiable": true,
+    "identification_base_id": "base:potion_haste",
+    "stackable": true
   },
-  "sprite_sheet_id": "base:items_sheet",
-  "icon_key": "base:potion_stamina",
-  "stackable": true,
-  "identifiable": true,
-  "identification_base_id": "base:potion_haste",
-  "behaviors": [
-    {
-      "behavior_id": "apply_buff_on_use",
-      "trigger": "use",
-      "params": {
-        "buff_id": "base:stamina"
+  "components": {
+    "base:item_stats": {
+      "aspects": {
+        "glass": 1
       }
     },
-    {
-      "behavior_id": "restore_hunger",
-      "trigger": "use",
-      "params": {
-        "amount": 90
-      }
+    "base:apply_buff_on_use": {
+      "buff_id": "base:stamina",
+      "trigger": "use"
+    },
+    "base:restore_hunger": {
+      "amount": 90,
+      "trigger": "use"
     }
-  ],
-  "corner_icon_key": "base:potion_stamina"
+  }
 }

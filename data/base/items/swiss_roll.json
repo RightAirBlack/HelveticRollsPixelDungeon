@@ -1,31 +1,29 @@
 {
   "id": "base:swiss_roll",
-  "name_key": "items.swiss_roll.name",
-  "description_key": "items.swiss_roll.description",
-  "category": "food",
-  "subcategory": "food",
-  "default_action": "eat",
-  "aspects": {
-    "sugar": 2
+  "description": {
+    "name_key": "items.swiss_roll.name",
+    "description_key": "items.swiss_roll.description",
+    "category": "food",
+    "subcategory": "food",
+    "default_action": "eat",
+    "sprite_sheet_id": "base:items_sheet",
+    "icon_key": "base:swiss_roll",
+    "identified": true,
+    "stackable": true
   },
-  "sprite_sheet_id": "base:items_sheet",
-  "icon_key": "base:swiss_roll",
-  "stackable": true,
-  "identified": true,
-  "behaviors": [
-    {
-      "behavior_id": "restore_hunger",
-      "trigger": "use",
-      "params": {
-        "amount": 180
+  "components": {
+    "base:item_stats": {
+      "aspects": {
+        "sugar": 2
       }
     },
-    {
-      "behavior_id": "heal_hp",
-      "trigger": "use",
-      "params": {
-        "amount": 3
-      }
+    "base:restore_hunger": {
+      "amount": 180,
+      "trigger": "use"
+    },
+    "base:heal_hp": {
+      "amount": 3,
+      "trigger": "use"
     }
-  ]
+  }
 }

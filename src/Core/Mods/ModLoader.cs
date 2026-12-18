@@ -271,6 +271,8 @@ public sealed class ModLoader(IDataFileProvider files)
             var entry = pair.Value;
             if (category == DataCategories.Sprites)
                 NormalizeGridFrames(entry, pair.Key);
+            if (typeof(EntityDef).IsAssignableFrom(typeof(T)))
+                NormalizeEntitySections(entry, pair.Key);
             var def = Decode<T>(entry.Json, $"{entry.Path} ({pair.Key})");
             if (def is MobDef mob) MobAiValidation.Validate(mob, entry.Path);
             if (def is RoomDef room) room.Validate();
@@ -443,6 +445,62 @@ public sealed class ModLoader(IDataFileProvider files)
                 return (def, pair.Value.Source);
             });
             return new DefRegistry<T>(decoded);
+        }
+    }
+
+    /// <summary>在继承与补丁全部展开后剥离五段式实体的 null 移除标记，并校验组件 ID 格式。</summary>
+    /// <param name="entry">待解码的实体记录。</param>
+    /// <param name="id">实体 ID，用于定位错误。</param>
+    private static void NormalizeEntitySections(Entry entry, string id)
+    {
+        if (entry.Json.TryGetPropertyValue("components", out var compsNode) && compsNode is not null)
+        {
+            if (compsNode is not JsonObject compsObj)
+                throw new InvalidDataException($"{entry.Path} ({id}): Expected a components object.");
+            PruneNullsAndValidateComponentKeys(compsObj, $"{entry.Path} ({id}).components", stripNulls: true);
+        }
+
+        if (entry.Json.TryGetPropertyValue("component_groups", out var groupsNode) && groupsNode is not null)
+        {
+            if (groupsNode is not JsonObject groupsObj)
+                throw new InvalidDataException($"{entry.Path} ({id}): Expected a component_groups object.");
+            foreach (var groupKey in groupsObj.Select(kv => kv.Key).ToArray())
+            {
+                var groupVal = groupsObj[groupKey];
+                if (groupVal is null)
+                {
+                    groupsObj.Remove(groupKey);
+                    continue;
+                }
+                if (groupVal is not JsonObject groupObj)
+                    throw new InvalidDataException($"{entry.Path} ({id}): Expected component_groups.{groupKey} to be an object.");
+                PruneNullsAndValidateComponentKeys(groupObj, $"{entry.Path} ({id}).component_groups.{groupKey}", stripNulls: false);
+            }
+        }
+
+        if (entry.Json.TryGetPropertyValue("events", out var eventsNode) && eventsNode is not null)
+        {
+            if (eventsNode is not JsonObject eventsObj)
+                throw new InvalidDataException($"{entry.Path} ({id}): Expected an events object.");
+            foreach (var evtKey in eventsObj.Select(kv => kv.Key).ToArray())
+            {
+                if (eventsObj[evtKey] is null)
+                    eventsObj.Remove(evtKey);
+            }
+        }
+
+        static void PruneNullsAndValidateComponentKeys(JsonObject obj, string context, bool stripNulls)
+        {
+            foreach (var key in obj.Select(kv => kv.Key).ToArray())
+            {
+                if (obj[key] is null && stripNulls)
+                {
+                    obj.Remove(key);
+                    continue;
+                }
+                if (!IsNamespacedId(key))
+                    throw new InvalidDataException($"{context}: Component ID '{key}' must use namespace:local_name format.");
+            }
         }
     }
 

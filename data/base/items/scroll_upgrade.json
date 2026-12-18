@@ -1,26 +1,27 @@
 {
   "id": "base:scroll_upgrade",
-  "name_key": "items.scroll_upgrade.name",
-  "description_key": "items.scroll_upgrade.description",
-  "category": "scroll",
-  "stackable": true,
-  "behaviors": [
-    {
-      "behavior_id": "upgrade_equipment",
-      "trigger": "use",
-      "params": {
-        "amount": 1
-      }
-    }
-  ],
-  "sprite_sheet_id": "base:items_sheet",
-  "icon_key": "base:scroll_upgrade",
-  "subcategory": "scroll",
-  "default_action": "read",
-  "aspects": {
-    "paper": 2
+  "description": {
+    "name_key": "items.scroll_upgrade.name",
+    "description_key": "items.scroll_upgrade.description",
+    "category": "scroll",
+    "subcategory": "scroll",
+    "default_action": "read",
+    "target_filter": "upgradable",
+    "sprite_sheet_id": "base:items_sheet",
+    "icon_key": "base:scroll_upgrade",
+    "corner_icon_key": "base:scroll_upgrade",
+    "identifiable": true,
+    "stackable": true
   },
-  "identifiable": true,
-  "corner_icon_key": "base:scroll_upgrade",
-  "target_filter": "upgradable"
+  "components": {
+    "base:item_stats": {
+      "aspects": {
+        "paper": 2
+      }
+    },
+    "base:upgrade_equipment": {
+      "amount": 1,
+      "trigger": "use"
+    }
+  }
 }

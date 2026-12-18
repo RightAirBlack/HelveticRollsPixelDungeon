@@ -1,17 +1,16 @@
 {
   "id": "base:apparition",
-  "name_key": "buffs.apparition.name",
-  "description_key": "buffs.apparition.description",
-  "default_duration": 6,
-  "is_negative": false,
   "tags": [
     "summoned"
   ],
-  "icon_key": "base:apparition",
-  "behaviors": [
-    {
-      "behavior_id": "apparition",
-      "params": {}
-    }
-  ]
+  "description": {
+    "name_key": "buffs.apparition.name",
+    "description_key": "buffs.apparition.description",
+    "icon_key": "base:apparition",
+    "is_negative": false,
+    "default_duration": 6
+  },
+  "components": {
+    "base:apparition": {}
+  }
 }

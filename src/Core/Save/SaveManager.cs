@@ -3,7 +3,7 @@ using System.Text;
 using System.Text.Json;
 using System.Text.Json.Serialization;
 using HelveticRolls.Core.Actors;
-using HelveticRolls.Core.Behaviors;
+using HelveticRolls.Core.Components;
 using HelveticRolls.Core.Data;
 using HelveticRolls.Core.Events;
 using HelveticRolls.Core.Mods;
@@ -138,8 +138,9 @@ public sealed class SaveManager
         return true;
     }
 
-    public SaveLoadResult Load(int slot, LoadedGameData gameData, IBehaviorRegistry? behaviors = null,
-        IEventBus? events = null, LevelGeneratorRegistry? generators = null, ScriptSandboxOptions? sandbox = null)
+    public SaveLoadResult Load(int slot, LoadedGameData gameData,
+        IGameplayEventBus? gameplayEvents = null, IPresentationEventBus? presentationEvents = null,
+        LevelGeneratorRegistry? generators = null, ScriptSandboxOptions? sandbox = null, IComponentRegistry? components = null)
     {
         ArgumentNullException.ThrowIfNull(gameData);
         string path = SlotPath(slot);
@@ -161,7 +162,7 @@ public sealed class SaveManager
         var warnings = CheckCompatibility(data.LoadedMods, gameData.LoadedMods);
         try
         {
-            var session = GameSession.Restore(data, gameData, behaviors, events, generators, sandbox);
+            var session = GameSession.Restore(data, gameData, gameplayEvents, presentationEvents, generators, sandbox, components);
             return new(true, session, data, [.. warnings]);
         }
         catch (Exception ex)
@@ -179,7 +180,7 @@ public sealed class SaveManager
         if (slot < 1 || slot > SaveConstants.MaxSlots)
             throw new ArgumentOutOfRangeException(nameof(slot));
 
-        session.Events.Subscribe<GameStateChangedEvent>(e =>
+        session.GameplayEvents.Subscribe<GameStateChangedEvent>(e =>
         {
             if (string.Equals(e.CurrentState, nameof(SessionState.GameOver), StringComparison.Ordinal))
                 Delete(slot);

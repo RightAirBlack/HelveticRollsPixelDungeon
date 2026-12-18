@@ -1,30 +1,29 @@
 {
   "id": "base:scroll_recharging",
-  "name_key": "items.scroll_recharging.name",
-  "description_key": "items.scroll_recharging.description",
-  "category": "scroll",
-  "subcategory": "scroll",
-  "default_action": "read",
-  "aspects": {
-    "paper": 2
+  "description": {
+    "name_key": "items.scroll_recharging.name",
+    "description_key": "items.scroll_recharging.description",
+    "category": "scroll",
+    "subcategory": "scroll",
+    "default_action": "read",
+    "sprite_sheet_id": "base:items_sheet",
+    "icon_key": "base:scroll_recharging",
+    "corner_icon_key": "base:scroll_recharging",
+    "identifiable": true,
+    "stackable": true
   },
-  "sprite_sheet_id": "base:items_sheet",
-  "icon_key": "base:scroll_recharging",
-  "stackable": true,
-  "identifiable": true,
-  "behaviors": [
-    {
-      "behavior_id": "charge_gear",
-      "trigger": "use",
-      "params": {}
-    },
-    {
-      "behavior_id": "apply_buff_on_use",
-      "trigger": "use",
-      "params": {
-        "buff_id": "base:recharging"
+  "components": {
+    "base:item_stats": {
+      "aspects": {
+        "paper": 2
       }
+    },
+    "base:charge_gear": {
+      "trigger": "use"
+    },
+    "base:apply_buff_on_use": {
+      "buff_id": "base:recharging",
+      "trigger": "use"
     }
-  ],
-  "corner_icon_key": "base:scroll_recharging"
+  }
 }

@@ -1,20 +1,24 @@
 {
   "id": "base:region_deco",
-  "name_key": "facilities.region_deco.name",
-  "description_key": "facilities.region_deco.description",
-  "blocks_movement": true,
-  "blocks_vision": false,
-  "is_interactable": false,
-  "sprite_id": "base:region_deco",
-  "default_state": "intact",
-  "default_frame": "base:intact",
   "tags": [
     "decoration"
   ],
-  "states": {
+  "description": {
+    "name_key": "facilities.region_deco.name",
+    "description_key": "facilities.region_deco.description",
+    "blocks_movement": true,
+    "blocks_vision": false,
+    "is_interactable": false,
+    "sprite_id": "base:region_deco",
+    "default_frame": "base:intact",
+    "default_state": "intact"
+  },
+  "component_groups": {
     "alternate": {
-      "sprite_id": "base:region_deco_alt",
-      "frame": "base:alternate"
+      "base:facility_state": {
+        "sprite_id": "base:region_deco_alt",
+        "frame": "base:alternate"
+      }
     }
   }
 }

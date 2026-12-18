@@ -1,24 +1,26 @@
 {
   "id": "base:scroll_divination",
-  "name_key": "items.scroll_divination.name",
-  "description_key": "items.scroll_divination.description",
-  "category": "scroll",
-  "subcategory": "exotic_scroll",
-  "default_action": "read",
-  "aspects": {
-    "paper": 2
+  "description": {
+    "name_key": "items.scroll_divination.name",
+    "description_key": "items.scroll_divination.description",
+    "category": "scroll",
+    "subcategory": "exotic_scroll",
+    "default_action": "read",
+    "sprite_sheet_id": "base:items_sheet",
+    "icon_key": "base:scroll_divination",
+    "corner_icon_key": "base:scroll_divination",
+    "identifiable": true,
+    "identification_base_id": "base:scroll_identify",
+    "stackable": true
   },
-  "sprite_sheet_id": "base:items_sheet",
-  "icon_key": "base:scroll_divination",
-  "stackable": true,
-  "identifiable": true,
-  "identification_base_id": "base:scroll_identify",
-  "behaviors": [
-    {
-      "behavior_id": "divination",
-      "trigger": "use",
-      "params": {}
+  "components": {
+    "base:item_stats": {
+      "aspects": {
+        "paper": 2
+      }
+    },
+    "base:divination": {
+      "trigger": "use"
     }
-  ],
-  "corner_icon_key": "base:scroll_divination"
+  }
 }

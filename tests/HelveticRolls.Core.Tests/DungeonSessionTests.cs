@@ -1,4 +1,4 @@
-using HelveticRolls.Core.Actors;
+﻿using HelveticRolls.Core.Actors;
 using HelveticRolls.Core.Commands;
 using HelveticRolls.Core.Common;
 using HelveticRolls.Core.Data;
@@ -30,7 +30,7 @@ public class DungeonSessionTests
         var game = DungeonScenario.Start();
         var hero = game.Hero;
         var messages = new List<string>();
-        game.Events.Subscribe<GameMessageEvent>(e => messages.Add(e.MessageKey));
+        game.PresentationEvents.Subscribe<GameMessageEvent>(e => messages.Add(e.MessageKey));
         for (int i = 0; i < 332; i++) Assert.True(game.Execute(new WaitCommand()));
         Assert.Equal(hero.MaxHp - 4, hero.Hp);
         Assert.Equal(HungerStage.Starving, hero.HungerStage);
@@ -99,11 +99,11 @@ public class DungeonSessionTests
         var clears = new List<RegionClearedEvent>();
         var healing = new List<HealthChangedEvent>();
         var levels = new List<LevelUpEvent>();
-        game.Events.Subscribe<BossChargeEvent>(charges.Add);
-        game.Events.Subscribe<CombatEvent>(combat.Add);
-        game.Events.Subscribe<RegionClearedEvent>(clears.Add);
-        game.Events.Subscribe<HealthChangedEvent>(healing.Add);
-        game.Events.Subscribe<LevelUpEvent>(levels.Add);
+        game.GameplayEvents.Subscribe<BossChargeEvent>(charges.Add);
+        game.GameplayEvents.Subscribe<CombatEvent>(combat.Add);
+        game.GameplayEvents.Subscribe<RegionClearedEvent>(clears.Add);
+        game.GameplayEvents.Subscribe<HealthChangedEvent>(healing.Add);
+        game.GameplayEvents.Subscribe<LevelUpEvent>(levels.Add);
         // 模拟已探索完前四层的战士；第五层保留正式 Goo 行为、掉落和战斗公式。
         hero.Stats.SetBase(BaseStatIds.MaxHp, 200);
         hero.Stats.SetBase(BaseStatIds.Hp, 200);

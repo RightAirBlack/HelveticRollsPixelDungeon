@@ -1,19 +1,18 @@
 {
   "id": "base:healing",
-  "name_key": "buffs.healing.name",
-  "description_key": "buffs.healing.description",
-  "default_duration": 4,
-  "is_negative": false,
   "tags": [],
-  "behaviors": [
-    {
-      "behavior_id": "regeneration",
-      "params": {
-        "amount": 2,
-        "interval": 1,
-        "blocked_by_tag": "blocks_healing"
-      }
+  "description": {
+    "name_key": "buffs.healing.name",
+    "description_key": "buffs.healing.description",
+    "icon_key": "base:healing",
+    "is_negative": false,
+    "default_duration": 4
+  },
+  "components": {
+    "base:regeneration": {
+      "amount": 2,
+      "interval": 1,
+      "blocked_by_tag": "blocks_healing"
     }
-  ],
-  "icon_key": "base:healing"
+  }
 }

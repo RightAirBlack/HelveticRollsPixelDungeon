@@ -1,18 +1,24 @@
 {
   "id": "base:ring_energy",
-  "name_key": "items.ring_energy.name",
-  "description_key": "items.ring_energy.description",
-  "category": "ring",
-  "subcategory": "ring",
-  "aspects": {
-    "gold": 1
-  },
-  "sprite_sheet_id": "base:items_sheet",
-  "icon_key": "base:ring_energy",
-  "equip_slot": "Ring",
-  "identifiable": true,
   "tags": [
     "energy_ring"
   ],
-  "corner_icon_key": "base:ring_energy"
+  "description": {
+    "name_key": "items.ring_energy.name",
+    "description_key": "items.ring_energy.description",
+    "category": "ring",
+    "subcategory": "ring",
+    "sprite_sheet_id": "base:items_sheet",
+    "icon_key": "base:ring_energy",
+    "corner_icon_key": "base:ring_energy",
+    "identifiable": true,
+    "equip_slot": "Ring"
+  },
+  "components": {
+    "base:item_stats": {
+      "aspects": {
+        "gold": 1
+      }
+    }
+  }
 }

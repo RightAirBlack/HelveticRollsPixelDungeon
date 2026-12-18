@@ -1,104 +1,92 @@
 [
   {
     "id": "base:brimstone",
-    "name_key": "enchantments.brimstone.name",
-    "description_key": "enchantments.brimstone.description",
-    "kind": "armor_glyph",
-    "rarity": "common",
-    "is_curse": false,
-    "color_hex": "#FF8844",
-    "proc_chance": 0.25,
-    "behaviors": [
-      {
-        "behavior_id": "brimstone",
-        "trigger": "proc",
-        "params": {}
-      }
-    ]
+    "description": {
+      "name_key": "enchantments.brimstone.name",
+      "description_key": "enchantments.brimstone.description",
+      "kind": "armor_glyph",
+      "rarity": "common",
+      "is_curse": false,
+      "color_hex": "#FF8844",
+      "proc_chance": 0.25
+    },
+    "components": {
+      "base:brimstone": {}
+    }
   },
   {
     "id": "base:camouflage",
-    "name_key": "enchantments.camouflage.name",
-    "description_key": "enchantments.camouflage.description",
-    "kind": "armor_glyph",
-    "rarity": "common",
-    "is_curse": false,
-    "color_hex": "#669966",
-    "proc_chance": 0.25,
-    "behaviors": [
-      {
-        "behavior_id": "camouflage",
-        "trigger": "proc",
-        "params": {}
-      }
-    ]
+    "description": {
+      "name_key": "enchantments.camouflage.name",
+      "description_key": "enchantments.camouflage.description",
+      "kind": "armor_glyph",
+      "rarity": "common",
+      "is_curse": false,
+      "color_hex": "#669966",
+      "proc_chance": 0.25
+    },
+    "components": {
+      "base:camouflage": {}
+    }
   },
   {
     "id": "base:swiftness",
-    "name_key": "enchantments.swiftness.name",
-    "description_key": "enchantments.swiftness.description",
-    "kind": "armor_glyph",
-    "rarity": "common",
-    "is_curse": false,
-    "color_hex": "#88EEAA",
-    "proc_chance": 0.25,
-    "behaviors": [
-      {
-        "behavior_id": "swiftness",
-        "trigger": "proc",
-        "params": {}
-      }
-    ]
+    "description": {
+      "name_key": "enchantments.swiftness.name",
+      "description_key": "enchantments.swiftness.description",
+      "kind": "armor_glyph",
+      "rarity": "common",
+      "is_curse": false,
+      "color_hex": "#88EEAA",
+      "proc_chance": 0.25
+    },
+    "components": {
+      "base:swiftness": {}
+    }
   },
   {
     "id": "base:viscosity",
-    "name_key": "enchantments.viscosity.name",
-    "description_key": "enchantments.viscosity.description",
-    "kind": "armor_glyph",
-    "rarity": "uncommon",
-    "is_curse": false,
-    "color_hex": "#9977AA",
-    "proc_chance": 0.25,
-    "behaviors": [
-      {
-        "behavior_id": "viscosity",
-        "trigger": "proc",
-        "params": {}
-      }
-    ]
+    "description": {
+      "name_key": "enchantments.viscosity.name",
+      "description_key": "enchantments.viscosity.description",
+      "kind": "armor_glyph",
+      "rarity": "uncommon",
+      "is_curse": false,
+      "color_hex": "#9977AA",
+      "proc_chance": 0.25
+    },
+    "components": {
+      "base:viscosity": {}
+    }
   },
   {
     "id": "base:thorns",
-    "name_key": "enchantments.thorns.name",
-    "description_key": "enchantments.thorns.description",
-    "kind": "armor_glyph",
-    "rarity": "rare",
-    "is_curse": false,
-    "color_hex": "#44AA55",
-    "proc_chance": 0.25,
-    "behaviors": [
-      {
-        "behavior_id": "thorns",
-        "trigger": "proc",
-        "params": {}
-      }
-    ]
+    "description": {
+      "name_key": "enchantments.thorns.name",
+      "description_key": "enchantments.thorns.description",
+      "kind": "armor_glyph",
+      "rarity": "rare",
+      "is_curse": false,
+      "color_hex": "#44AA55",
+      "proc_chance": 0.25
+    },
+    "components": {
+      "base:thorns": {}
+    }
   },
   {
     "id": "base:anti_magic",
-    "name_key": "enchantments.anti_magic.name",
-    "description_key": "enchantments.anti_magic.description",
-    "kind": "armor_glyph",
-    "rarity": "rare",
-    "is_curse": false,
-    "color_hex": "#6688FF",
-    "proc_chance": 0.25,
-    "behaviors": [
-      {
-        "behavior_id": "anti_magic",
-        "trigger": "proc",
-        "params": {}
-      }
-    ]
+    "description": {
+      "name_key": "enchantments.anti_magic.name",
+      "description_key": "enchantments.anti_magic.description",
+      "kind": "armor_glyph",
+      "rarity": "rare",
+      "is_curse": false,
+      "color_hex": "#6688FF",
+      "proc_chance": 0.25
+    },
+    "components": {
+      "base:anti_magic": {}
+    }
   }
 ]

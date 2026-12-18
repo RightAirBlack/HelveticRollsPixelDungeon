@@ -1,19 +1,25 @@
 {
   "id": "base:barkskin",
-  "name_key": "buffs.barkskin.name",
-  "description_key": "buffs.barkskin.description",
-  "default_duration": 20,
-  "is_negative": false,
   "tags": [
     "barkskin"
   ],
-  "icon_key": "base:barkskin",
-  "modifiers": [
-    {
-      "source_id": "base:barkskin",
-      "stat_id": "base:defense_max",
-      "operation": "Flat",
-      "value": 3
+  "description": {
+    "name_key": "buffs.barkskin.name",
+    "description_key": "buffs.barkskin.description",
+    "icon_key": "base:barkskin",
+    "is_negative": false,
+    "default_duration": 20
+  },
+  "components": {
+    "base:stat_modifiers": {
+      "modifiers": [
+        {
+          "source_id": "base:barkskin",
+          "stat_id": "base:defense_max",
+          "operation": "Flat",
+          "value": 3
+        }
+      ]
     }
-  ]
+  }
 }

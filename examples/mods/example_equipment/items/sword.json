@@ -1,12 +1,18 @@
 {
   "id": "example_equipment:sword",
   "copy_from": "base:sword",
-  "name_key": "example_equipment.sword.name",
-  "description_key": "example_equipment.sword.description",
-  "tier": 1,
-  "strength_requirement": 10,
-  "base_values": {
-    "attack_min": 2,
-    "attack_max": 8
+  "description": {
+    "name_key": "example_equipment.sword.name",
+    "description_key": "example_equipment.sword.description",
+    "strength_requirement": 10,
+    "tier": 1
+  },
+  "components": {
+    "base:item_stats": {
+      "base_values": {
+        "attack_min": 2,
+        "attack_max": 8
+      }
+    }
   }
 }

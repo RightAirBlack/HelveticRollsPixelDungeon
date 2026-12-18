@@ -5,7 +5,7 @@ namespace HelveticRolls.Core.Actors;
 
 public enum TurnState { WaitingForPlayerInput, NoActors, GameOver, StepLimitReached, PendingWorldTurns }
 
-public sealed class TurnScheduler(IEventBus? events = null, int maxSteps = 10000)
+public sealed class TurnScheduler(IGameplayEventBus? events = null, int maxSteps = 10000)
 {
     // 有序集合充当可改键的优先队列：最早的绝对时刻先行动，同刻高 Priority
     // 先行（Hero 0 > Blob -10 > Mob -20 > Buff -30），最后按唯一实例 ID 的序数保证回放稳定。

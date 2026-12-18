@@ -1,18 +1,18 @@
 {
   "id": "base:frozen",
-  "name_key": "buffs.frozen.name",
-  "description_key": "buffs.frozen.description",
-  "default_duration": 8,
-  "is_negative": true,
   "tags": [
     "frozen",
     "paralysis"
   ],
-  "icon_key": "base:frozen",
-  "behaviors": [
-    {
-      "behavior_id": "frozen",
-      "params": {}
-    }
-  ]
+  "description": {
+    "name_key": "buffs.frozen.name",
+    "description_key": "buffs.frozen.description",
+    "icon_key": "base:frozen",
+    "is_negative": true,
+    "default_duration": 8
+  },
+  "components": {
+    "base:frozen": {},
+    "base:frozen_shatter": {}
+  }
 }

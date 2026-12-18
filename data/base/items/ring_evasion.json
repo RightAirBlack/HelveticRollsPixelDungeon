@@ -1,18 +1,24 @@
 {
   "id": "base:ring_evasion",
-  "name_key": "items.ring_evasion.name",
-  "description_key": "items.ring_evasion.description",
-  "category": "ring",
-  "subcategory": "ring",
-  "aspects": {
-    "gold": 1
+  "description": {
+    "name_key": "items.ring_evasion.name",
+    "description_key": "items.ring_evasion.description",
+    "category": "ring",
+    "subcategory": "ring",
+    "sprite_sheet_id": "base:items_sheet",
+    "icon_key": "base:ring_evasion",
+    "corner_icon_key": "base:ring_evasion",
+    "identifiable": true,
+    "equip_slot": "Ring"
   },
-  "sprite_sheet_id": "base:items_sheet",
-  "icon_key": "base:ring_evasion",
-  "equip_slot": "Ring",
-  "identifiable": true,
-  "stat_bonuses": {
-    "base:evasion": 2
-  },
-  "corner_icon_key": "base:ring_evasion"
+  "components": {
+    "base:item_stats": {
+      "aspects": {
+        "gold": 1
+      },
+      "stat_bonuses": {
+        "base:evasion": 2
+      }
+    }
+  }
 }

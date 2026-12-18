@@ -1,3 +1,4 @@
+using HelveticRolls.Core.Components;
 using HelveticRolls.Core.Data;
 
 namespace HelveticRolls.Core.Actors;
@@ -12,6 +13,7 @@ public sealed class Buff : Actor
 {
     public BuffDef Def { get; }
     public Character? Target { get; private set; }
+    public ComponentHost? Components { get; private set; }
     public BuffType Type { get; set; } = BuffType.Neutral;
     public bool Announced { get; set; }
     public int Remaining { get; internal set; }
@@ -34,6 +36,18 @@ public sealed class Buff : Actor
     {
         Target = target;
     }
+
+    internal void BindComponents(Character target, bool restoreMode)
+    {
+        Components ??= new ComponentHost(Id, Def, target.Session);
+        if (!restoreMode)
+        {
+            Components.BindScope(target.Id);
+            Components.TriggerEvent(EntityEventIds.OnSpawn);
+        }
+    }
+
+    internal void UnbindComponents() => Components?.UnbindScope();
 
     public bool AttachTo(Character target)
     {

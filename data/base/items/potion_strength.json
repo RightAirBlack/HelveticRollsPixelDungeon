@@ -1,26 +1,27 @@
 {
   "id": "base:potion_strength",
-  "name_key": "items.potion_strength.name",
-  "description_key": "items.potion_strength.description",
-  "category": "potion",
-  "stackable": true,
-  "behaviors": [
-    {
-      "behavior_id": "increase_stat",
-      "trigger": "use",
-      "params": {
-        "stat_id": "base:strength",
-        "amount": 1
-      }
-    }
-  ],
-  "sprite_sheet_id": "base:items_sheet",
-  "icon_key": "base:potion_strength",
-  "subcategory": "potion",
-  "default_action": "drink",
-  "aspects": {
-    "glass": 1
+  "description": {
+    "name_key": "items.potion_strength.name",
+    "description_key": "items.potion_strength.description",
+    "category": "potion",
+    "subcategory": "potion",
+    "default_action": "drink",
+    "sprite_sheet_id": "base:items_sheet",
+    "icon_key": "base:potion_strength",
+    "corner_icon_key": "base:potion_strength",
+    "identifiable": true,
+    "stackable": true
   },
-  "identifiable": true,
-  "corner_icon_key": "base:potion_strength"
+  "components": {
+    "base:item_stats": {
+      "aspects": {
+        "glass": 1
+      }
+    },
+    "base:increase_stat": {
+      "stat_id": "base:strength",
+      "amount": 1,
+      "trigger": "use"
+    }
+  }
 }

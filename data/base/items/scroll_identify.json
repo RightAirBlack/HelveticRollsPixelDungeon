@@ -1,24 +1,26 @@
 {
   "id": "base:scroll_identify",
-  "name_key": "items.scroll_identify.name",
-  "description_key": "items.scroll_identify.description",
-  "category": "scroll",
-  "stackable": true,
-  "behaviors": [
-    {
-      "behavior_id": "identify_item",
-      "trigger": "use",
-      "params": {}
-    }
-  ],
-  "sprite_sheet_id": "base:items_sheet",
-  "icon_key": "base:scroll_identify",
-  "subcategory": "scroll",
-  "default_action": "read",
-  "aspects": {
-    "paper": 2
+  "description": {
+    "name_key": "items.scroll_identify.name",
+    "description_key": "items.scroll_identify.description",
+    "category": "scroll",
+    "subcategory": "scroll",
+    "default_action": "read",
+    "target_filter": "unidentified",
+    "sprite_sheet_id": "base:items_sheet",
+    "icon_key": "base:scroll_identify",
+    "corner_icon_key": "base:scroll_identify",
+    "identifiable": true,
+    "stackable": true
   },
-  "identifiable": true,
-  "corner_icon_key": "base:scroll_identify",
-  "target_filter": "unidentified"
+  "components": {
+    "base:item_stats": {
+      "aspects": {
+        "paper": 2
+      }
+    },
+    "base:identify_item": {
+      "trigger": "use"
+    }
+  }
 }

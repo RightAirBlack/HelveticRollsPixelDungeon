@@ -2,7 +2,6 @@ using System.Collections.Immutable;
 using System.Text.Json;
 using Godot;
 using HelveticRolls.Core.Actors;
-using HelveticRolls.Core.Behaviors;
 using HelveticRolls.Core.Common;
 using HelveticRolls.Core.Data;
 using HelveticRolls.Core.Events;
@@ -176,7 +175,9 @@ public sealed class GameApp : IDisposable
         DisposeCurrentSession();
         long actualSeed = seed ?? DungeonSeed.RandomSeed();
         var session = new GameSession(Data, actualSeed, heroId, regionId,
-            behaviors: BehaviorRegistry.CreateDefault(), isDeveloperMode: isDeveloperMode,
+            gameplayEvents: new GameplayEventBus(ex => GD.PushError($"[GameplayEventBus] Listener error: {ex}")),
+            presentationEvents: new PresentationEventBus(ex => GD.PushError($"[PresentationEventBus] Listener error: {ex}")),
+            isDeveloperMode: isDeveloperMode,
             sandbox: new ScriptSandboxOptions { StrictThrowOnError = false });
         AttachSessionLifecycle(session, slot, []);
         Saves.Save(slot, session, Data.LoadedMods);
@@ -186,7 +187,9 @@ public sealed class GameApp : IDisposable
     /// <summary>从指定槽位读取存档并恢复游戏会话。</summary>
     public SaveLoadResult LoadFromSlot(int slot)
     {
-        var result = Saves.Load(slot, Data, BehaviorRegistry.CreateDefault(),
+        var result = Saves.Load(slot, Data,
+            gameplayEvents: new GameplayEventBus(ex => GD.PushError($"[GameplayEventBus] Listener error: {ex}")),
+            presentationEvents: new PresentationEventBus(ex => GD.PushError($"[PresentationEventBus] Listener error: {ex}")),
             sandbox: new ScriptSandboxOptions { StrictThrowOnError = false });
         if (!result.Success || result.Session == null) return result;
 
@@ -244,7 +247,7 @@ public sealed class GameApp : IDisposable
 
         RecordSessionSnapshotToJournal(session);
 
-        session.Events.Subscribe<ItemPickedUpEvent>(e =>
+        session.GameplayEvents.Subscribe<ItemPickedUpEvent>(e =>
         {
             if (Data.Database.Items.TryGet(e.DefId, out var def)
                 && !ItemDisplayHelper.IsHidden(def, def.Identified || session.IdentificationState.IsTypeIdentified(e.DefId)))
@@ -252,43 +255,43 @@ public sealed class GameApp : IDisposable
                 Journal.RecordItemSeen(e.DefId);
                 SaveJournalSafe();
             }
-        });
-        session.Events.Subscribe<ItemIdentifiedEvent>(e =>
+        }, priority: EventPriority.Monitor);
+        session.GameplayEvents.Subscribe<ItemIdentifiedEvent>(e =>
         {
             Journal.RecordItemSeen(e.DefId);
             SaveJournalSafe();
-        });
-        session.Events.Subscribe<ItemUsedEvent>(e =>
+        }, priority: EventPriority.Monitor);
+        session.GameplayEvents.Subscribe<ItemUsedEvent>(e =>
         {
             Journal.RecordItemUsed(e.DefId);
             SaveJournalSafe();
-        });
-        session.Events.Subscribe<EnchantmentTriggeredEvent>(e =>
+        }, priority: EventPriority.Monitor);
+        session.GameplayEvents.Subscribe<EnchantmentTriggeredEvent>(e =>
         {
             Journal.RecordEnchantmentSeen(e.EnchantmentId);
             SaveJournalSafe();
-        });
-        session.Events.Subscribe<MobKilledEvent>(e =>
+        }, priority: EventPriority.Monitor);
+        session.GameplayEvents.Subscribe<MobKilledEvent>(e =>
         {
             Journal.RecordMobKilled(e.MobDefId);
             SaveJournalSafe();
-        });
-        session.Events.Subscribe<AlchemyCraftedEvent>(e =>
+        }, priority: EventPriority.Monitor);
+        session.GameplayEvents.Subscribe<AlchemyCraftedEvent>(e =>
         {
             Journal.RecordAlchemyCrafted(e.OutputCount);
             if (Data.Database.Items.TryGet(e.OutputItemId, out var def)
                 && !ItemDisplayHelper.IsHidden(def, def.Identified || session.IdentificationState.IsTypeIdentified(e.OutputItemId)))
                 Journal.RecordItemSeen(e.OutputItemId);
             SaveJournalSafe();
-        });
-        session.Events.Subscribe<FloorChangedEvent>(e =>
+        }, priority: EventPriority.Monitor);
+        session.GameplayEvents.Subscribe<FloorChangedEvent>(e =>
         {
             Journal.RecordDepthReached(e.Depth);
             SaveJournalSafe();
             if (session.State == SessionState.Playing && session.Hero.IsAlive)
                 Saves.Save(slot, session, Data.LoadedMods);
-        });
-        session.Events.Subscribe<GameStateChangedEvent>(e =>
+        }, priority: EventPriority.Monitor);
+        session.GameplayEvents.Subscribe<GameStateChangedEvent>(e =>
         {
             if (string.Equals(e.CurrentState, nameof(SessionState.Victory), StringComparison.Ordinal))
                 Journal.RecordVictory();
@@ -308,7 +311,7 @@ public sealed class GameApp : IDisposable
                     GD.PushWarning($"[Rankings] Failed to submit run record: {ex.Message}");
                 }
             }
-        });
+        }, priority: EventPriority.Monitor);
     }
 
     private void RecordSessionSnapshotToJournal(GameSession session)

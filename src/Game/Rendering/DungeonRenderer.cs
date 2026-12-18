@@ -207,32 +207,32 @@ public partial class DungeonRenderer : Node2D
         _loadedDepth = -1;
         _lastHeroStrength = (int)session.Hero.Stats.GetFinal(BaseStatIds.Strength);
 
-        _subscriptions.Add(session.Events.Subscribe<FloorChangedEvent>(_ => RebuildFloor()));
-        _subscriptions.Add(session.Events.Subscribe<TurnAdvancedEvent>(_ => OnTurnAdvanced()));
-        _subscriptions.Add(session.Events.Subscribe<EntityMovedEvent>(OnEntityMoved));
-        _subscriptions.Add(session.Events.Subscribe<SearchPerformedEvent>(OnSearchPerformed));
-        _subscriptions.Add(session.Events.Subscribe<SecretsRevealedEvent>(e =>
+        _subscriptions.Add(session.GameplayEvents.Subscribe<FloorChangedEvent>(_ => RebuildFloor(), priority: EventPriority.Presentation));
+        _subscriptions.Add(session.GameplayEvents.Subscribe<TurnAdvancedEvent>(_ => OnTurnAdvanced(), priority: EventPriority.Presentation));
+        _subscriptions.Add(session.GameplayEvents.Subscribe<MoveEvent>(OnEntityMoved, priority: EventPriority.Presentation));
+        _subscriptions.Add(session.GameplayEvents.Subscribe<SearchPerformedEvent>(OnSearchPerformed, priority: EventPriority.Presentation));
+        _subscriptions.Add(session.GameplayEvents.Subscribe<SecretsRevealedEvent>(e =>
         {
             _sequenceQueue.ScheduleImpact(_sequenceQueue.CurrentFlightDelay, () =>
             {
                 foreach (var cell in e.Cells) _particles.EmitDiscover(GridToWorldCenter(cell));
             });
-        }));
-        _subscriptions.Add(session.Events.Subscribe<CombatEvent>(OnCombat));
-        _subscriptions.Add(session.Events.Subscribe<HealthChangedEvent>(OnHealthChanged));
-        _subscriptions.Add(session.Events.Subscribe<ProjectileFiredEvent>(OnProjectileFired));
-        _subscriptions.Add(session.Events.Subscribe<EnchantmentTriggeredEvent>(OnEnchantmentTriggered));
-        _subscriptions.Add(session.Events.Subscribe<ItemVisualActionEvent>(OnItemVisualAction));
-        _subscriptions.Add(session.Events.Subscribe<BeamVisualEvent>(OnBeamVisual));
-        _subscriptions.Add(session.Events.Subscribe<LightningArcsEvent>(OnLightningArcs));
-        _subscriptions.Add(session.Events.Subscribe<ConeVisualEvent>(OnConeVisual));
-        _subscriptions.Add(session.Events.Subscribe<ExplosionVisualEvent>(OnExplosionVisual));
-        _subscriptions.Add(session.Events.Subscribe<ChainsVisualEvent>(OnChainsVisual));
-        _subscriptions.Add(session.Events.Subscribe<SplashVisualEvent>(OnSplashVisual));
-        _subscriptions.Add(session.Events.Subscribe<ScreenFlashEvent>(OnScreenFlash));
-        _subscriptions.Add(session.Events.Subscribe<SpellSpriteEvent>(OnSpellSprite));
-        _subscriptions.Add(session.Events.Subscribe<FlareVisualEvent>(OnFlareVisual));
-        _subscriptions.Add(session.Events.Subscribe<LevelUpEvent>(e =>
+        }, priority: EventPriority.Presentation));
+        _subscriptions.Add(session.GameplayEvents.Subscribe<CombatEvent>(OnCombat, priority: EventPriority.Presentation));
+        _subscriptions.Add(session.GameplayEvents.Subscribe<HealthChangedEvent>(OnHealthChanged, priority: EventPriority.Presentation));
+        _subscriptions.Add(session.PresentationEvents.Subscribe<ProjectileFiredEvent>(OnProjectileFired));
+        _subscriptions.Add(session.GameplayEvents.Subscribe<EnchantmentTriggeredEvent>(OnEnchantmentTriggered, priority: EventPriority.Presentation));
+        _subscriptions.Add(session.PresentationEvents.Subscribe<ItemVisualActionEvent>(OnItemVisualAction));
+        _subscriptions.Add(session.PresentationEvents.Subscribe<BeamVisualEvent>(OnBeamVisual));
+        _subscriptions.Add(session.PresentationEvents.Subscribe<LightningArcsEvent>(OnLightningArcs));
+        _subscriptions.Add(session.PresentationEvents.Subscribe<ConeVisualEvent>(OnConeVisual));
+        _subscriptions.Add(session.PresentationEvents.Subscribe<ExplosionVisualEvent>(OnExplosionVisual));
+        _subscriptions.Add(session.PresentationEvents.Subscribe<ChainsVisualEvent>(OnChainsVisual));
+        _subscriptions.Add(session.PresentationEvents.Subscribe<SplashVisualEvent>(OnSplashVisual));
+        _subscriptions.Add(session.PresentationEvents.Subscribe<ScreenFlashEvent>(OnScreenFlash));
+        _subscriptions.Add(session.PresentationEvents.Subscribe<SpellSpriteEvent>(OnSpellSprite));
+        _subscriptions.Add(session.PresentationEvents.Subscribe<FlareVisualEvent>(OnFlareVisual));
+        _subscriptions.Add(session.GameplayEvents.Subscribe<LevelUpEvent>(e =>
         {
             SpawnFloatingText(
                 e.HeroId,
@@ -242,21 +242,21 @@ public partial class DungeonRenderer : Node2D
                 shouldScale: true);
             if (_actorNodes.TryGetValue(e.HeroId, out var vis))
                 _particles.EmitSpeck(vis.Root.Position + new Vector2(0f, -8f), SpeckType.Star, 12);
-        }));
-        _subscriptions.Add(session.Events.Subscribe<BossChargeEvent>(UpdateChargeWarning));
-        _subscriptions.Add(session.Events.Subscribe<MimicRevealedEvent>(e =>
+        }, priority: EventPriority.Presentation));
+        _subscriptions.Add(session.GameplayEvents.Subscribe<BossChargeEvent>(UpdateChargeWarning, priority: EventPriority.Presentation));
+        _subscriptions.Add(session.GameplayEvents.Subscribe<MimicRevealedEvent>(e =>
         {
             // 突袭伤害会紧跟揭露事件，须先创建怪物节点才能播放首次攻击。
             if (session.Hero.Position.ChebyshevDistance(e.Position) == 1) RefreshDynamicState();
-        }));
-        _subscriptions.Add(session.Events.Subscribe<CellBlockChangedEvent>(e =>
+        }, priority: EventPriority.Presentation));
+        _subscriptions.Add(session.GameplayEvents.Subscribe<CellBlockChangedEvent>(e =>
         {
             if (_actorNodes.TryGetValue(session.Hero.Id, out var vis) && e.Position.X != session.Hero.Position.X)
                 vis.Sprite.FlipH = e.Position.X < session.Hero.Position.X;
             PlayHeroAnim(SpriteKeys.Operate);
             _sequenceQueue.BeginHeroAnimation(GetAnimDuration(session.Hero.Id, SpriteKeys.Operate));
-        }));
-        _subscriptions.Add(session.Events.Subscribe<LockOpenedEvent>(e =>
+        }, priority: EventPriority.Presentation));
+        _subscriptions.Add(session.GameplayEvents.Subscribe<LockOpenedEvent>(e =>
         {
             if (e.IsChest)
             {
@@ -267,7 +267,7 @@ public partial class DungeonRenderer : Node2D
                 _exitSprite.Texture = _app.Textures.GetNamedFrame(_terrainSheet!, SpriteKeys.UnlockedExit);
             PlayHeroAnim(SpriteKeys.Operate);
             _sequenceQueue.BeginHeroAnimation(0.22f);
-        }));
+        }, priority: EventPriority.Presentation));
 
         RebuildFloor();
     }
@@ -1170,7 +1170,7 @@ public partial class DungeonRenderer : Node2D
         grow.Parallel().TweenProperty(halo, "modulate:a", def.Brightness, 0.5);
     }
 
-    private void OnEntityMoved(EntityMovedEvent e)
+    private void OnEntityMoved(MoveEvent e)
     {
         if (!_actorNodes.TryGetValue(e.EntityId, out var vis) || vis.IsDying)
         {

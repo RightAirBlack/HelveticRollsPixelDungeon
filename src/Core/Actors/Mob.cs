@@ -1,5 +1,6 @@
-using HelveticRolls.Core.Behaviors;
+using System.Text.Json;
 using HelveticRolls.Core.Common;
+using HelveticRolls.Core.Components;
 using HelveticRolls.Core.Data;
 using HelveticRolls.Core.Events;
 using HelveticRolls.Core.World;
@@ -13,8 +14,6 @@ public enum MobAlignment { Enemy, Ally, Neutral }
 
 /// <summary>怪物本次行动的短暂反应，不参与索敌和存档。</summary>
 public enum MobReaction { None, Alert, Lost }
-
-public sealed record MobNoticedEnemyEvent(string MobId, GridPoint Position) : IGameEvent;
 
 public sealed class Mob : Character
 {
@@ -56,15 +55,14 @@ public sealed class Mob : Character
     public List<Items.ItemInstance> AttachedMissiles { get; } = [];
     internal List<Items.ItemInstance>? CarriedLoot { get; set; }
 
-    internal Mob(GameSession session, MobDef def, string id)
+    internal Mob(GameSession session, MobDef def, string id, bool restoreMode = false)
         : base(session, id, def, def.Tags.Contains(DefTags.Ally) ? Faction.Player
-            : def.Tags.Contains(DefTags.Neutral) ? Faction.Neutral : Faction.Enemy, MobPriority)
+            : def.Tags.Contains(DefTags.Neutral) ? Faction.Neutral : Faction.Enemy, MobPriority, restoreMode: restoreMode)
     {
         Def = def;
         State = Enum.Parse<MobState>(def.AiType ?? MobAiTypes.Sleeping, true);
-        var hunt = def.Behaviors.FirstOrDefault(b => b.BehaviorId == BehaviorIds.AiHunting
-            && b.Trigger is null or BehaviorTriggers.Turn);
-        _attackRange = hunt?.Params?.TryGetInt(BehaviorParameters.AttackRange, 1) ?? 1;
+        _attackRange = Components.TryGetConfig(ComponentIds.AiHunting, out var huntCfg)
+            ? huntCfg.TryGetInt(BehaviorParameters.AttackRange, 1) : 1;
     }
 
     public override ActorActResult Act(TurnContext context)
@@ -82,12 +80,37 @@ public sealed class Mob : Character
         SeesHero = State is (MobState.Hunting or MobState.Fleeing or MobState.Passive) && CanSee(Session.Hero);
         DoorAmbush = false;
         ActionCost = 1;
-        foreach (var (behavior, p) in Session.Behaviors.Bind<IMobBehavior>(Def.Behaviors, BehaviorTriggers.Turn))
-            if (behavior.TakeTurn(this, p)) break;
+        foreach (var (turnComp, cfg) in OrderedTurnComponents())
+            if (turnComp.TakeTurn(this, cfg)) break;
         Alerted = false;
         RecentlyAttackedBy = null;
         Spend(Math.Max(0.001, ActionCost));
+        if (IsAlive)
+            Session.GameplayEvents.Publish(new TurnEvent(Id, EventPhases.After));
         return ActorActResult.Acted;
+    }
+
+    internal IEnumerable<(IMobTurnComponent Component, JsonElement Config)> OrderedTurnComponents()
+    {
+        static int DefaultOrder(string id) => id switch
+        {
+            ComponentIds.WaterHeal => 10,
+            ComponentIds.EscapeWithLoot => 20,
+            ComponentIds.AiFleeing or ComponentIds.AiFleeLowHp => 30,
+            ComponentIds.AiPassive => 40,
+            ComponentIds.AiSleeping => 50,
+            ComponentIds.AiWandering => 60,
+            ComponentIds.GooPumpCharge or ComponentIds.ChainPull or ComponentIds.LightningZap or ComponentIds.RaiseSkeleton => 70,
+            ComponentIds.AiHunting => 90,
+            _ => 80
+        };
+
+        return Components.EffectiveComponents
+            .Select(pair => (pair.Key, pair.Value, Comp: Session.Components.TryResolve(pair.Key, out var c) ? c as IMobTurnComponent : null))
+            .Where(x => x.Comp != null)
+            .OrderBy(x => x.Value.TryGetInt("order", DefaultOrder(x.Key)))
+            .ThenBy(x => x.Key, StringComparer.Ordinal)
+            .Select(x => (x.Comp!, x.Value));
     }
 
     public bool CanSee(Character target) => target.IsAlive && target.Map == Map
@@ -273,7 +296,7 @@ public sealed class Mob : Character
         else if (LastKnownTarget != null) State = MobState.Hunting;
         else State = MobState.Wandering;
         SeesHero = CanSee(Session.Hero);
-        Session.Events.Publish(new MobNoticedEnemyEvent(Id, Position));
+        Session.GameplayEvents.Publish(new MobNoticedEnemyEvent(Id, Position));
     }
 
     internal bool Walk(GridPoint to)

@@ -1,7 +1,9 @@
 {
   "id": "base:gas_immunity",
-  "name_key": "buffs.gas_immunity.name",
-  "description_key": "buffs.gas_immunity.description",
-  "default_duration": 20,
-  "is_negative": false
+  "description": {
+    "name_key": "buffs.gas_immunity.name",
+    "description_key": "buffs.gas_immunity.description",
+    "is_negative": false,
+    "default_duration": 20
+  }
 }

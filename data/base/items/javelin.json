@@ -1,28 +1,29 @@
 {
   "id": "base:javelin",
-  "name_key": "items.javelin.name",
-  "description_key": "items.javelin.description",
-  "category": "missile",
-  "identified": true,
-  "subcategory": "thrown",
-  "default_action": "throw",
-  "aspects": {
-    "steel": 2
+  "description": {
+    "name_key": "items.javelin.name",
+    "description_key": "items.javelin.description",
+    "category": "missile",
+    "subcategory": "thrown",
+    "default_action": "throw",
+    "sprite_sheet_id": "base:items_sheet",
+    "icon_key": "base:javelin",
+    "identified": true,
+    "stackable": true,
+    "strength_requirement": 16,
+    "tier": 4,
+    "base_durability": 10
   },
-  "sprite_sheet_id": "base:items_sheet",
-  "icon_key": "base:javelin",
-  "tier": 4,
-  "base_durability": 10,
-  "stackable": true,
-  "behaviors": [
-    {
-      "behavior_id": "throw_damage",
-      "trigger": "throw_hit",
-      "params": {
-        "min": 8,
-        "max": 20
+  "components": {
+    "base:item_stats": {
+      "aspects": {
+        "steel": 2
       }
+    },
+    "base:throw_damage": {
+      "min": 8,
+      "max": 20,
+      "trigger": "throw_hit"
     }
-  ],
-  "strength_requirement": 16
+  }
 }

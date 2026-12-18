@@ -73,12 +73,12 @@ public class ModLoaderTests
     }
 
     [Theory]
-    [InlineData("""{"id":"base:rat","experience":6}""")]
-    [InlineData("""{"id":"base:rat","experience":6,"merge_mode":"replace"}""")]
+    [InlineData("""{"id":"base:rat","components":{"base:experience_reward":{"amount":6}}}""")]
+    [InlineData("""{"id":"base:rat","merge_mode":"replace","components":{"base:experience_reward":{"amount":6}}}""")]
     public void ReplaceDiscardsOmittedFields(string replacement)
     {
         var data = TestPacks.Load(
-            ("base/mobs/rat.json", """{"id":"base:rat","name_key":"rat","tags":["organic"],"experience":1}"""),
+            ("base/mobs/rat.json", """{"id":"base:rat","tags":["organic"],"description":{"name_key":"rat"},"components":{"base:experience_reward":{"amount":1}}}"""),
             ("mods/x/mod.json", """{"id":"x"}"""), ("mods/x/mobs/rat.json", replacement));
         var rat = data.Database.Mobs["base:rat"];
         Assert.Equal(6, rat.Experience);
@@ -90,8 +90,8 @@ public class ModLoaderTests
     [InlineData("""{"id":"base:x","merge_mode":"unknown"}""")]
     [InlineData("""{"id":"short"}""")]
     [InlineData("""{"id":"base:x","tags":null}""")]
-    [InlineData("""{"id":"base:x","behaviors":[null]}""")]
-    [InlineData("""{"id":"base:x","behaviors":[{"params":{"amount":5}}]}""")]
+    [InlineData("""{"id":"base:x","components":[null]}""")]
+    [InlineData("""{"id":"base:x","components":{"missing_namespace":{}}}""")]
     [InlineData("[123]")]
     [InlineData("{broken")]
     public void InvalidContentIdentifiesItsFile(string json)

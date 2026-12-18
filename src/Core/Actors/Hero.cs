@@ -1,5 +1,5 @@
 using System.Text.Json;
-using HelveticRolls.Core.Behaviors;
+using HelveticRolls.Core.Components;
 using HelveticRolls.Core.Data;
 using HelveticRolls.Core.Events;
 using HelveticRolls.Core.Items;
@@ -7,11 +7,6 @@ using HelveticRolls.Core.Items;
 namespace HelveticRolls.Core.Actors;
 
 public enum HungerStage { Satiated, Hungry, Starving }
-
-internal sealed class HeroSetup : IHeroSetupBehavior
-{
-    public void Configure(Hero hero, JsonElement p) => hero.Configure(p);
-}
 
 public sealed class Hero : Character
 {
@@ -50,8 +45,11 @@ public sealed class Hero : Character
         : base(session, "hero", def, Faction.Player, HeroPriority)
     {
         Def = def;
-        foreach (var (behavior, p) in session.Behaviors.Bind<IHeroSetupBehavior>(def.Behaviors, BehaviorTriggers.Setup))
-            behavior.Configure(this, p);
+        foreach (var (id, cfg) in Components.EffectiveComponents)
+        {
+            if (session.Components.TryResolve(id, out var comp) && comp is IHeroSetupComponent setup)
+                setup.Configure(this, cfg);
+        }
         if (Inventory == null) throw new InvalidDataException($"{def.Id}: Missing hero starting configuration.");
         foreach (string id in def.StartingKnownItems)
             session.IdentificationState.IdentifyType(id);
@@ -74,23 +72,22 @@ public sealed class Hero : Character
     internal void Configure(JsonElement rules)
     {
         _rules = rules;
-        Inventory = new(rules.Int(BehaviorParameters.Capacity), Stats);
+        Inventory = new(rules.Int(BehaviorParameters.Capacity), Stats, Id, Session);
         if (rules.TryGetProperty(BehaviorParameters.AlchemyEnergy, out var energy)) AlchemyEnergy = Math.Max(0, energy.GetInt32());
         ApplyBuff(rules.Text(BehaviorParameters.NaturalBuffId));
     }
 
     /// <summary>读档专用构造：只绑定模板规则与空背包，属性、装备与 Buff 由快照精确还原。</summary>
     internal Hero(GameSession session, HeroDef def, bool restoreMode)
-        : base(session, "hero", def, Faction.Player, HeroPriority)
+        : base(session, "hero", def, Faction.Player, HeroPriority, restoreMode: restoreMode)
     {
         _ = restoreMode;
         Def = def;
-        foreach (var (behavior, p) in session.Behaviors.Bind<IHeroSetupBehavior>(def.Behaviors, BehaviorTriggers.Setup))
-            if (behavior is HeroSetup)
-            {
-                _rules = p;
-                Inventory = new(p.Int(BehaviorParameters.Capacity), Stats);
-            }
+        if (def.TryGetComponentConfig(ComponentIds.WarriorRules, out var rules))
+        {
+            _rules = rules;
+            Inventory = new(rules.Int(BehaviorParameters.Capacity), Stats, Id, session);
+        }
         if (Inventory == null) throw new InvalidDataException($"{def.Id}: Missing hero starting configuration.");
     }
 
@@ -110,7 +107,7 @@ public sealed class Hero : Character
         if (stage == HungerStage.Hungry && mild == null) ApplyBuff(HungryBuffId);
         if (stage == HungerStage.Starving && severe == null) ApplyBuff(StarvingBuffId);
         if (previous != stage)
-            Session.Events.Publish(new GameMessageEvent("hunger." + stage.ToString().ToLowerInvariant()));
+            Session.PresentationEvents.Publish(new GameMessageEvent("hunger." + stage.ToString().ToLowerInvariant()));
     }
 
     /// <summary>净化不改变饱食度，也不应移除饥饿图标或重置饥饿伤害计时。</summary>
@@ -130,7 +127,7 @@ public sealed class Hero : Character
             Stats.SetBase(BaseStatIds.Level, Level + 1);
             foreach (var (id, growth) in Def.PerLevelStats) Stats.SetBase(id, Stats.GetBase(id) + growth);
             Heal(_rules.Int(BehaviorParameters.LevelHeal), "level_up");
-            Session.Events.Publish(new LevelUpEvent(Id, Level));
+            Session.GameplayEvents.Publish(new LevelUpEvent(Id, Level));
         }
         Stats.SetBase(BaseStatIds.Exp, xp);
     }
@@ -148,6 +145,8 @@ public sealed class Hero : Character
             ChangeHunger(-elapsed * _rules.Number(BehaviorParameters.HungerPerTime));
         Session.Recharge(elapsed);
         Session.AfterHeroAction();
+        if (!cancelled && IsAlive)
+            Session.GameplayEvents.Publish(new TurnEvent(Id, EventPhases.After));
         return ActorActResult.Acted;
     }
 }

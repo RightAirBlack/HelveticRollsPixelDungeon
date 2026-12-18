@@ -1,25 +1,27 @@
 {
   "id": "base:scroll_enchantment",
-  "name_key": "items.scroll_enchantment.name",
-  "description_key": "items.scroll_enchantment.description",
-  "category": "scroll",
-  "subcategory": "exotic_scroll",
-  "default_action": "read",
-  "aspects": {
-    "paper": 2
+  "description": {
+    "name_key": "items.scroll_enchantment.name",
+    "description_key": "items.scroll_enchantment.description",
+    "category": "scroll",
+    "subcategory": "exotic_scroll",
+    "default_action": "read",
+    "target_filter": "enchantable",
+    "sprite_sheet_id": "base:items_sheet",
+    "icon_key": "base:scroll_enchantment",
+    "corner_icon_key": "base:scroll_enchantment",
+    "identifiable": true,
+    "identification_base_id": "base:scroll_upgrade",
+    "stackable": true
   },
-  "sprite_sheet_id": "base:items_sheet",
-  "icon_key": "base:scroll_enchantment",
-  "stackable": true,
-  "identifiable": true,
-  "identification_base_id": "base:scroll_upgrade",
-  "behaviors": [
-    {
-      "behavior_id": "stone_enchantment",
-      "trigger": "use",
-      "params": {}
+  "components": {
+    "base:item_stats": {
+      "aspects": {
+        "paper": 2
+      }
+    },
+    "base:stone_enchantment": {
+      "trigger": "use"
     }
-  ],
-  "corner_icon_key": "base:scroll_enchantment",
-  "target_filter": "enchantable"
+  }
 }

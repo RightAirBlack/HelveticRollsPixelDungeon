@@ -1,18 +1,24 @@
 {
   "id": "base:leather_armor",
-  "name_key": "items.leather_armor.name",
-  "description_key": "items.leather_armor.description",
-  "category": "armor",
-  "equip_slot": "Armor",
-  "base_values": {
-    "defense_min": 1,
-    "defense_max": 3
+  "description": {
+    "name_key": "items.leather_armor.name",
+    "description_key": "items.leather_armor.description",
+    "category": "armor",
+    "subcategory": "armor",
+    "sprite_sheet_id": "base:items_sheet",
+    "icon_key": "base:leather_armor",
+    "equip_slot": "Armor",
+    "tier": 2
   },
-  "sprite_sheet_id": "base:items_sheet",
-  "icon_key": "base:leather_armor",
-  "subcategory": "armor",
-  "aspects": {
-    "leather": 2
-  },
-  "tier": 2
+  "components": {
+    "base:item_stats": {
+      "aspects": {
+        "leather": 2
+      },
+      "base_values": {
+        "defense_min": 1,
+        "defense_max": 3
+      }
+    }
+  }
 }

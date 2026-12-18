@@ -1,20 +1,26 @@
 {
   "id": "base:sword",
-  "name_key": "items.sword.name",
-  "description_key": "items.sword.description",
-  "category": "weapon",
-  "subcategory": "melee",
-  "aspects": {
-    "steel": 2
+  "description": {
+    "name_key": "items.sword.name",
+    "description_key": "items.sword.description",
+    "category": "weapon",
+    "subcategory": "melee",
+    "sprite_sheet_id": "base:items_sheet",
+    "icon_key": "base:sword",
+    "equip_slot": "Weapon",
+    "strength_requirement": 14,
+    "tier": 3
   },
-  "sprite_sheet_id": "base:items_sheet",
-  "icon_key": "base:sword",
-  "equip_slot": "Weapon",
-  "tier": 3,
-  "strength_requirement": 14,
-  "base_values": {
-    "attack_min": 3,
-    "attack_max": 15,
-    "understrength_factor": 1.25
+  "components": {
+    "base:item_stats": {
+      "aspects": {
+        "steel": 2
+      },
+      "base_values": {
+        "attack_min": 3,
+        "attack_max": 15,
+        "understrength_factor": 1.25
+      }
+    }
   }
 }

@@ -1,34 +1,35 @@
 {
   "id": "base:bolas",
-  "name_key": "items.bolas.name",
-  "description_key": "items.bolas.description",
-  "category": "missile",
-  "identified": true,
-  "subcategory": "thrown",
-  "default_action": "throw",
-  "aspects": {
-    "steel": 2
+  "description": {
+    "name_key": "items.bolas.name",
+    "description_key": "items.bolas.description",
+    "category": "missile",
+    "subcategory": "thrown",
+    "default_action": "throw",
+    "sprite_sheet_id": "base:items_sheet",
+    "icon_key": "base:bolas",
+    "identified": true,
+    "stackable": true,
+    "strength_requirement": 14,
+    "tier": 3,
+    "base_durability": 9
   },
-  "sprite_sheet_id": "base:items_sheet",
-  "icon_key": "base:bolas",
-  "tier": 3,
-  "base_durability": 9,
-  "stackable": true,
-  "behaviors": [
-    {
-      "behavior_id": "throw_damage",
-      "trigger": "throw_hit",
-      "params": {
-        "min": 6,
-        "max": 9
+  "components": {
+    "base:item_stats": {
+      "aspects": {
+        "steel": 2
+      },
+      "extra": {
+        "on_hit_buff": {
+          "id": "base:cripple",
+          "duration": 6
+        }
       }
-    }
-  ],
-  "strength_requirement": 14,
-  "extra": {
-    "on_hit_buff": {
-      "id": "base:cripple",
-      "duration": 6
+    },
+    "base:throw_damage": {
+      "min": 6,
+      "max": 9,
+      "trigger": "throw_hit"
     }
   }
 }

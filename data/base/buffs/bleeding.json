@@ -1,18 +1,17 @@
 {
   "id": "base:bleeding",
-  "name_key": "buffs.bleeding.name",
-  "description_key": "buffs.bleeding.description",
-  "default_duration": 3,
-  "is_negative": true,
   "tags": [],
-  "behaviors": [
-    {
-      "behavior_id": "bleeding_dot",
-      "params": {
-        "initial": 3,
-        "decay": 1
-      }
+  "description": {
+    "name_key": "buffs.bleeding.name",
+    "description_key": "buffs.bleeding.description",
+    "icon_key": "base:bleeding",
+    "is_negative": true,
+    "default_duration": 3
+  },
+  "components": {
+    "base:bleeding_dot": {
+      "initial": 3,
+      "decay": 1
     }
-  ],
-  "icon_key": "base:bleeding"
+  }
 }

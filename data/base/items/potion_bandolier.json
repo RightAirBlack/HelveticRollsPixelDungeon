@@ -1,20 +1,24 @@
 {
   "id": "base:potion_bandolier",
   "copy_from": "base:standard_bag",
-  "name_key": "items.potion_bandolier.name",
-  "description_key": "items.potion_bandolier.description",
-  "icon_key": "base:potion_bandolier",
-  "bag": {
-    "tab_order": 30,
-    "categories": [
-      "potion"
-    ],
-    "subcategories": [
-      "exotic_potion",
-      "brew_elixir"
-    ],
-    "tags": [
-      "potion_supply"
-    ]
+  "description": {
+    "name_key": "items.potion_bandolier.name",
+    "description_key": "items.potion_bandolier.description",
+    "icon_key": "base:potion_bandolier"
+  },
+  "components": {
+    "base:bag": {
+      "tab_order": 30,
+      "categories": [
+        "potion"
+      ],
+      "subcategories": [
+        "exotic_potion",
+        "brew_elixir"
+      ],
+      "tags": [
+        "potion_supply"
+      ]
+    }
   }
 }

@@ -1,20 +1,26 @@
 {
   "id": "base:glaive",
-  "name_key": "items.glaive.name",
-  "description_key": "items.glaive.description",
-  "category": "weapon",
-  "subcategory": "melee",
-  "aspects": {
-    "steel": 2
+  "description": {
+    "name_key": "items.glaive.name",
+    "description_key": "items.glaive.description",
+    "category": "weapon",
+    "subcategory": "melee",
+    "sprite_sheet_id": "base:items_sheet",
+    "icon_key": "base:glaive",
+    "equip_slot": "Weapon",
+    "strength_requirement": 18,
+    "tier": 5
   },
-  "sprite_sheet_id": "base:items_sheet",
-  "icon_key": "base:glaive",
-  "equip_slot": "Weapon",
-  "tier": 5,
-  "strength_requirement": 18,
-  "base_values": {
-    "attack_min": 5,
-    "attack_max": 30,
-    "understrength_factor": 1.25
+  "components": {
+    "base:item_stats": {
+      "aspects": {
+        "steel": 2
+      },
+      "base_values": {
+        "attack_min": 5,
+        "attack_max": 30,
+        "understrength_factor": 1.25
+      }
+    }
   }
 }

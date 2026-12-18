@@ -11,7 +11,14 @@ public abstract record Def
     public ImmutableList<string> Tags { get; init; } = [];
 }
 
-public abstract record NamedDef : Def
+public interface INamedDef
+{
+    string Id { get; }
+    string NameKey { get; }
+    string DescriptionKey { get; }
+}
+
+public abstract record NamedDef : Def, INamedDef
 {
     public string NameKey { get; init; } = string.Empty;
     public string DescriptionKey { get; init; } = string.Empty;
@@ -67,31 +74,48 @@ public sealed record RegionDef : NamedDef
     public ImmutableDictionary<string, JsonElement> Extra { get; init; } = ImmutableDictionary<string, JsonElement>.Empty;
 }
 
-public abstract record ActorDef : NamedDef
+public abstract record ActorDef : EntityDef, INamedDef
 {
-    public ImmutableDictionary<string, double> BaseStats { get; init; } = ImmutableDictionary<string, double>.Empty;
-    public string? SpriteSheetId { get; init; }
-    public ImmutableList<BehaviorBinding> Behaviors { get; init; } = [];
+    public virtual string NameKey => string.Empty;
+    public virtual string DescriptionKey => string.Empty;
+    public virtual string? SpriteSheetId => null;
+    public ImmutableDictionary<string, double> BaseStats =>
+        ComponentConfigReader.ReadDoubleMap(this, ComponentIds.Stats, "base");
 }
 
 public sealed record HeroDef : ActorDef
 {
-    public ImmutableDictionary<string, double> PerLevelStats { get; init; } = ImmutableDictionary<string, double>.Empty;
-    public ImmutableList<string> StartingEquipment { get; init; } = [];
-    public ImmutableList<string> StartingInventory { get; init; } = [];
-    public ImmutableList<string> StartingKnownItems { get; init; } = [];
+    public HeroDescription Description { get; init; } = new();
+    public override string NameKey => Description.NameKey;
+    public override string DescriptionKey => Description.DescriptionKey;
+    public override string? SpriteSheetId => Description.SpriteSheetId;
+
+    public ImmutableDictionary<string, double> PerLevelStats =>
+        ComponentConfigReader.ReadDoubleMap(this, ComponentIds.PerLevelStats);
+    public ImmutableList<string> StartingEquipment =>
+        ComponentConfigReader.ReadStringList(this, ComponentIds.StartingLoadout, "equipment");
+    public ImmutableList<string> StartingInventory =>
+        ComponentConfigReader.ReadStringList(this, ComponentIds.StartingLoadout, "inventory");
+    public ImmutableList<string> StartingKnownItems =>
+        ComponentConfigReader.ReadStringList(this, ComponentIds.StartingLoadout, "known_items");
     // 数组下标是快捷栏槽位，null 表示空槽。
     [AllowNullElements]
-    public ImmutableList<string?> QuickSlots { get; init; } = [];
+    public ImmutableList<string?> QuickSlots =>
+        ComponentConfigReader.ReadNullableStringList(this, ComponentIds.StartingLoadout, "quick_slots");
 }
 
 public sealed record MobDef : ActorDef
 {
-    public int Experience { get; init; }
-    public int? MaxSpawnLevel { get; init; }
-    public int? MaxExperienceLevel { get; init; }
-    public string? AiType { get; init; }
-    public string? LootTableId { get; init; }
+    public MobDescription Description { get; init; } = new();
+    public override string NameKey => Description.NameKey;
+    public override string DescriptionKey => Description.DescriptionKey;
+    public override string? SpriteSheetId => Description.SpriteSheetId;
+    public string? AiType => Description.AiType;
+
+    public int Experience => ComponentConfigReader.ReadInt(this, ComponentIds.ExperienceReward, "amount");
+    public int? MaxSpawnLevel => ComponentConfigReader.ReadNullableInt(this, ComponentIds.ExperienceReward, "max_spawn_level");
+    public int? MaxExperienceLevel => ComponentConfigReader.ReadNullableInt(this, ComponentIds.ExperienceReward, "max_level");
+    public string? LootTableId => ComponentConfigReader.ReadString(this, ComponentIds.LootTable, "table_id");
 }
 
 /// <summary>任一白名单命中即可收纳，三项皆空表示不限普通物品。</summary>
@@ -105,57 +129,72 @@ public sealed record BagDef
     public ImmutableList<string> Tags { get; init; } = [];
 }
 
-public sealed record ItemDef : NamedDef
+public sealed record ItemDef : EntityDef, INamedDef
 {
-    public BagDef? Bag { get; init; }
+    public ItemDescription Description { get; init; } = new();
+    public string NameKey => Description.NameKey;
+    public string DescriptionKey => Description.DescriptionKey;
+    public BagDef? Bag => ComponentConfigReader.DecodeComponent<BagDef>(this, ComponentIds.Bag);
     public bool IsGear => Category is ItemCategories.Weapon or ItemCategories.Gun or ItemCategories.Missile or ItemCategories.Armor;
     public bool CanUpgrade => (IsGear || Category is ItemCategories.Wand or ItemCategories.Ring)
         && !Tags.Contains(DefTags.NonUpgradable);
     public bool CanBeCursed => IsGear || Category is ItemCategories.Wand or ItemCategories.Ring
         or ItemCategories.Artifact or ItemCategories.MiscEquipment;
     public bool IsDeveloper => Tags.Contains(DefTags.Developer);
-    public bool CanDrop { get; init; } = true;
-    public bool CanThrow { get; init; } = true;
-    public bool CanSell { get; init; } = true;
-    public string Category { get; init; } = string.Empty;
-    public string? Subcategory { get; init; }
-    public string? DefaultAction { get; init; }
+    public bool CanDrop => Description.CanDrop;
+    public bool CanThrow => Description.CanThrow;
+    public bool CanSell => Description.CanSell;
+    public string Category => Description.Category;
+    public string? Subcategory => Description.Subcategory;
+    public string? DefaultAction => Description.DefaultAction;
     public bool CanQuickSlot => !string.IsNullOrWhiteSpace(DefaultAction);
-    public string? TargetFilter { get; init; }
-    public string? CornerSpriteSheetId { get; init; }
-    public string? CornerIconKey { get; init; }
-    public string? DefaultEnchantmentId { get; init; }
-    public int BaseCharges { get; init; }
-    public int BaseDurability { get; init; }
-    public bool? Identifiable { get; init; }
-    public bool Identified { get; init; }
-    /// <summary>合剂和秘卷共享对应普通物品的外观编号与鉴定进度。</summary>
-    public string? IdentificationBaseId { get; init; }
-    public ImmutableDictionary<string, int> Aspects { get; init; } = ImmutableDictionary<string, int>.Empty;
-    public bool Stackable { get; init; }
-    public string? EquipSlot { get; init; }
-    public int StrengthRequirement { get; init; }
-    public int Tier { get; init; }
-    public ImmutableDictionary<string, double> StatBonuses { get; init; } = ImmutableDictionary<string, double>.Empty;
-    public ImmutableDictionary<string, double> BaseValues { get; init; } = ImmutableDictionary<string, double>.Empty;
-    public ImmutableList<BehaviorBinding> Behaviors { get; init; } = [];
-    public string? SpriteSheetId { get; init; }
-    public string? IconKey { get; init; }
-    public ImmutableDictionary<string, JsonElement> Extra { get; init; } = ImmutableDictionary<string, JsonElement>.Empty;
+    public string? TargetFilter => Description.TargetFilter;
+    public string? CornerSpriteSheetId => Description.CornerSpriteSheetId;
+    public string? CornerIconKey => Description.CornerIconKey;
+    public string? DefaultEnchantmentId => Description.DefaultEnchantmentId;
+    public int BaseCharges => Description.BaseCharges;
+    public int BaseDurability => Description.BaseDurability;
+    public bool? Identifiable => Description.Identifiable;
+    public bool Identified => Description.Identified;
+    public string? IdentificationBaseId => Description.IdentificationBaseId;
+    public bool Stackable => Description.Stackable;
+    public string? EquipSlot => Description.EquipSlot;
+    public int StrengthRequirement => Description.StrengthRequirement;
+    public int Tier => Description.Tier;
+    public string? SpriteSheetId => Description.SpriteSheetId;
+    public string? IconKey => Description.IconKey;
+
+    public ImmutableDictionary<string, int> Aspects =>
+        ComponentConfigReader.ReadIntMap(this, ComponentIds.ItemStats, "aspects");
+    public ImmutableDictionary<string, double> StatBonuses =>
+        ComponentConfigReader.ReadDoubleMap(this, ComponentIds.ItemStats, "stat_bonuses");
+    public ImmutableDictionary<string, double> BaseValues =>
+        ComponentConfigReader.ReadDoubleMap(this, ComponentIds.ItemStats, "base_values");
+    public ImmutableDictionary<string, JsonElement> Extra =>
+        Components.TryGetValue(ComponentIds.ItemStats, out var cfg) && cfg.ValueKind == JsonValueKind.Object
+        && cfg.TryGetProperty("extra", out var extra) && extra.ValueKind == JsonValueKind.Object
+            ? extra.EnumerateObject().ToImmutableDictionary(p => p.Name, p => p.Value)
+            : ImmutableDictionary<string, JsonElement>.Empty;
 }
 
 public sealed record HaloDef(string Color, float Radius, float Brightness);
 
-public sealed record BuffDef : NamedDef
+public sealed record BuffDef : EntityDef, INamedDef
 {
-    public HaloDef? Halo { get; init; }
-    public string? SpriteSheetId { get; init; }
-    public bool IsNegative { get; init; }
-    public int DefaultDuration { get; init; }
-    public string StackingPolicy { get; init; } = BuffPolicies.Refresh;
-    public ImmutableList<StatModifier> Modifiers { get; init; } = [];
-    public ImmutableList<BehaviorBinding> Behaviors { get; init; } = [];
-    public string? IconKey { get; init; }
+    public BuffDescription Description { get; init; } = new();
+    public string NameKey => Description.NameKey;
+    public string DescriptionKey => Description.DescriptionKey;
+    public string? SpriteSheetId => Description.SpriteSheetId;
+    public string? IconKey => Description.IconKey;
+    public bool IsNegative => Description.IsNegative;
+    public int DefaultDuration => Description.DefaultDuration;
+    public string StackingPolicy => Description.StackingPolicy;
+
+    public HaloDef? Halo => ComponentConfigReader.DecodeComponent<HaloDef>(this, ComponentIds.Halo);
+    public ImmutableList<StatModifier> Modifiers =>
+        Components.TryGetValue(ComponentIds.StatModifiers, out var cfg) && cfg.ValueKind == JsonValueKind.Object
+        && cfg.TryGetProperty("modifiers", out var arr) && arr.ValueKind == JsonValueKind.Array
+            ? arr.Deserialize<ImmutableList<StatModifier>>(DefJson.Options) ?? [] : [];
 }
 
 public sealed record LootEntry
@@ -184,17 +223,34 @@ public sealed record FacilityStateDef
     public string? Frame { get; init; }
 }
 
-public sealed record FacilityDef : NamedDef
+public sealed record FacilityDef : EntityDef, INamedDef
 {
-    public bool BlocksMovement { get; init; }
-    public bool BlocksVision { get; init; }
-    public bool IsInteractable { get; init; }
-    public string SpriteId { get; init; } = string.Empty;
-    public string DefaultFrame { get; init; } = SpriteKeys.Intact;
-    public string DefaultState { get; init; } = FacilityStates.Intact;
-    public ImmutableList<BehaviorBinding> Behaviors { get; init; } = [];
-    public ImmutableDictionary<string, FacilityStateDef> States { get; init; }
-        = ImmutableDictionary<string, FacilityStateDef>.Empty;
+    public FacilityDescription Description { get; init; } = new();
+    public string NameKey => Description.NameKey;
+    public string DescriptionKey => Description.DescriptionKey;
+    public bool BlocksMovement => Description.BlocksMovement;
+    public bool BlocksVision => Description.BlocksVision;
+    public bool IsInteractable => Description.IsInteractable;
+    public string SpriteId => Description.SpriteId;
+    public string DefaultFrame => Description.DefaultFrame;
+    public string DefaultState => Description.DefaultState;
+
+    /// <summary>从 component_groups 中的 base:facility_state 读取各状态对应的外观与通行覆写。</summary>
+    public ImmutableDictionary<string, FacilityStateDef> States => BuildStates();
+
+    private ImmutableDictionary<string, FacilityStateDef> BuildStates()
+    {
+        if (ComponentGroups.Count == 0) return ImmutableDictionary<string, FacilityStateDef>.Empty;
+        var builder = ImmutableDictionary.CreateBuilder<string, FacilityStateDef>(StringComparer.Ordinal);
+        foreach (var (groupId, components) in ComponentGroups)
+        {
+            if (components.TryGetValue(ComponentIds.FacilityState, out var cfg)
+                && cfg.ValueKind == JsonValueKind.Object
+                && cfg.Deserialize<FacilityStateDef>(DefJson.Options) is { } stateDef)
+                builder[groupId] = stateDef;
+        }
+        return builder.ToImmutable();
+    }
 }
 
 /// <summary>外部 UI 图标。像素区域按左、上、宽、高排列，省略时使用整张图片。</summary>
@@ -245,14 +301,16 @@ public sealed record SpriteSheetDef : Def
     public ImmutableDictionary<string, SpriteAnimation> Animations { get; init; } = ImmutableDictionary<string, SpriteAnimation>.Empty;
 }
 
-public sealed record EnchantmentDef : NamedDef
+public sealed record EnchantmentDef : EntityDef, INamedDef
 {
-    public string Kind { get; init; } = string.Empty;
-    public string Rarity { get; init; } = EnchantmentRarities.Common;
-    public bool IsCurse { get; init; }
-    public string ColorHex { get; init; } = DefDefaults.EnchantmentColor;
-    public double ProcChance { get; init; } = 0.25;
-    public ImmutableList<BehaviorBinding> Behaviors { get; init; } = [];
+    public EnchantmentDescription Description { get; init; } = new();
+    public string NameKey => Description.NameKey;
+    public string DescriptionKey => Description.DescriptionKey;
+    public string Kind => Description.Kind;
+    public string Rarity => Description.Rarity;
+    public bool IsCurse => Description.IsCurse;
+    public string ColorHex => Description.ColorHex;
+    public double ProcChance => Description.ProcChance;
 }
 
 public sealed record AlchemyRecipeDef : Def

@@ -1,4 +1,4 @@
-using HelveticRolls.Core.Actors;
+﻿using HelveticRolls.Core.Actors;
 using HelveticRolls.Core.Commands;
 using HelveticRolls.Core.Events;
 using HelveticRolls.Core.World;
@@ -16,7 +16,7 @@ public class DungeonCombatTests
         rat.Stats.SetBase("base:max_hp", 60);
         game.Hero.Stats.SetBase("base:accuracy", 0);
         List<CombatEvent> blows = [];
-        game.Events.Subscribe<CombatEvent>(e => { if (e.AttackerId == game.Hero.Id) blows.Add(e); });
+        game.GameplayEvents.Subscribe<CombatEvent>(e => { if (e.AttackerId == game.Hero.Id) blows.Add(e); });
         rat.Beckon(game.Hero.Position);
         Assert.True(game.Execute(new WaitCommand()));
         Assert.Equal(TerrainType.OpenDoor, game.Map[rat.Position]);
@@ -59,7 +59,7 @@ public class DungeonCombatTests
         }
         var scroll = game.Item("scroll_upgrade");
         List<CombatEvent> events = [];
-        game.Events.Subscribe<CombatEvent>(events.Add);
+        game.GameplayEvents.Subscribe<CombatEvent>(events.Add);
         Assert.False(game.Execute(new UseItemOnCommand(scroll.Id, "missing")));
         Assert.Equal(0, game.Actions);
         Assert.True(game.Execute(new MeleeAttackCommand(rat.Position)));
@@ -83,14 +83,13 @@ public class DungeonCombatTests
     {
         var game = DungeonScenario.Start("swarm_of_flies", layout: m => m[new(2, 2)] = TerrainType.Wall,
             patch: files => files["mods/test/mobs/swarm.json"] = """
-                {"id":"base:swarm_of_flies","merge_mode":"patch","behaviors":[
-                  {"behavior_id":"split_on_hit","trigger":"damaged","params":{"min_hp":4,"chance":1}},
-                  {"behavior_id":"ai_sleeping","trigger":"turn"},{"behavior_id":"ai_wandering","trigger":"turn"},{"behavior_id":"ai_hunting","trigger":"turn"}]}
+                {"id":"base:swarm_of_flies","merge_mode":"patch",
+                 "components":{"base:split_on_hit":{"min_hp":4,"chance":1},"base:ai_sleeping":{},"base:ai_wandering":{},"base:ai_hunting":{}}}
                 """);
         var swarm = Assert.Single(game.Mobs);
         int before = swarm.Hp;
         List<CombatEvent> hits = [];
-        game.Events.Subscribe<CombatEvent>(hits.Add);
+        game.GameplayEvents.Subscribe<CombatEvent>(hits.Add);
         var stone = game.Item("throwing_stone");
         var first = swarm.Position;
         Assert.True(game.Execute(new ThrowItemCommand(stone.Id, new(9, 4))));
@@ -152,7 +151,7 @@ public class DungeonCombatTests
         game.Hero.Stats.SetBase("base:accuracy", 1);
 
         List<CombatEvent> blows = [];
-        game.Events.Subscribe<CombatEvent>(e => { if (e.AttackerId == game.Hero.Id) blows.Add(e); });
+        game.GameplayEvents.Subscribe<CombatEvent>(e => { if (e.AttackerId == game.Hero.Id) blows.Add(e); });
 
         // 英雄隔着高草向未看到自己的老鼠投掷飞石 -> SeesHero 为 false，必中且触发伏击！
         Assert.True(game.Execute(new ThrowItemCommand(game.Item("throwing_stone").Id, rat.Position)));
@@ -199,7 +198,7 @@ public class DungeonCombatTests
         game.Hero.Stats.SetBase("base:strength", 10);
 
         List<CombatEvent> blows = [];
-        game.Events.Subscribe<CombatEvent>(e => { if (e.AttackerId == game.Hero.Id) blows.Add(e); });
+        game.GameplayEvents.Subscribe<CombatEvent>(e => { if (e.AttackerId == game.Hero.Id) blows.Add(e); });
 
         // 怪物初始处于 Sleeping 且未观察到英雄，一击必触发伏击并使下限抬升至 1 + Round(19 * 0.6) = 12。
         Assert.True(game.Execute(new MeleeAttackCommand(rat.Position)));

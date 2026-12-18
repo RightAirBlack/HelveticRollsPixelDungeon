@@ -1,34 +1,35 @@
 {
   "id": "base:tomahawk",
-  "name_key": "items.tomahawk.name",
-  "description_key": "items.tomahawk.description",
-  "category": "missile",
-  "identified": true,
-  "subcategory": "thrown",
-  "default_action": "throw",
-  "aspects": {
-    "steel": 2
+  "description": {
+    "name_key": "items.tomahawk.name",
+    "description_key": "items.tomahawk.description",
+    "category": "missile",
+    "subcategory": "thrown",
+    "default_action": "throw",
+    "sprite_sheet_id": "base:items_sheet",
+    "icon_key": "base:tomahawk",
+    "identified": true,
+    "stackable": true,
+    "strength_requirement": 16,
+    "tier": 4,
+    "base_durability": 10
   },
-  "sprite_sheet_id": "base:items_sheet",
-  "icon_key": "base:tomahawk",
-  "tier": 4,
-  "base_durability": 10,
-  "stackable": true,
-  "behaviors": [
-    {
-      "behavior_id": "throw_damage",
-      "trigger": "throw_hit",
-      "params": {
-        "min": 6,
-        "max": 15
+  "components": {
+    "base:item_stats": {
+      "aspects": {
+        "steel": 2
+      },
+      "extra": {
+        "on_hit_buff": {
+          "id": "base:bleeding",
+          "damage_factor": 0.6
+        }
       }
-    }
-  ],
-  "strength_requirement": 16,
-  "extra": {
-    "on_hit_buff": {
-      "id": "base:bleeding",
-      "damage_factor": 0.6
+    },
+    "base:throw_damage": {
+      "min": 6,
+      "max": 15,
+      "trigger": "throw_hit"
     }
   }
 }

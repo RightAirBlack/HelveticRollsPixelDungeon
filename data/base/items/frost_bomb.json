@@ -1,47 +1,36 @@
 {
   "id": "base:frost_bomb",
-  "name_key": "items.frost_bomb.name",
-  "description_key": "items.frost_bomb.description",
-  "category": "bomb",
-  "subcategory": "bomb",
-  "default_action": "throw",
-  "aspects": {
-    "steel": 2
+  "description": {
+    "name_key": "items.frost_bomb.name",
+    "description_key": "items.frost_bomb.description",
+    "category": "bomb",
+    "subcategory": "bomb",
+    "default_action": "throw",
+    "sprite_sheet_id": "base:items_sheet",
+    "icon_key": "base:frost_bomb",
+    "identified": true,
+    "stackable": true
   },
-  "sprite_sheet_id": "base:items_sheet",
-  "icon_key": "base:frost_bomb",
-  "stackable": true,
-  "identified": true,
-  "behaviors": [
-    {
-      "behavior_id": "explosion",
-      "trigger": "shatter",
-      "params": {
-        "amount": 9
+  "components": {
+    "base:item_stats": {
+      "aspects": {
+        "steel": 2
       }
     },
-    {
-      "behavior_id": "splash_buff",
-      "trigger": "shatter",
-      "params": {
-        "buff_id": "base:chilled",
-        "radius": 1
-      }
+    "base:explosion": {
+      "amount": 9,
+      "triggers": [
+        "shatter",
+        "throw_hit"
+      ]
     },
-    {
-      "behavior_id": "explosion",
-      "trigger": "throw_hit",
-      "params": {
-        "amount": 9
-      }
-    },
-    {
-      "behavior_id": "splash_buff",
-      "trigger": "throw_hit",
-      "params": {
-        "buff_id": "base:chilled",
-        "radius": 1
-      }
+    "base:splash_buff": {
+      "buff_id": "base:chilled",
+      "radius": 1,
+      "triggers": [
+        "shatter",
+        "throw_hit"
+      ]
     }
-  ]
+  }
 }

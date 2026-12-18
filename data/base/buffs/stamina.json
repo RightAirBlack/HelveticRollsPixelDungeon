@@ -1,19 +1,25 @@
 {
   "id": "base:stamina",
-  "name_key": "buffs.stamina.name",
-  "description_key": "buffs.stamina.description",
-  "default_duration": 100,
-  "is_negative": false,
   "tags": [
     "stamina"
   ],
-  "icon_key": "base:stamina",
-  "modifiers": [
-    {
-      "source_id": "base:stamina",
-      "stat_id": "base:move_speed",
-      "operation": "Flat",
-      "value": 0.5
+  "description": {
+    "name_key": "buffs.stamina.name",
+    "description_key": "buffs.stamina.description",
+    "icon_key": "base:stamina",
+    "is_negative": false,
+    "default_duration": 100
+  },
+  "components": {
+    "base:stat_modifiers": {
+      "modifiers": [
+        {
+          "source_id": "base:stamina",
+          "stat_id": "base:move_speed",
+          "operation": "Flat",
+          "value": 0.5
+        }
+      ]
     }
-  ]
+  }
 }

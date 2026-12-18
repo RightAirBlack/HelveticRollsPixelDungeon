@@ -1,17 +1,23 @@
 {
   "id": "base:eye_of_newt",
-  "name_key": "items.eye_of_newt.name",
-  "description_key": "items.eye_of_newt.description",
-  "category": "trinket",
-  "subcategory": "trinket",
-  "aspects": {
-    "light": 1
+  "description": {
+    "name_key": "items.eye_of_newt.name",
+    "description_key": "items.eye_of_newt.description",
+    "category": "trinket",
+    "subcategory": "trinket",
+    "sprite_sheet_id": "base:items_sheet",
+    "icon_key": "base:eye_of_newt",
+    "identified": true,
+    "equip_slot": "Misc"
   },
-  "sprite_sheet_id": "base:items_sheet",
-  "icon_key": "base:eye_of_newt",
-  "equip_slot": "Misc",
-  "identified": true,
-  "stat_bonuses": {
-    "base:view_distance": 2
+  "components": {
+    "base:item_stats": {
+      "aspects": {
+        "light": 1
+      },
+      "stat_bonuses": {
+        "base:view_distance": 2
+      }
+    }
   }
 }

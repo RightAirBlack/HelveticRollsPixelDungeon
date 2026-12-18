@@ -1,65 +1,71 @@
 {
   "id": "base:warrior",
-  "name_key": "heroes.warrior.name",
-  "description_key": "heroes.warrior.description",
-  "base_stats": {
-    "base:max_hp": 24,
-    "base:hp": 24,
-    "base:strength": 10,
-    "base:accuracy": 12,
-    "base:evasion": 6,
-    "base:attack_min": 1,
-    "base:attack_max": 2,
-    "base:view_distance": 8,
-    "base:max_hunger": 320,
-    "base:hunger": 320,
-    "base:level": 1,
-    "base:exp": 0
+  "description": {
+    "name_key": "heroes.warrior.name",
+    "description_key": "heroes.warrior.description",
+    "sprite_sheet_id": "base:warrior_sprite"
   },
-  "per_level_stats": {
-    "base:max_hp": 4,
-    "base:accuracy": 2,
-    "base:evasion": 1
-  },
-  "starting_known_items": ["base:potion_healing", "base:scroll_identify"],
-  "starting_equipment": [
-    "base:worn_shortsword",
-    "base:cloth_armor"
-  ],
-  "starting_inventory": [
-    "base:velvet_pouch",
-    "base:scroll_holder",
-    "base:potion_bandolier",
-    "base:magical_holster",
-    "base:throwing_stone",
-    "base:throwing_stone",
-    "base:throwing_stone",
-    "base:ration",
-    "base:waterskin"
-  ],
-  "quick_slots": [
-    "base:throwing_stone",
-    "base:ration",
-    null,
-    null
-  ],
-  "behaviors": [
-    {
-      "behavior_id": "warrior_rules",
-      "trigger": "setup",
-      "params": {
-        "capacity": 20,
-        "xp_base": 2,
-        "xp_per_level": 3,
-        "level_heal": 3,
-        "hungry_at": 100,
-        "hungry_buff_id": "base:hungry",
-        "starving_at": 0,
-        "hunger_per_time": 1,
-        "starving_buff_id": "base:starving",
-        "natural_buff_id": "base:natural_recovery"
+  "components": {
+    "base:stats": {
+      "base": {
+        "base:max_hp": 24,
+        "base:hp": 24,
+        "base:strength": 10,
+        "base:accuracy": 12,
+        "base:evasion": 6,
+        "base:attack_min": 1,
+        "base:attack_max": 2,
+        "base:view_distance": 8,
+        "base:max_hunger": 320,
+        "base:hunger": 320,
+        "base:level": 1,
+        "base:exp": 0
       }
-    }
-  ],
-  "sprite_sheet_id": "base:warrior_sprite"
+    },
+    "base:per_level_stats": {
+      "base:max_hp": 4,
+      "base:accuracy": 2,
+      "base:evasion": 1
+    },
+    "base:starting_loadout": {
+      "equipment": [
+        "base:worn_shortsword",
+        "base:cloth_armor"
+      ],
+      "inventory": [
+        "base:velvet_pouch",
+        "base:scroll_holder",
+        "base:potion_bandolier",
+        "base:magical_holster",
+        "base:throwing_stone",
+        "base:throwing_stone",
+        "base:throwing_stone",
+        "base:ration",
+        "base:waterskin"
+      ],
+      "known_items": [
+        "base:potion_healing",
+        "base:scroll_identify"
+      ],
+      "quick_slots": [
+        "base:throwing_stone",
+        "base:ration",
+        null,
+        null
+      ]
+    },
+    "base:warrior_rules": {
+      "capacity": 20,
+      "xp_base": 2,
+      "xp_per_level": 3,
+      "level_heal": 3,
+      "hungry_at": 100,
+      "hungry_buff_id": "base:hungry",
+      "starving_at": 0,
+      "hunger_per_time": 1,
+      "starving_buff_id": "base:starving",
+      "natural_buff_id": "base:natural_recovery"
+    },
+    "base:wading_tracker": {}
+  }
 }

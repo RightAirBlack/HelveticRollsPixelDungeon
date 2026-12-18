@@ -1,24 +1,28 @@
 {
   "id": "base:arcane_resin",
-  "tags": ["scroll_supply"],
-  "name_key": "items.arcane_resin.name",
-  "description_key": "items.arcane_resin.description",
-  "category": "misc_consumable",
-  "subcategory": "misc_consumable",
-  "default_action": "use",
-  "aspects": {
-    "inorganic": 2
-  },
-  "sprite_sheet_id": "base:items_sheet",
-  "icon_key": "base:arcane_resin",
-  "stackable": true,
-  "identified": true,
-  "behaviors": [
-    {
-      "behavior_id": "resin",
-      "trigger": "use",
-      "params": {}
-    }
+  "tags": [
+    "scroll_supply"
   ],
-  "target_filter": "wand"
+  "description": {
+    "name_key": "items.arcane_resin.name",
+    "description_key": "items.arcane_resin.description",
+    "category": "misc_consumable",
+    "subcategory": "misc_consumable",
+    "default_action": "use",
+    "target_filter": "wand",
+    "sprite_sheet_id": "base:items_sheet",
+    "icon_key": "base:arcane_resin",
+    "identified": true,
+    "stackable": true
+  },
+  "components": {
+    "base:item_stats": {
+      "aspects": {
+        "inorganic": 2
+      }
+    },
+    "base:resin": {
+      "trigger": "use"
+    }
+  }
 }

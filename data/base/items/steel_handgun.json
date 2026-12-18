@@ -1,33 +1,35 @@
 {
   "id": "base:steel_handgun",
-  "name_key": "items.steel_handgun.name",
-  "description_key": "items.steel_handgun.description",
-  "category": "gun",
-  "subcategory": "gun",
-  "default_action": "shoot",
-  "aspects": {
-    "steel": 2,
-    "light": 3,
-    "sugar": 1,
-    "leather": 1,
-    "demonic": 1
+  "description": {
+    "name_key": "items.steel_handgun.name",
+    "description_key": "items.steel_handgun.description",
+    "category": "gun",
+    "subcategory": "gun",
+    "default_action": "shoot",
+    "sprite_sheet_id": "base:items_sheet",
+    "icon_key": "base:steel_handgun",
+    "equip_slot": "SecondaryWeapon",
+    "strength_requirement": 8,
+    "tier": 1,
+    "base_charges": 20
   },
-  "sprite_sheet_id": "base:items_sheet",
-  "icon_key": "base:steel_handgun",
-  "tier": 1,
-  "strength_requirement": 8,
-  "equip_slot": "SecondaryWeapon",
-  "base_charges": 20,
-  "extra": {
-    "base_cap": 20,
-    "load_delay": 2.0,
-    "bullet_delay": 0.25
-  },
-  "behaviors": [
-    {
-      "behavior_id": "steel_handgun_reload",
-      "trigger": "on_reload",
-      "params": {}
+  "components": {
+    "base:item_stats": {
+      "aspects": {
+        "steel": 2,
+        "light": 3,
+        "sugar": 1,
+        "leather": 1,
+        "demonic": 1
+      },
+      "extra": {
+        "base_cap": 20,
+        "load_delay": 2.0,
+        "bullet_delay": 0.25
+      }
+    },
+    "base:steel_handgun_reload": {
+      "trigger": "on_reload"
     }
-  ]
+  }
 }

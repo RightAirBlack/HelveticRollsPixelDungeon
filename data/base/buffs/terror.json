@@ -1,17 +1,16 @@
 {
   "id": "base:terror",
-  "name_key": "buffs.terror.name",
-  "description_key": "buffs.terror.description",
-  "default_duration": 8,
-  "is_negative": true,
   "tags": [
     "terrified"
   ],
-  "icon_key": "base:terror",
-  "behaviors": [
-    {
-      "behavior_id": "frighten",
-      "params": {}
-    }
-  ]
+  "description": {
+    "name_key": "buffs.terror.name",
+    "description_key": "buffs.terror.description",
+    "icon_key": "base:terror",
+    "is_negative": true,
+    "default_duration": 8
+  },
+  "components": {
+    "base:frighten": {}
+  }
 }

@@ -1,11 +1,13 @@
 {
   "id": "base:recharging",
-  "name_key": "buffs.recharging.name",
-  "description_key": "buffs.recharging.description",
-  "default_duration": 20,
-  "is_negative": false,
   "tags": [
     "recharging"
   ],
-  "icon_key": "base:recharging"
+  "description": {
+    "name_key": "buffs.recharging.name",
+    "description_key": "buffs.recharging.description",
+    "icon_key": "base:recharging",
+    "is_negative": false,
+    "default_duration": 20
+  }
 }

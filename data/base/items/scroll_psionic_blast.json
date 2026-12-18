@@ -1,26 +1,27 @@
 {
   "id": "base:scroll_psionic_blast",
-  "name_key": "items.scroll_psionic_blast.name",
-  "description_key": "items.scroll_psionic_blast.description",
-  "category": "scroll",
-  "subcategory": "exotic_scroll",
-  "default_action": "read",
-  "aspects": {
-    "paper": 2
+  "description": {
+    "name_key": "items.scroll_psionic_blast.name",
+    "description_key": "items.scroll_psionic_blast.description",
+    "category": "scroll",
+    "subcategory": "exotic_scroll",
+    "default_action": "read",
+    "sprite_sheet_id": "base:items_sheet",
+    "icon_key": "base:scroll_psionic_blast",
+    "corner_icon_key": "base:scroll_psionic_blast",
+    "identifiable": true,
+    "identification_base_id": "base:scroll_retribution",
+    "stackable": true
   },
-  "sprite_sheet_id": "base:items_sheet",
-  "icon_key": "base:scroll_psionic_blast",
-  "stackable": true,
-  "identifiable": true,
-  "identification_base_id": "base:scroll_retribution",
-  "behaviors": [
-    {
-      "behavior_id": "blast_visible",
-      "trigger": "use",
-      "params": {
-        "amount": 12
+  "components": {
+    "base:item_stats": {
+      "aspects": {
+        "paper": 2
       }
+    },
+    "base:blast_visible": {
+      "amount": 12,
+      "trigger": "use"
     }
-  ],
-  "corner_icon_key": "base:scroll_psionic_blast"
+  }
 }

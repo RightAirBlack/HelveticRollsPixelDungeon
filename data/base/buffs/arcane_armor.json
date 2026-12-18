@@ -1,25 +1,31 @@
 {
   "id": "base:arcane_armor",
-  "name_key": "buffs.arcane_armor.name",
-  "description_key": "buffs.arcane_armor.description",
-  "default_duration": 30,
-  "is_negative": false,
   "tags": [
     "warded"
   ],
-  "icon_key": "base:arcane_armor",
-  "modifiers": [
-    {
-      "source_id": "base:arcane_armor",
-      "stat_id": "base:defense_min",
-      "operation": "Flat",
-      "value": 2
-    },
-    {
-      "source_id": "base:arcane_armor",
-      "stat_id": "base:defense_max",
-      "operation": "Flat",
-      "value": 3
+  "description": {
+    "name_key": "buffs.arcane_armor.name",
+    "description_key": "buffs.arcane_armor.description",
+    "icon_key": "base:arcane_armor",
+    "is_negative": false,
+    "default_duration": 30
+  },
+  "components": {
+    "base:stat_modifiers": {
+      "modifiers": [
+        {
+          "source_id": "base:arcane_armor",
+          "stat_id": "base:defense_min",
+          "operation": "Flat",
+          "value": 2
+        },
+        {
+          "source_id": "base:arcane_armor",
+          "stat_id": "base:defense_max",
+          "operation": "Flat",
+          "value": 3
+        }
+      ]
     }
-  ]
+  }
 }

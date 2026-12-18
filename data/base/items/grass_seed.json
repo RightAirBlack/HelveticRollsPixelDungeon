@@ -1,25 +1,28 @@
 {
   "id": "base:grass_seed",
-  "tags": ["pouch_material"],
-  "name_key": "items.grass_seed.name",
-  "description_key": "items.grass_seed.description",
-  "category": "misc_consumable",
-  "stackable": true,
-  "behaviors": [
-    {
-      "behavior_id": "restore_hunger",
-      "trigger": "use",
-      "params": {
-        "amount": 12
-      }
-    }
+  "tags": [
+    "pouch_material"
   ],
-  "sprite_sheet_id": "base:items_sheet",
-  "icon_key": "base:grass_seed",
-  "subcategory": "misc_consumable",
-  "default_action": "throw",
-  "aspects": {
-    "wood": 2
+  "description": {
+    "name_key": "items.grass_seed.name",
+    "description_key": "items.grass_seed.description",
+    "category": "misc_consumable",
+    "subcategory": "misc_consumable",
+    "default_action": "throw",
+    "sprite_sheet_id": "base:items_sheet",
+    "icon_key": "base:grass_seed",
+    "identified": true,
+    "stackable": true
   },
-  "identified": true
+  "components": {
+    "base:item_stats": {
+      "aspects": {
+        "wood": 2
+      }
+    },
+    "base:restore_hunger": {
+      "amount": 12,
+      "trigger": "use"
+    }
+  }
 }

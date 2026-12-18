@@ -17,7 +17,7 @@ public sealed partial class GameSession
         if (Map.SkeletonKeys == 0) return 0;
         Map.SkeletonKeys--;
         Map.IsExitLocked = false;
-        Events.Publish(new LockOpenedEvent(Map.ExitPos));
+        GameplayEvents.Publish(new LockOpenedEvent(Map.ExitPos));
         return 1;
     }
 
@@ -127,6 +127,7 @@ public sealed partial class GameSession
             MimicId = mimic
         };
         if (!Map.AddFacility(chest)) throw new InvalidOperationException("Chest placement cell is occupied.");
+        chest.BindSession(this);
     }
 
     /// <summary>拟态先于锁判定。真箱只有成功开锁才扣钥匙，物品在箱子移除后原地落下。</summary>
@@ -143,7 +144,7 @@ public sealed partial class GameSession
             default: return 0;
         }
         EmptyChest(chest);
-        Events.Publish(new LockOpenedEvent(chest.Position, IsChest: true, PlayUnlockSound: chest.State != FacilityStates.Remains));
+        GameplayEvents.Publish(new LockOpenedEvent(chest.Position, isChest: true, playUnlockSound: chest.State != FacilityStates.Remains));
         return 1;
     }
 
@@ -174,7 +175,7 @@ public sealed partial class GameSession
         stats.SetBase(BaseStatIds.AttackMin, stats.GetBase(BaseStatIds.AttackMin) + level);
         stats.SetBase(BaseStatIds.AttackMax, stats.GetBase(BaseStatIds.AttackMax) + 2 * level);
         mob.StartHunting(Hero, Hero.Position);
-        Events.Publish(new MimicRevealedEvent(pos));
+        GameplayEvents.Publish(new MimicRevealedEvent(pos));
         if (ambush)
         {
             mob.Spend(1);

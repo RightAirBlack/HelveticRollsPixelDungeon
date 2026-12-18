@@ -1,25 +1,26 @@
 {
   "id": "base:talisman_of_foresight",
-  "name_key": "items.talisman_of_foresight.name",
-  "description_key": "items.talisman_of_foresight.description",
-  "category": "artifact",
-  "subcategory": "artifact",
-  "default_action": "activate",
-  "aspects": {
-    "silver": 2
+  "description": {
+    "name_key": "items.talisman_of_foresight.name",
+    "description_key": "items.talisman_of_foresight.description",
+    "category": "artifact",
+    "subcategory": "artifact",
+    "default_action": "activate",
+    "sprite_sheet_id": "base:items_sheet",
+    "icon_key": "base:talisman_of_foresight",
+    "identified": true,
+    "equip_slot": "Artifact",
+    "base_charges": 3
   },
-  "sprite_sheet_id": "base:items_sheet",
-  "icon_key": "base:talisman_of_foresight",
-  "equip_slot": "Artifact",
-  "base_charges": 3,
-  "identified": true,
-  "behaviors": [
-    {
-      "behavior_id": "foresight",
-      "trigger": "activate",
-      "params": {
-        "radius": 6
+  "components": {
+    "base:item_stats": {
+      "aspects": {
+        "silver": 2
       }
+    },
+    "base:foresight": {
+      "radius": 6,
+      "trigger": "activate"
     }
-  ]
+  }
 }

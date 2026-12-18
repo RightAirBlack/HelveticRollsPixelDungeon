@@ -1,22 +1,24 @@
 {
   "id": "base:torch",
-  "name_key": "items.torch.name",
-  "description_key": "items.torch.description",
-  "category": "misc_consumable",
-  "subcategory": "misc_consumable",
-  "default_action": "use",
-  "aspects": {
-    "wood": 2
+  "description": {
+    "name_key": "items.torch.name",
+    "description_key": "items.torch.description",
+    "category": "misc_consumable",
+    "subcategory": "misc_consumable",
+    "default_action": "use",
+    "sprite_sheet_id": "base:items_sheet",
+    "icon_key": "base:torch",
+    "identified": true,
+    "stackable": true
   },
-  "sprite_sheet_id": "base:items_sheet",
-  "icon_key": "base:torch",
-  "stackable": true,
-  "identified": true,
-  "behaviors": [
-    {
-      "behavior_id": "light_torch",
-      "trigger": "use",
-      "params": {}
+  "components": {
+    "base:item_stats": {
+      "aspects": {
+        "wood": 2
+      }
+    },
+    "base:light_torch": {
+      "trigger": "use"
     }
-  ]
+  }
 }

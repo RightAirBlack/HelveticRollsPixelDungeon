@@ -1,4 +1,4 @@
-using HelveticRolls.Core.Actors;
+﻿using HelveticRolls.Core.Actors;
 using HelveticRolls.Core.Commands;
 using HelveticRolls.Core.Common;
 using HelveticRolls.Core.Data;
@@ -17,11 +17,13 @@ public class MobAiModularTests
                 {
                   "id": "base:marsupial_rat",
                   "merge_mode": "patch",
-                  "ai_type": "Passive",
-                  "behaviors": [
-                    { "behavior_id": "ai_passive", "trigger": "turn", "params": {} },
-                    { "behavior_id": "ai_hunting", "trigger": "turn", "params": {} }
-                  ]
+                  "description": { "ai_type": "Passive" },
+                  "components": {
+                    "base:ai_sleeping": null,
+                    "base:ai_wandering": null,
+                    "base:ai_passive": {},
+                    "base:ai_hunting": {}
+                  }
                 }
                 """);
 
@@ -46,14 +48,14 @@ public class MobAiModularTests
                 {
                   "id": "base:marsupial_rat",
                   "merge_mode": "patch",
-                  "ai_type": "Sleeping",
-                  "base_stats": { "base:max_hp": 20, "base:hp": 20, "base:attack_min": 1, "base:attack_max": 1 },
-                  "behaviors": [
-                    { "behavior_id": "ai_sleeping", "trigger": "turn", "params": { "distance_factor": 0 } },
-                    { "behavior_id": "ai_flee_low_hp", "trigger": "turn", "params": { "flee_fraction": 0.5, "escape_distance": 1 } },
-                    { "behavior_id": "ai_hunting", "trigger": "turn", "params": {} },
-                    { "behavior_id": "ai_wandering", "trigger": "turn", "params": {} }
-                  ]
+                  "description": { "ai_type": "Sleeping" },
+                  "components": {
+                    "base:stats": { "base": { "base:max_hp": 20, "base:hp": 20, "base:attack_min": 1, "base:attack_max": 1 } },
+                    "base:ai_sleeping": { "distance_factor": 0 },
+                    "base:ai_flee_low_hp": { "flee_fraction": 0.5, "escape_distance": 1 },
+                    "base:ai_hunting": {},
+                    "base:ai_wandering": {}
+                  }
                 }
                 """);
 
@@ -100,18 +102,20 @@ public class MobAiModularTests
                 {
                   "id": "base:marsupial_rat",
                   "merge_mode": "patch",
-                  "ai_type": "Hunting",
-                  "base_stats": { "base:max_hp": 20, "base:hp": 5, "base:accuracy": 999, "base:attack_min": 2, "base:attack_max": 2 },
-                  "behaviors": [
-                    { "behavior_id": "ai_flee_low_hp", "trigger": "turn", "params": { "flee_fraction": 0.5 } },
-                    { "behavior_id": "ai_hunting", "trigger": "turn", "params": {} }
-                  ]
+                  "description": { "ai_type": "Hunting" },
+                  "components": {
+                    "base:stats": { "base": { "base:max_hp": 20, "base:hp": 5, "base:accuracy": 999, "base:attack_min": 2, "base:attack_max": 2 } },
+                    "base:ai_sleeping": null,
+                    "base:ai_wandering": null,
+                    "base:ai_flee_low_hp": { "flee_fraction": 0.5 },
+                    "base:ai_hunting": {}
+                  }
                 }
                 """);
 
         var rat = Assert.Single(game.Mobs);
         var hits = new List<CombatEvent>();
-        game.Events.Subscribe<CombatEvent>(e => { if (e.AttackerId == rat.Id) hits.Add(e); });
+        game.GameplayEvents.Subscribe<CombatEvent>(e => { if (e.AttackerId == rat.Id) hits.Add(e); });
 
         Assert.True(game.Execute(new WaitCommand()));
         Assert.Equal(MobState.Hunting, rat.State);
@@ -124,7 +128,7 @@ public class MobAiModularTests
         var game = DungeonScenario.Start(boss: true, layout: map => map[new(4, 4)] = TerrainType.Water);
         var goo = Assert.Single(game.Mobs);
         var cleared = new List<RegionClearedEvent>();
-        game.Events.Subscribe<RegionClearedEvent>(cleared.Add);
+        game.GameplayEvents.Subscribe<RegionClearedEvent>(cleared.Add);
 
         goo.Stats.SetBase("base:hp", goo.MaxHp - 2);
         Assert.True(game.Execute(new WaitCommand()));

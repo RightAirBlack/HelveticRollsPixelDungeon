@@ -1,23 +1,25 @@
 {
   "id": "base:stone_intuition",
-  "name_key": "items.stone_intuition.name",
-  "description_key": "items.stone_intuition.description",
-  "category": "stone",
-  "subcategory": "stone",
-  "default_action": "use",
-  "aspects": {
-    "inorganic": 2
+  "description": {
+    "name_key": "items.stone_intuition.name",
+    "description_key": "items.stone_intuition.description",
+    "category": "stone",
+    "subcategory": "stone",
+    "default_action": "use",
+    "target_filter": "unidentified_consumable",
+    "sprite_sheet_id": "base:items_sheet",
+    "icon_key": "base:stone_intuition",
+    "identified": true,
+    "stackable": true
   },
-  "sprite_sheet_id": "base:items_sheet",
-  "icon_key": "base:stone_intuition",
-  "stackable": true,
-  "identified": true,
-  "behaviors": [
-    {
-      "behavior_id": "stone_intuition",
-      "trigger": "use",
-      "params": {}
+  "components": {
+    "base:item_stats": {
+      "aspects": {
+        "inorganic": 2
+      }
+    },
+    "base:stone_intuition": {
+      "trigger": "use"
     }
-  ],
-  "target_filter": "unidentified_consumable"
+  }
 }

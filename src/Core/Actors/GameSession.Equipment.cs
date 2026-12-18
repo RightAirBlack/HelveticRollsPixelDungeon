@@ -1,6 +1,6 @@
-using HelveticRolls.Core.Behaviors;
 using HelveticRolls.Core.Commands;
 using HelveticRolls.Core.Common;
+using HelveticRolls.Core.Components;
 using HelveticRolls.Core.Data;
 using HelveticRolls.Core.Events;
 using HelveticRolls.Core.Items;
@@ -25,14 +25,14 @@ public sealed partial class GameSession
         if (newlyKnown || !item.IsIdentified)
         {
             item.IsIdentified = true;
-            Events.Publish(new ItemIdentifiedEvent(item.Id, item.Def.Id));
+            GameplayEvents.Publish(new ItemIdentifiedEvent(item.Id, item.Def.Id));
         }
     }
 
     private void RecordUse(ItemInstance item)
     {
         if (IdentificationState.GetAppearanceKey(item.Def.Id) != null) Identify(item);
-        Events.Publish(new ItemUsedEvent(item.Id, item.Def.Id));
+        GameplayEvents.Publish(new ItemUsedEvent(item.Id, item.Def.Id));
     }
 
     internal int DewHealing => Math.Max(1, (int)Math.Ceiling(Hero.MaxHp * 0.05));
@@ -50,9 +50,9 @@ public sealed partial class GameSession
 
     private bool RunItemHooks(ItemUse use, string trigger)
     {
-        var hooks = Behaviors.Bind<IItemUseBehavior>(use.Item.Def.Behaviors, trigger).ToArray();
-        if (hooks.Length == 0 || hooks.Any(h => !h.Behavior.CanUse(use, h.Params))) return false;
-        foreach (var (behavior, p) in hooks) behavior.Use(use, p);
+        var hooks = ItemComponents.BindItemUses(this, use.Item, trigger).ToArray();
+        if (hooks.Length == 0 || hooks.Any(h => !h.Component.CanUse(use, h.Config))) return false;
+        foreach (var (comp, p) in hooks) comp.Use(use, p);
         return true;
     }
 
@@ -63,7 +63,7 @@ public sealed partial class GameSession
         if (!double.IsFinite(delay) || delay <= 0 || ItemUseCancelled(gun, null)) return 0;
         gun.Charges = gun.MaxCharges;
         RunItemHooks(new(this, gun, null, null), BehaviorTriggers.OnReload);
-        Events.Publish(new ItemVisualActionEvent(Hero.Id, gun.Def.Id, "reload", Hero.Position));
+        PresentationEvents.Publish(new ItemVisualActionEvent(Hero.Id, gun.Def.Id, "reload", Hero.Position));
         RecordUse(gun);
         return delay;
     }
@@ -86,8 +86,8 @@ public sealed partial class GameSession
             if (item.Def.Id == BaseItemIds.Blunderbuss)
             {
                 var cone = new ConeAOE(Map, Hero.Position, target, 4.5f, 55f, BallisticaFlags.Projectile);
-                Events.Publish(new ConeVisualEvent(Hero.Id, Hero.Position, end, cone.Cells, "blunderbuss"));
-                Events.Publish(new ProjectileFiredEvent(Hero.Id, item.Def.Id, Hero.Position, end, "gun"));
+                PresentationEvents.Publish(new ConeVisualEvent(Hero.Id, Hero.Position, end, cone.Cells, "blunderbuss"));
+                PresentationEvents.Publish(new ProjectileFiredEvent(Hero.Id, item.Def.Id, Hero.Position, end, "gun"));
                 int tier = Math.Max(1, item.Def.Tier);
                 var hitMobs = cone.Cells.Select(Map.BlockingActorAt).OfType<Mob>().Where(m => m.IsAlive).Distinct().ToArray();
                 foreach (var mob in hitMobs)
@@ -99,7 +99,7 @@ public sealed partial class GameSession
             }
             else
             {
-                Events.Publish(new ProjectileFiredEvent(Hero.Id, item.Def.Id, Hero.Position, end, "gun"));
+                PresentationEvents.Publish(new ProjectileFiredEvent(Hero.Id, item.Def.Id, Hero.Position, end, "gun"));
                 if (enemy != null)
                 {
                     int tier = Math.Max(1, item.Def.Tier);
@@ -125,7 +125,7 @@ public sealed partial class GameSession
             Hero.RemoveBuff(mc);
         }
 
-        Events.Publish(new ProjectileFiredEvent(Hero.Id, item.Def.Id, Hero.Position, end, "wand"));
+        PresentationEvents.Publish(new ProjectileFiredEvent(Hero.Id, item.Def.Id, Hero.Position, end, "wand"));
         string zapChoice = $"{spentCharges}:{bonusLvl}";
         RunItemHooks(new(this, item, null, enemy) { TargetPosition = end, ChoiceParam = zapChoice }, BehaviorTriggers.Zap);
         RecordUse(item);
@@ -167,7 +167,7 @@ public sealed partial class GameSession
             if (!Map.TryMoveActor(actor, next))
                 break;
             actor.OnTerrain(Map[next]);
-            Events.Publish(new EntityMovedEvent(actor.Id, prev, next));
+            GameplayEvents.Publish(new MoveEvent(actor.Id, prev, next));
         }
     }
 
@@ -181,7 +181,7 @@ public sealed partial class GameSession
         var enemy = Map.BlockingActorAt(pos) as Mob;
         if (ItemUseCancelled(item, enemy) || !RunItemHooks(new(this, item, null, enemy) { TargetPosition = pos }, BehaviorTriggers.Activate)) return 0;
         if (item.MaxCharges > 0) item.Charges--;
-        Events.Publish(new ItemVisualActionEvent(Hero.Id, item.Def.Id, ItemActionKinds.Operate, pos));
+        PresentationEvents.Publish(new ItemVisualActionEvent(Hero.Id, item.Def.Id, ItemActionKinds.Operate, pos));
         RecordUse(item);
         return 1;
     }
@@ -231,7 +231,7 @@ public sealed partial class GameSession
             var product = CreateItem(output.Id, batch);
             if (!Hero.Inventory.Add(product)) Drop(product, Hero.Position);
         }
-        Events.Publish(new AlchemyCraftedEvent(recipe.Id, output.Id, outputCount, Hero.AlchemyEnergy));
+        GameplayEvents.Publish(new AlchemyCraftedEvent(recipe.Id, output.Id, outputCount, Hero.AlchemyEnergy));
         return 1;
     }
 
@@ -245,7 +245,7 @@ public sealed partial class GameSession
             Identify(item);
         Hero.Inventory.Consume(item);
         Hero.AlchemyEnergy += gained;
-        Events.Publish(new ItemEnergizedEvent(item.Def.Id, gained, Hero.AlchemyEnergy));
+        GameplayEvents.Publish(new ItemEnergizedEvent(item.Def.Id, gained, Hero.AlchemyEnergy));
         return 1;
     }
 }

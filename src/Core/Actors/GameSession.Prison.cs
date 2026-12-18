@@ -19,7 +19,7 @@ public sealed partial class GameSession
         if (!open && block.Gates.Any(g => Map.BlockingActorAt(g.Door) != null ||
             Map.GroundItems.Any(item => item.Position == g.Door)))
         {
-            Events.Publish(new GameMessageEvent("prison.gate_blocked"));
+            PresentationEvents.Publish(new GameMessageEvent("prison.gate_blocked"));
             return 0;
         }
         foreach (var gate in block.Gates)
@@ -29,7 +29,7 @@ public sealed partial class GameSession
                 foreach (var mob in Mobs.Where(m => gate.Cell.Contains(m.Position) && m.State == MobState.Sleeping))
                     mob.Alerted = true;
         }
-        Events.Publish(new CellBlockChangedEvent(target, open));
+        GameplayEvents.Publish(new CellBlockChangedEvent(target, open));
         return 1;
     }
 

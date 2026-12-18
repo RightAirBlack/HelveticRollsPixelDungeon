@@ -1,19 +1,23 @@
 {
   "id": "base:magical_holster",
   "copy_from": "base:standard_bag",
-  "name_key": "items.magical_holster.name",
-  "description_key": "items.magical_holster.description",
-  "icon_key": "base:magical_holster",
-  "bag": {
-    "tab_order": 40,
-    "categories": [
-      "wand",
-      "missile",
-      "bomb"
-    ],
-    "subcategories": [
-      "thrown"
-    ],
-    "tags": []
+  "description": {
+    "name_key": "items.magical_holster.name",
+    "description_key": "items.magical_holster.description",
+    "icon_key": "base:magical_holster"
+  },
+  "components": {
+    "base:bag": {
+      "tab_order": 40,
+      "categories": [
+        "wand",
+        "missile",
+        "bomb"
+      ],
+      "subcategories": [
+        "thrown"
+      ],
+      "tags": []
+    }
   }
 }

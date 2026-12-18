@@ -1,23 +1,29 @@
 {
   "id": "base:statue",
-  "name_key": "facilities.statue.name",
-  "description_key": "facilities.statue.description",
-  "blocks_movement": true,
-  "blocks_vision": false,
-  "is_interactable": false,
-  "sprite_id": "base:statue",
-  "default_state": "intact",
-  "default_frame": "base:intact",
   "tags": [
     "statue"
   ],
-  "states": {
+  "description": {
+    "name_key": "facilities.statue.name",
+    "description_key": "facilities.statue.description",
+    "blocks_movement": true,
+    "blocks_vision": false,
+    "is_interactable": false,
+    "sprite_id": "base:statue",
+    "default_frame": "base:intact",
+    "default_state": "intact"
+  },
+  "component_groups": {
     "ornate": {
-      "sprite_id": "base:statue_sp",
-      "frame": "base:ornate"
+      "base:facility_state": {
+        "sprite_id": "base:statue_sp",
+        "frame": "base:ornate"
+      }
     },
     "pillar": {
-      "blocks_vision": true
+      "base:facility_state": {
+        "blocks_vision": true
+      }
     }
   }
 }

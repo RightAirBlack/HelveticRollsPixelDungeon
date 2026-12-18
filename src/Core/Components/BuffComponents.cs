@@ -1,39 +1,43 @@
 using System.Text.Json;
 using HelveticRolls.Core.Actors;
 using HelveticRolls.Core.Data;
+using HelveticRolls.Core.Events;
 using HelveticRolls.Core.World;
 
-namespace HelveticRolls.Core.Behaviors;
+namespace HelveticRolls.Core.Components;
 
-internal sealed class WashableDamageOverTime : IBuffBehavior
+internal sealed class WashableDamageOverTimeComponent : IBuffTickComponent
 {
     // 入水时立即洗掉渗液，水中的攻击即使附着渗液也会在同一动作清洗，先于下一次扣血。
     public void OnTerrain(Character owner, Buff buff, TerrainType terrain, JsonElement p)
     {
         if (terrain.IsWater()) owner.RemoveBuff(buff);
     }
-    public void Tick(Character owner, Buff buff, JsonElement p) => owner.Damage(p.Int(BehaviorParameters.Damage), buff.Def.Id);
+
+    public void Tick(Character owner, Buff buff, JsonElement p) =>
+        owner.Damage(p.Int(BehaviorParameters.Damage), buff.Def.Id);
 }
 
-internal sealed class Bleeding : IBuffBehavior
+internal sealed class BleedingComponent : IBuffTickComponent
 {
     public void Tick(Character owner, Buff buff, JsonElement p) =>
         owner.Damage(Math.Max(0, p.Int(BehaviorParameters.Initial) - (buff.Age - 1) * p.Int(BehaviorParameters.Decay)), buff.Def.Id);
 }
 
-internal sealed class Poison : IBuffBehavior
+internal sealed class PoisonComponent : IBuffTickComponent
 {
-    public void Tick(Character owner, Buff buff, JsonElement p) => owner.Damage(p.Int(BehaviorParameters.Damage), buff.Def.Id);
+    public void Tick(Character owner, Buff buff, JsonElement p) =>
+        owner.Damage(p.Int(BehaviorParameters.Damage), buff.Def.Id);
 }
 
-internal sealed class EnforcedSleep : IBuffBehavior
+internal sealed class EnforcedSleepComponent : IBuffTickComponent
 {
     public void Apply(Character owner, Buff buff, JsonElement p) => owner.Postpone(buff.Remaining);
     public void Tick(Character owner, Buff buff, JsonElement p) => owner.Postpone(buff.Remaining);
 }
 
 /// <summary>恐惧只切换状态。移动由怪物回合结算，避免 Buff 独立计时带来额外步数。</summary>
-internal sealed class Frighten : IBuffBehavior
+internal sealed class FrightenComponent : IBuffTickComponent
 {
     public void Apply(Character owner, Buff buff, JsonElement p)
     {
@@ -56,7 +60,7 @@ internal sealed class Frighten : IBuffBehavior
     }
 }
 
-internal sealed class SenseMobs : IBuffBehavior
+internal sealed class SenseMobsComponent : IBuffTickComponent
 {
     public void Apply(Character owner, Buff buff, JsonElement p) => Reveal(owner);
     public void Tick(Character owner, Buff buff, JsonElement p) => Reveal(owner);
@@ -69,7 +73,7 @@ internal sealed class SenseMobs : IBuffBehavior
     }
 }
 
-internal sealed class Apparition : IBuffBehavior
+internal sealed class ApparitionComponent : IBuffTickComponent
 {
     public void Tick(Character owner, Buff buff, JsonElement p)
     {
@@ -77,7 +81,7 @@ internal sealed class Apparition : IBuffBehavior
     }
 }
 
-internal sealed class Starvation : IBuffBehavior
+internal sealed class StarvationComponent : IBuffTickComponent
 {
     public void Tick(Character owner, Buff buff, JsonElement p)
     {
@@ -85,25 +89,25 @@ internal sealed class Starvation : IBuffBehavior
     }
 }
 
-internal sealed class Regeneration : IBuffBehavior
+internal sealed class RegenerationComponent : IBuffTickComponent
 {
     public void Tick(Character owner, Buff buff, JsonElement p)
     {
         if (buff.Age % p.Int(BehaviorParameters.Interval) == 0 && !owner.HasTag(p.Text(BehaviorParameters.BlockedByTag)))
         {
             int bonus = owner is Hero hero ? hero.Inventory.AllEquipped.Values
-                .Where(i => i.Def.Behaviors.Any(b => b.BehaviorId == BehaviorIds.ChalicePrick)).Sum(i => i.UpgradeLevel) : 0;
+                .Where(i => i.Components.EffectiveComponents.ContainsKey(ComponentIds.ChalicePrick)).Sum(i => i.UpgradeLevel) : 0;
             owner.Heal(p.Int(BehaviorParameters.Amount) + bonus, buff.Def.Id);
         }
     }
 }
 
-internal sealed class DeferredDamage : IBuffBehavior
+internal sealed class DeferredDamageComponent : IBuffTickComponent
 {
     public void Tick(Character owner, Buff buff, JsonElement p) => owner.Damage(1, buff.Def.Id);
 }
 
-internal sealed class FrozenBuff : IBuffBehavior
+internal sealed class FrozenBuffComponent : IBuffTickComponent
 {
     public void Apply(Character owner, Buff buff, JsonElement p)
     {
@@ -115,23 +119,32 @@ internal sealed class FrozenBuff : IBuffBehavior
     public void Tick(Character owner, Buff buff, JsonElement p) => owner.Postpone(buff.Remaining);
 }
 
-internal sealed class DrowsyBuff : IBuffBehavior
+internal sealed class DrowsyBuffComponent : IBuffTickComponent
 {
     public void Remove(Character owner, Buff buff, JsonElement p)
     {
         if (!owner.IsAlive) return;
-        int sleepTurns = p.TryGetProperty(BehaviorParameters.SleepDuration, out var el) && el.TryGetInt32(out int v) ? v : 8;
+        int sleepTurns = p.TryGetInt(BehaviorParameters.SleepDuration, 8);
         if (owner.Session.Database.Buffs.TryGet(BaseBuffIds.Sleep, out _))
             owner.ApplyBuff(BaseBuffIds.Sleep, sleepTurns);
     }
 }
 
-internal sealed class WellFedBuff : IBuffBehavior
+internal sealed class WellFedBuffComponent : IBuffTickComponent
 {
     public void Tick(Character owner, Buff buff, JsonElement p)
     {
-        int interval = p.TryGetProperty(BehaviorParameters.HealInterval, out var el) && el.TryGetInt32(out int v) ? Math.Max(1, v) : 18;
+        int interval = Math.Max(1, p.TryGetInt(BehaviorParameters.HealInterval, 18));
         if (buff.Age > 0 && buff.Age % interval == 0)
             owner.Heal(1, buff.Def.Id);
+    }
+}
+
+internal sealed class OpenAlchemyPotComponent : IFacilityInteractComponent
+{
+    public void OnInteract(Character actor, FacilityInstance facility, JsonElement p)
+    {
+        if (actor is Hero hero)
+            hero.Session.PresentationEvents.Publish(new AlchemyPotOpenedEvent(facility.Position, hero.AlchemyEnergy));
     }
 }

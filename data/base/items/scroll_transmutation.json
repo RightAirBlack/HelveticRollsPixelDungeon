@@ -1,24 +1,26 @@
 {
   "id": "base:scroll_transmutation",
-  "name_key": "items.scroll_transmutation.name",
-  "description_key": "items.scroll_transmutation.description",
-  "category": "scroll",
-  "subcategory": "scroll",
-  "default_action": "read",
-  "aspects": {
-    "paper": 2
+  "description": {
+    "name_key": "items.scroll_transmutation.name",
+    "description_key": "items.scroll_transmutation.description",
+    "category": "scroll",
+    "subcategory": "scroll",
+    "default_action": "read",
+    "target_filter": "transmutable",
+    "sprite_sheet_id": "base:items_sheet",
+    "icon_key": "base:scroll_transmutation",
+    "corner_icon_key": "base:scroll_transmutation",
+    "identifiable": true,
+    "stackable": true
   },
-  "sprite_sheet_id": "base:items_sheet",
-  "icon_key": "base:scroll_transmutation",
-  "stackable": true,
-  "identifiable": true,
-  "behaviors": [
-    {
-      "behavior_id": "transmute",
-      "trigger": "use",
-      "params": {}
+  "components": {
+    "base:item_stats": {
+      "aspects": {
+        "paper": 2
+      }
+    },
+    "base:transmute": {
+      "trigger": "use"
     }
-  ],
-  "corner_icon_key": "base:scroll_transmutation",
-  "target_filter": "transmutable"
+  }
 }

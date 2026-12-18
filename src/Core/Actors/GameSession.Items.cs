@@ -1,4 +1,4 @@
-using HelveticRolls.Core.Behaviors;
+using HelveticRolls.Core.Components;
 using HelveticRolls.Core.Data;
 using HelveticRolls.Core.Commands;
 using HelveticRolls.Core.Common;
@@ -12,8 +12,12 @@ namespace HelveticRolls.Core.Actors;
 
 public sealed partial class GameSession
 {
-    internal ItemInstance CreateItem(string defId, int count = 1) =>
-        new($"item-{++_serial:D8}", Database.Items[defId], count) { Identification = IdentificationState };
+    internal ItemInstance CreateItem(string defId, int count = 1)
+    {
+        var item = new ItemInstance($"item-{++_serial:D8}", Database.Items[defId], count) { Identification = IdentificationState };
+        item.BindSession(this);
+        return item;
+    }
 
     internal void RollLoot(string table, GridPoint position)
     {
@@ -55,7 +59,7 @@ public sealed partial class GameSession
         OpenDoorAt(position);
         _ground.Add(item.Id, item);
         Map.GroundItems.Add(new(item.Id, position));
-        Events.Publish(new ItemDroppedEvent(item.Id, item.Def.Id, position));
+        GameplayEvents.Publish(new ItemDroppedEvent(item.Id, item.Def.Id, position));
     }
 
     private int PickUp(string? id)
@@ -72,7 +76,7 @@ public sealed partial class GameSession
             if (!Hero.Inventory.Add(item))
             {
                 if (collected == 0) return 0;
-                Events.Publish(new ItemPickedUpEvent(item.Id, item.Def.Id));
+                GameplayEvents.Publish(new ItemPickedUpEvent(item.Id, item.Def.Id, Hero.Id));
                 return 1;
             }
         }
@@ -80,13 +84,13 @@ public sealed partial class GameSession
         _ground.Remove(floorItem.ItemInstanceId);
         Map.GroundItems.Remove(floorItem);
         CloseEmptyDoor(floorItem.Position);
-        Events.Publish(new ItemPickedUpEvent(item.Id, item.Def.Id));
+        GameplayEvents.Publish(new ItemPickedUpEvent(item.Id, item.Def.Id, Hero.Id));
         return 1;
     }
 
     public bool CanSelectTargetItem(ItemInstance source, ItemInstance target) =>
         Hero.Inventory.Find(source.Id) == source && Hero.Inventory.Find(target.Id) == target && source != target
-        && !source.Def.IsDeveloper && !target.Def.IsDeveloper && !Locked(source) && ItemBehaviors.CanSelectTarget(new(this, source, target, null));
+        && !source.Def.IsDeveloper && !target.Def.IsDeveloper && !Locked(source) && ItemComponents.CanSelectTarget(new(this, source, target, null));
 
     private int Use(string id, string? targetId, string? choiceParam = null)
     {
@@ -101,7 +105,7 @@ public sealed partial class GameSession
         RecordUse(item);
         PublishUseItemActionEvent(item);
         if (item.Def.Category == ItemCategories.Food) RunStats.FoodEaten++;
-        if (!item.Def.Behaviors.Any(b => b.BehaviorId == BehaviorIds.DrinkWaterskin)) Hero.Inventory.Consume(item);
+        if (!item.Components.EffectiveComponents.ContainsKey(ComponentIds.DrinkWaterskin)) Hero.Inventory.Consume(item);
         return 1;
     }
 
@@ -111,16 +115,16 @@ public sealed partial class GameSession
         if (item.Def.Id == BaseItemIds.Torch)
         {
             bool lit = Hero.Buffs.Any(b => b.Def.Id == BaseBuffIds.Light);
-            Events.Publish(new ItemVisualActionEvent(Hero.Id, item.Def.Id, ItemActionKinds.Operate, Hero.Position, lit ? BaseSoundIds.Burning : BaseSoundIds.Cursed));
+            PresentationEvents.Publish(new ItemVisualActionEvent(Hero.Id, item.Def.Id, ItemActionKinds.Operate, Hero.Position, lit ? BaseSoundIds.Burning : BaseSoundIds.Cursed));
         }
         else if (cat == ItemCategories.Food)
         {
-            Events.Publish(new SpellSpriteEvent(Hero.Id, SpriteKeys.SpellFood));
-            Events.Publish(new ItemVisualActionEvent(Hero.Id, item.Def.Id, ItemActionKinds.Eat, Hero.Position, BaseSoundIds.Eat));
+            PresentationEvents.Publish(new SpellSpriteEvent(Hero.Id, SpriteKeys.SpellFood));
+            PresentationEvents.Publish(new ItemVisualActionEvent(Hero.Id, item.Def.Id, ItemActionKinds.Eat, Hero.Position, BaseSoundIds.Eat));
         }
         else if (cat == ItemCategories.Potion)
         {
-            Events.Publish(new ItemVisualActionEvent(Hero.Id, item.Def.Id, ItemActionKinds.Drink, Hero.Position, BaseSoundIds.Drink));
+            PresentationEvents.Publish(new ItemVisualActionEvent(Hero.Id, item.Def.Id, ItemActionKinds.Drink, Hero.Position, BaseSoundIds.Drink));
         }
         else if (cat == ItemCategories.Scroll)
         {
@@ -130,19 +134,19 @@ public sealed partial class GameSession
                 BaseItemIds.ScrollRetribution or BaseItemIds.ScrollPsionicBlast => BaseSoundIds.Blast,
                 _ => BaseSoundIds.Read
             };
-            Events.Publish(new ItemVisualActionEvent(Hero.Id, item.Def.Id, ItemActionKinds.Read, Hero.Position, sound));
+            PresentationEvents.Publish(new ItemVisualActionEvent(Hero.Id, item.Def.Id, ItemActionKinds.Read, Hero.Position, sound));
         }
         else if (cat is ItemCategories.Stone or ItemCategories.Runestone)
         {
-            Events.Publish(new ItemVisualActionEvent(Hero.Id, item.Def.Id, ItemActionKinds.Operate, Hero.Position, BaseSoundIds.Read));
+            PresentationEvents.Publish(new ItemVisualActionEvent(Hero.Id, item.Def.Id, ItemActionKinds.Operate, Hero.Position, BaseSoundIds.Read));
         }
         else if (item.Def.Id == BaseItemIds.Waterskin)
         {
-            Events.Publish(new ItemVisualActionEvent(Hero.Id, item.Def.Id, ItemActionKinds.Drink, Hero.Position, BaseSoundIds.Drink));
+            PresentationEvents.Publish(new ItemVisualActionEvent(Hero.Id, item.Def.Id, ItemActionKinds.Drink, Hero.Position, BaseSoundIds.Drink));
         }
         else
         {
-            Events.Publish(new ItemVisualActionEvent(Hero.Id, item.Def.Id, ItemActionKinds.Operate, Hero.Position));
+            PresentationEvents.Publish(new ItemVisualActionEvent(Hero.Id, item.Def.Id, ItemActionKinds.Operate, Hero.Position));
         }
     }
 
@@ -165,16 +169,14 @@ public sealed partial class GameSession
 
         bool isBomb = item.Def.Category == ItemCategories.Bomb || item.Def.Id is BaseItemIds.Bomb or BaseItemIds.Firebomb or BaseItemIds.FrostBomb;
         bool shatters = !isBomb && (item.Def.Category == ItemCategories.Potion
-            || item.Def.Behaviors.Any(b => b.Trigger == BehaviorTriggers.Shatter)
-            || (item.Def.Category is ItemCategories.Stone or ItemCategories.Runestone
-                && item.Def.Behaviors.Any(b => b.Trigger == BehaviorTriggers.ThrowHit)));
+            || ItemComponents.HasThrowComponent(item.Def));
 
         var projectile = item;
         if (item.Bag == null && item.Quantity > 1) projectile = item.SplitOne($"item-{++_serial:D8}");
         else Hero.Inventory.Remove(item, preserveQuickSlotPlaceholder: true);
 
         OpenDoorAt(position);
-        Events.Publish(new ProjectileFiredEvent(Hero.Id, item.Def.Id, Hero.Position, position, "throw"));
+        PresentationEvents.Publish(new ProjectileFiredEvent(Hero.Id, item.Def.Id, Hero.Position, position, "throw"));
 
         // 容器始终以原实例整体落地，不能进入消耗或碎裂分支。
         if (projectile.Bag != null)
@@ -206,14 +208,14 @@ public sealed partial class GameSession
                 RecordUse(projectile);
             if (projectile.Def.Category == ItemCategories.Potion)
             {
-                Events.Publish(new SplashVisualEvent(position, ResolvePotionSplashColor(projectile.Def.Id), 10));
-                Events.Publish(new ItemVisualActionEvent(Hero.Id, projectile.Def.Id, "shatter", position, BaseSoundIds.Shatter));
+                PresentationEvents.Publish(new SplashVisualEvent(position, ResolvePotionSplashColor(projectile.Def.Id), 10));
+                PresentationEvents.Publish(new ItemVisualActionEvent(Hero.Id, projectile.Def.Id, "shatter", position, BaseSoundIds.Shatter));
             }
         }
         else if (context.ProjectileHit && projectile.IsMissile &&
             (projectile.Durability -= projectile.DurabilityPerUse) <= 0.001f)
         {
-            Events.Publish(new ItemVisualActionEvent(Hero.Id, projectile.Def.Id, "shatter", position, BaseSoundIds.Shatter));
+            PresentationEvents.Publish(new ItemVisualActionEvent(Hero.Id, projectile.Def.Id, "shatter", position, BaseSoundIds.Shatter));
         }
         else if (returnTurns > 0)
             _floor.PendingBoomerangs.Add((projectile, position, returnTurns));
@@ -240,11 +242,9 @@ public sealed partial class GameSession
 
     private bool ItemUseCancelled(ItemInstance item, Mob? target)
     {
-        if (ScriptHooks is NullScriptHookDispatcher) return false;
-        var ctx = new ItemUseInterceptDto(ScriptEntities.ActorId(Hero.Id), item.Def.Id,
-            target == null ? null : ScriptEntities.ActorId(target.Id));
-        ScriptHooks.DispatchBeforeItemUse(ctx);
-        return ctx.Cancelled || !Hero.IsAlive;
+        var before = new ItemUseEvent(Hero.Id, item.Id, item.Def.Id, target?.Id, EventPhases.Before);
+        GameplayEvents.Publish(before);
+        return before.Cancelled || !Hero.IsAlive;
     }
 
     internal static string ResolvePotionSplashColor(string id) => id switch

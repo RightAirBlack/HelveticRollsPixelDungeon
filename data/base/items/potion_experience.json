@@ -1,23 +1,25 @@
 {
   "id": "base:potion_experience",
-  "name_key": "items.potion_experience.name",
-  "description_key": "items.potion_experience.description",
-  "category": "potion",
-  "subcategory": "potion",
-  "default_action": "drink",
-  "aspects": {
-    "glass": 1
+  "description": {
+    "name_key": "items.potion_experience.name",
+    "description_key": "items.potion_experience.description",
+    "category": "potion",
+    "subcategory": "potion",
+    "default_action": "drink",
+    "sprite_sheet_id": "base:items_sheet",
+    "icon_key": "base:potion_experience",
+    "corner_icon_key": "base:potion_experience",
+    "identifiable": true,
+    "stackable": true
   },
-  "sprite_sheet_id": "base:items_sheet",
-  "icon_key": "base:potion_experience",
-  "stackable": true,
-  "identifiable": true,
-  "behaviors": [
-    {
-      "behavior_id": "gain_level",
-      "trigger": "use",
-      "params": {}
+  "components": {
+    "base:item_stats": {
+      "aspects": {
+        "glass": 1
+      }
+    },
+    "base:gain_level": {
+      "trigger": "use"
     }
-  ],
-  "corner_icon_key": "base:potion_experience"
+  }
 }

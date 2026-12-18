@@ -1,26 +1,30 @@
 {
   "id": "base:waterskin",
-  "tags": ["potion_supply"],
-  "name_key": "items.waterskin.name",
-  "description_key": "items.waterskin.description",
-  "category": "misc_equipment",
-  "subcategory": "misc_equipment",
-  "default_action": "drink",
-  "aspects": {
-    "leather": 2
+  "tags": [
+    "potion_supply"
+  ],
+  "description": {
+    "name_key": "items.waterskin.name",
+    "description_key": "items.waterskin.description",
+    "category": "misc_equipment",
+    "subcategory": "misc_equipment",
+    "default_action": "drink",
+    "sprite_sheet_id": "base:items_sheet",
+    "icon_key": "base:waterskin",
+    "identified": true,
+    "base_charges": 20
   },
-  "sprite_sheet_id": "base:items_sheet",
-  "icon_key": "base:waterskin",
-  "base_charges": 20,
-  "extra": {
-    "initial_charges": 0
-  },
-  "identified": true,
-  "behaviors": [
-    {
-      "behavior_id": "drink_waterskin",
-      "trigger": "use",
-      "params": {}
+  "components": {
+    "base:item_stats": {
+      "aspects": {
+        "leather": 2
+      },
+      "extra": {
+        "initial_charges": 0
+      }
+    },
+    "base:drink_waterskin": {
+      "trigger": "use"
     }
-  ]
+  }
 }

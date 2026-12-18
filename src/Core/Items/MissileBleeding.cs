@@ -1,15 +1,15 @@
 using System.Runtime.CompilerServices;
 using System.Text.Json;
 using HelveticRolls.Core.Actors;
-using HelveticRolls.Core.Behaviors;
+using HelveticRolls.Core.Components;
 
 namespace HelveticRolls.Core.Items;
 
-internal sealed class MissileBleeding : IBuffBehavior
+internal sealed class MissileBleeding : IBuffTickComponent
 {
     private sealed class Severity { public float Level; }
     private static readonly ConditionalWeakTable<Buff, Severity> Levels = new();
-    private readonly Bleeding _ordinaryBleeding = new();
+    private readonly BleedingComponent _ordinaryBleeding = new();
 
     internal static float? GetLevel(Buff buff) =>
         Levels.TryGetValue(buff, out var severity) ? severity.Level : null;

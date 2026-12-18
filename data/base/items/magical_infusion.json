@@ -1,25 +1,26 @@
 {
   "id": "base:magical_infusion",
-  "name_key": "items.magical_infusion.name",
-  "description_key": "items.magical_infusion.description",
-  "category": "spell",
-  "subcategory": "spell",
-  "default_action": "use",
-  "aspects": {
-    "inorganic": 2
+  "description": {
+    "name_key": "items.magical_infusion.name",
+    "description_key": "items.magical_infusion.description",
+    "category": "spell",
+    "subcategory": "spell",
+    "default_action": "use",
+    "target_filter": "upgradable",
+    "sprite_sheet_id": "base:items_sheet",
+    "icon_key": "base:magical_infusion",
+    "identified": true,
+    "stackable": true
   },
-  "sprite_sheet_id": "base:items_sheet",
-  "icon_key": "base:magical_infusion",
-  "stackable": true,
-  "identified": true,
-  "behaviors": [
-    {
-      "behavior_id": "upgrade_equipment",
-      "trigger": "use",
-      "params": {
-        "amount": 1
+  "components": {
+    "base:item_stats": {
+      "aspects": {
+        "inorganic": 2
       }
+    },
+    "base:upgrade_equipment": {
+      "amount": 1,
+      "trigger": "use"
     }
-  ],
-  "target_filter": "upgradable"
+  }
 }

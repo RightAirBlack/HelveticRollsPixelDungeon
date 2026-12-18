@@ -1,18 +1,24 @@
 {
   "id": "base:cloth_armor",
-  "name_key": "items.cloth_armor.name",
-  "description_key": "items.cloth_armor.description",
-  "category": "armor",
-  "equip_slot": "Armor",
-  "base_values": {
-    "defense_min": 0,
-    "defense_max": 2
+  "description": {
+    "name_key": "items.cloth_armor.name",
+    "description_key": "items.cloth_armor.description",
+    "category": "armor",
+    "subcategory": "armor",
+    "sprite_sheet_id": "base:items_sheet",
+    "icon_key": "base:cloth_armor",
+    "equip_slot": "Armor",
+    "tier": 1
   },
-  "sprite_sheet_id": "base:items_sheet",
-  "icon_key": "base:cloth_armor",
-  "subcategory": "armor",
-  "aspects": {
-    "fabric": 1
-  },
-  "tier": 1
+  "components": {
+    "base:item_stats": {
+      "aspects": {
+        "fabric": 1
+      },
+      "base_values": {
+        "defense_min": 0,
+        "defense_max": 2
+      }
+    }
+  }
 }

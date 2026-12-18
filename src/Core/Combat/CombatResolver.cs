@@ -1,26 +1,21 @@
 using HelveticRolls.Core.Actors;
-using HelveticRolls.Core.Behaviors;
 using HelveticRolls.Core.Common;
+using HelveticRolls.Core.Components;
 using HelveticRolls.Core.Data;
 using HelveticRolls.Core.Events;
 using HelveticRolls.Core.Items;
-using HelveticRolls.Core.Scripting;
 
 namespace HelveticRolls.Core.Combat;
 
-public sealed class CombatResolver(GameSession session, IScriptHookDispatcher? scriptHooks = null)
+public sealed class CombatResolver(GameSession session)
 {
     internal int? FinalDamage(Character? attacker, Character target, int amount, string kind)
     {
         // 只拦截指向英雄的结算，攻击方的命中、伤害与装备公式保持原样。
         if (target is Hero && session.IsInvincible) return 0;
-        var dispatcher = scriptHooks ?? session.ScriptHooks;
-        if (dispatcher is NullScriptHookDispatcher) return Math.Min(target.Hp, amount);
-        var ids = session.ScriptEntities;
-        var ctx = new DamageInterceptDto(attacker == null ? 0 : ids.ActorId(attacker.Id),
-            ids.ActorId(target.Id), amount, kind);
-        dispatcher.DispatchBeforeDamage(ctx);
-        return ctx.Cancelled || !target.IsAlive ? null : Math.Clamp(ctx.Damage, 0, target.Hp);
+        var before = new DamageEvent(attacker?.Id, target.Id, amount, kind, EventPhases.Before, rawDamage: amount);
+        session.GameplayEvents.Publish(before);
+        return before.Cancelled || !target.IsAlive ? null : Math.Clamp(before.Damage, 0, target.Hp);
     }
 
     private ItemInstance? Gear(Character actor, EquipmentSlot slot) => (actor as Hero)?.Inventory.Equipped(slot);
@@ -59,7 +54,7 @@ public sealed class CombatResolver(GameSession session, IScriptHookDispatcher? s
 
         if (!surprise && (accuracy + evasion == 0 || !session.Random.Chance(accuracy / (accuracy + evasion))))
         {
-            session.Events.Publish(new CombatEvent(attacker.Id, target.Id, false, false, 0, "combat.miss", "melee"));
+            session.GameplayEvents.Publish(new CombatEvent(attacker.Id, target.Id, false, false, 0, "combat.miss", "melee"));
             return cost;
         }
 
@@ -82,7 +77,7 @@ public sealed class CombatResolver(GameSession session, IScriptHookDispatcher? s
 
         if (!surprise && (accuracy + evasion == 0 || !session.Random.Chance(accuracy / (accuracy + evasion))))
         {
-            session.Events.Publish(new CombatEvent(attacker.Id, target.Id, false, false, 0, "combat.miss", kind));
+            session.GameplayEvents.Publish(new CombatEvent(attacker.Id, target.Id, false, false, 0, "combat.miss", kind));
             return;
         }
 
@@ -125,24 +120,17 @@ public sealed class CombatResolver(GameSession session, IScriptHookDispatcher? s
             raw = (int)Math.Round(raw * (2d / 3d));
         int mitigated = Math.Max(0, raw - defense);
         if (FinalDamage(attacker, target, mitigated, kind) is not int damage) return;
-        if (damage > 0)
-        {
-            damage = EnchantmentBehaviors.Trigger(session, weapon, attacker, target, damage, kind, armor: false);
-            if (damage > 0)
-                damage = EnchantmentBehaviors.Trigger(session, Gear(target, EquipmentSlot.Armor), attacker, target, damage, kind, armor: true);
-            damage = Math.Clamp(damage, 0, target.Hp);
-        }
         string key = messageKey ?? (surprise ? "combat.surprise" : "combat.hit");
-        session.Events.Publish(new CombatEvent(attacker.Id, target.Id, true, surprise, damage, key, kind));
+        session.GameplayEvents.Publish(new CombatEvent(attacker.Id, target.Id, true, surprise, damage, key, kind));
         target.ApplyDamage(damage, kind, attacker);
         if (!target.IsAlive) return;
         if (target is Mob mob && damage > 0)
         {
-            foreach (var (b, p) in session.Behaviors.Bind<IMobBehavior>(mob.Def.Behaviors, BehaviorTriggers.Damaged))
-                b.OnDamaged(mob, attacker, p);
+            foreach (var (comp, cfg) in mob.OrderedTurnComponents())
+                comp.OnDamaged(mob, attacker, cfg);
         }
         if (attacker is Mob source)
-            foreach (var (b, p) in session.Behaviors.Bind<IMobBehavior>(source.Def.Behaviors, BehaviorTriggers.Hit))
-                b.OnHit(source, target, p);
+            foreach (var (comp, cfg) in source.OrderedTurnComponents())
+                comp.OnHit(source, target, cfg);
     }
 }

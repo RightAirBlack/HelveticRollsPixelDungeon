@@ -1,33 +1,34 @@
 {
   "id": "base:elixir_might",
-  "name_key": "items.elixir_might.name",
-  "description_key": "items.elixir_might.description",
-  "category": "potion",
-  "subcategory": "brew_elixir",
-  "default_action": "drink",
-  "aspects": {
-    "glass": 1
+  "description": {
+    "name_key": "items.elixir_might.name",
+    "description_key": "items.elixir_might.description",
+    "category": "potion",
+    "subcategory": "brew_elixir",
+    "default_action": "drink",
+    "sprite_sheet_id": "base:items_sheet",
+    "icon_key": "base:elixir_might",
+    "identified": true,
+    "stackable": true
   },
-  "sprite_sheet_id": "base:items_sheet",
-  "icon_key": "base:elixir_might",
-  "stackable": true,
-  "identified": true,
-  "behaviors": [
-    {
-      "behavior_id": "increase_stat",
-      "trigger": "use",
-      "params": {
-        "stat_id": "base:strength",
-        "amount": 1
+  "components": {
+    "base:item_stats": {
+      "aspects": {
+        "glass": 1
       }
     },
-    {
-      "behavior_id": "increase_stat",
+    "base:increase_stat": {
       "trigger": "use",
-      "params": {
-        "stat_id": "base:max_hp",
-        "amount": 2
-      }
+      "bonuses": [
+        {
+          "stat_id": "base:strength",
+          "amount": 1
+        },
+        {
+          "stat_id": "base:max_hp",
+          "amount": 2
+        }
+      ]
     }
-  ]
+  }
 }

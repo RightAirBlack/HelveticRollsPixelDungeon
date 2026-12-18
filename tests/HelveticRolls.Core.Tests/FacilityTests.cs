@@ -15,21 +15,23 @@ public class FacilityTests
     {
         var db = TestPacks.Load(
             ("base/facilities/a.json", """
-                [{"id":"base:a","blocks_movement":true,"sprite_id":"base:s","tags":["old"],
-                  "states":{"lit":{"frame":"base:lit","blocks_vision":true}},
-                  "behaviors":[{"behavior_id":"mod:glow"}]},
-                 {"id":"base:b","blocks_vision":true,"tags":["old"]}]
+                [{"id":"base:a","tags":["old"],
+                  "description":{"blocks_movement":true,"sprite_id":"base:s"},
+                  "components":{"mod:glow":{}},
+                  "component_groups":{"lit":{"base:facility_state":{"frame":"base:lit","blocks_vision":true}}}},
+                 {"id":"base:b","tags":["old"],"description":{"blocks_vision":true}}]
                 """),
             ("base/sprites/a.json", """{"id":"base:s","frame_columns":2,"frames":{"base:intact":[0,0],"base:lit":[1,0]}}"""),
             ("mods/theme/mod.json", """{"id":"theme"}"""),
             ("mods/theme/facilities/a.json", """
-                [{"id":"base:a","merge_mode":"patch","states":{"lit":{"blocks_vision":false}},"tags":["new"]},
-                 {"id":"base:b","merge_mode":"replace","sprite_id":"theme:missing"}]
+                [{"id":"base:a","merge_mode":"patch","tags":["new"],
+                  "component_groups":{"lit":{"base:facility_state":{"blocks_vision":false}}}},
+                 {"id":"base:b","merge_mode":"replace","description":{"sprite_id":"theme:missing"}}]
                 """)).Database;
         var a = db.Facilities["base:a"];
         Assert.True(a.BlocksMovement);
         Assert.Equal("new", Assert.Single(a.Tags));
-        Assert.Equal("mod:glow", Assert.Single(a.Behaviors).BehaviorId);
+        Assert.Equal("mod:glow", Assert.Single(a.Components).Key);
         Assert.False(a.States["lit"].BlocksVision);
         Assert.Equal(DataCategories.BasePrefix + "lit", a.States["lit"].Frame);
         Assert.False(db.Facilities["base:b"].BlocksVision);
@@ -84,7 +86,7 @@ public class FacilityTests
         var map = new LevelMap(5, 1, "test", 1, 0);
         foreach (var p in new GridRect(0, 0, 5, 1).Points()) map[p] = TerrainType.Floor;
         GridPoint pos = new(2, 0), target = new(4, 0);
-        var def = new FacilityDef { Id = "mod:screen", BlocksMovement = true, BlocksVision = true };
+        var def = new FacilityDef { Id = "mod:screen", Description = new FacilityDescription { BlocksMovement = true, BlocksVision = true } };
         ShadowcastFov.Compute(map, default, 5);
         Assert.True(map.AddFacility(new("screen", def, pos)));
         Assert.Equal(TerrainType.Floor, map[pos]);

@@ -1,18 +1,24 @@
 {
   "id": "base:ring_arcana",
-  "name_key": "items.ring_arcana.name",
-  "description_key": "items.ring_arcana.description",
-  "category": "ring",
-  "subcategory": "ring",
-  "aspects": {
-    "gold": 1
-  },
-  "sprite_sheet_id": "base:items_sheet",
-  "icon_key": "base:ring_arcana",
-  "equip_slot": "Ring",
-  "identifiable": true,
   "tags": [
     "arcana_ring"
   ],
-  "corner_icon_key": "base:ring_arcana"
+  "description": {
+    "name_key": "items.ring_arcana.name",
+    "description_key": "items.ring_arcana.description",
+    "category": "ring",
+    "subcategory": "ring",
+    "sprite_sheet_id": "base:items_sheet",
+    "icon_key": "base:ring_arcana",
+    "corner_icon_key": "base:ring_arcana",
+    "identifiable": true,
+    "equip_slot": "Ring"
+  },
+  "components": {
+    "base:item_stats": {
+      "aspects": {
+        "gold": 1
+      }
+    }
+  }
 }

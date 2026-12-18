@@ -1,4 +1,4 @@
-using System.Text.Json.Nodes;
+﻿using System.Text.Json.Nodes;
 using HelveticRolls.Core.Actors;
 using HelveticRolls.Core.Commands;
 using HelveticRolls.Core.Common;
@@ -17,32 +17,58 @@ public sealed class PhaseOneItemTests
     {
         files["mods/test/items/gear.json"] = """
             [
-             {"id":"base:gun","category":"gun","equip_slot":"SecondaryWeapon","tier":2,"extra":{"base_cap":2,"load_delay":2},
-              "aspects":{"boss_minion":3,"Sugar":1},"behaviors":[{"trigger":"on_reload","behavior_id":"steel_handgun_reload"}]},
-             {"id":"base:wand","category":"wand","base_charges":2,"extra":{"recharge_turns":4},
-              "behaviors":[{"trigger":"zap","behavior_id":"zap_damage","params":{"amount":5}}]},
-             {"id":"base:ring","category":"ring","equip_slot":"Ring","stat_bonuses":{"base:strength":2}},
-             {"id":"base:horn","category":"artifact","equip_slot":"Artifact","base_charges":2,
-              "behaviors":[{"trigger":"activate","behavior_id":"horn_eat","params":{"amount":20}}]},
-             {"id":"base:cloak","category":"artifact","equip_slot":"Artifact","base_charges":1,
-              "behaviors":[{"trigger":"activate","behavior_id":"cloak_stealth"}]},
-             {"id":"base:torch","category":"tool","stackable":true,"behaviors":[{"trigger":"use","behavior_id":"light_torch"}]},
-             {"id":"base:waterskin","category":"tool","behaviors":[{"trigger":"use","behavior_id":"drink_waterskin"}]},
-             {"id":"base:cleanse","category":"scroll","behaviors":[{"trigger":"use","behavior_id":"scroll_remove_curse"}]},
-             {"id":"base:ink","category":"stone","behaviors":[{"trigger":"use","behavior_id":"stylus"}]},
-             {"id":"base:stone","category":"stone","behaviors":[{"trigger":"use","behavior_id":"stone_enchantment"}]},
-             {"id":"base:acid","category":"potion","stackable":true,"behaviors":[{"trigger":"shatter","behavior_id":"zap_damage","params":{"amount":4}}]}
+             {"id":"base:gun",
+              "description":{"category":"gun","equip_slot":"SecondaryWeapon","tier":2},
+              "components":{
+                "base:item_stats":{"aspects":{"boss_minion":3,"Sugar":1},"extra":{"base_cap":2,"load_delay":2}},
+                "base:steel_handgun_reload":{"trigger":"on_reload"}
+              }},
+             {"id":"base:wand",
+              "description":{"category":"wand","base_charges":2},
+              "components":{
+                "base:item_stats":{"extra":{"recharge_turns":4}},
+                "base:zap_damage":{"trigger":"zap","amount":5}
+              }},
+             {"id":"base:ring",
+              "description":{"category":"ring","equip_slot":"Ring"},
+              "components":{"base:item_stats":{"stat_bonuses":{"base:strength":2}}}},
+             {"id":"base:horn",
+              "description":{"category":"artifact","equip_slot":"Artifact","base_charges":2},
+              "components":{"base:horn_eat":{"trigger":"activate","amount":20}}},
+             {"id":"base:cloak",
+              "description":{"category":"artifact","equip_slot":"Artifact","base_charges":1},
+              "components":{"base:cloak_stealth":{"trigger":"activate"}}},
+             {"id":"base:torch",
+              "description":{"category":"tool","stackable":true},
+              "components":{"base:light_torch":{"trigger":"use"}}},
+             {"id":"base:waterskin",
+              "description":{"category":"tool"},
+              "components":{"base:drink_waterskin":{"trigger":"use"}}},
+             {"id":"base:cleanse",
+              "description":{"category":"scroll"},
+              "components":{"base:scroll_remove_curse":{"trigger":"use"}}},
+             {"id":"base:ink",
+              "description":{"category":"stone"},
+              "components":{"base:stylus":{"trigger":"use"}}},
+             {"id":"base:stone",
+              "description":{"category":"stone"},
+              "components":{"base:stone_enchantment":{"trigger":"use"}}},
+             {"id":"base:acid",
+              "description":{"category":"potion","stackable":true},
+              "components":{"base:zap_damage":{"trigger":"shatter","amount":4}}}
             ]
             """;
         files["mods/test/buffs/b.json"] = """
-            [{"id":"base:mind_vision","default_duration":10},{"id":"base:light","default_duration":100},
-             {"id":"base:blindness","default_duration":8},{"id":"base:chilled","default_duration":10}]
+            [{"id":"base:mind_vision","description":{"default_duration":10}},
+             {"id":"base:light","description":{"default_duration":100}},
+             {"id":"base:blindness","description":{"default_duration":8}},
+             {"id":"base:chilled","description":{"default_duration":10}}]
             """;
         files["mods/test/enchantments/e.json"] = """
-            [{"id":"base:chilling","kind":"weapon_enchant","proc_chance":1},
-             {"id":"base:sacrificial","kind":"weapon_curse","is_curse":true,"proc_chance":1},
-             {"id":"base:camouflage","kind":"armor_glyph","proc_chance":1},
-             {"id":"base:metabolism","kind":"armor_curse","is_curse":true,"proc_chance":1}]
+            [{"id":"base:chilling","description":{"kind":"weapon_enchant","proc_chance":1},"components":{"base:chilling":{}}},
+             {"id":"base:sacrificial","description":{"kind":"weapon_curse","is_curse":true,"proc_chance":1},"components":{"base:sacrificial":{}}},
+             {"id":"base:camouflage","description":{"kind":"armor_glyph","proc_chance":1},"components":{"base:camouflage":{}}},
+             {"id":"base:metabolism","description":{"kind":"armor_curse","is_curse":true,"proc_chance":1},"components":{"base:metabolism":{}}}]
             """;
         files["mods/test/alchemy_recipes/r.json"] = """
             {"id":"base:recipe","output_item_id":"base:potion_healing","output_count":2,"energy_cost":3,
@@ -164,7 +190,7 @@ public sealed class PhaseOneItemTests
         Assert.False(potion.IsIdentified);
         Assert.Equal(other.GetAppearanceKey(potion.Def.Id), potion.AppearanceKey);
         List<ItemIdentifiedEvent> events = [];
-        game.Events.Subscribe<ItemIdentifiedEvent>(events.Add);
+        game.GameplayEvents.Subscribe<ItemIdentifiedEvent>(events.Add);
         Assert.True(game.Execute(new UseItemCommand(potion.Id)));
         Assert.True(potion.IsIdentified);
         Assert.Equal(other.GetAppearanceKey(potion.Def.Id), potion.AppearanceKey);
@@ -201,8 +227,8 @@ public sealed class PhaseOneItemTests
         var gun = game.Item("gun");
         List<ProjectileFiredEvent> shots = [];
         List<CombatEvent> hits = [];
-        game.Events.Subscribe<ProjectileFiredEvent>(shots.Add);
-        game.Events.Subscribe<CombatEvent>(hits.Add);
+        game.PresentationEvents.Subscribe<ProjectileFiredEvent>(shots.Add);
+        game.GameplayEvents.Subscribe<CombatEvent>(hits.Add);
         var target = new GridPoint(8, 4);
         Assert.False(game.Execute(new ShootGunCommand(gun.Id, target)));
         Assert.True(game.Execute(new EquipItemCommand(gun.Id)));
@@ -258,7 +284,7 @@ public sealed class PhaseOneItemTests
         mob.Stats.SetBase("base:attack_min", 5);
         mob.Stats.SetBase("base:attack_max", 5);
         List<EnchantmentTriggeredEvent> events = [];
-        game.Events.Subscribe<EnchantmentTriggeredEvent>(events.Add);
+        game.GameplayEvents.Subscribe<EnchantmentTriggeredEvent>(events.Add);
         Assert.True(game.Execute(new MeleeAttackCommand(mob.Position)));
         for (int i = 0; i < 3 && !events.Any(e => e.EnchantmentId == "base:" + armor); i++)
             game.Execute(new WaitCommand());
@@ -284,7 +310,7 @@ public sealed class PhaseOneItemTests
         var mob = Assert.Single(game.Mobs);
         mob.Stats.SetBase("base:hp", 1);
         List<MobKilledEvent> deaths = [];
-        game.Events.Subscribe<MobKilledEvent>(deaths.Add);
+        game.GameplayEvents.Subscribe<MobKilledEvent>(deaths.Add);
         Assert.True(game.Execute(new ThrowItemCommand(game.Item("acid").Id, mob.Position)));
         Assert.Single(deaths);
         Assert.True(game.IdentificationState.IsTypeIdentified("base:acid"));
@@ -299,11 +325,11 @@ public sealed class PhaseOneItemTests
         var ration = game.Item("ration");
         var pasty = game.Item("pasty");
         List<AlchemyCraftedEvent> crafted = [];
-        game.Events.Subscribe<AlchemyCraftedEvent>(crafted.Add);
-        var pot = new FacilityDef { Id = "test:pot", Tags = ["alchemy"], IsInteractable = true };
+        game.GameplayEvents.Subscribe<AlchemyCraftedEvent>(crafted.Add);
+        var pot = new FacilityDef { Id = "test:pot", Tags = ["alchemy"], Description = new FacilityDescription { IsInteractable = true } };
         Assert.True(game.Map.AddFacility(new FacilityInstance("pot", pot, new(3, 4))));
         List<AlchemyPotOpenedEvent> opened = [];
-        game.Events.Subscribe<AlchemyPotOpenedEvent>(opened.Add);
+        game.PresentationEvents.Subscribe<AlchemyPotOpenedEvent>(opened.Add);
         Assert.True(game.Execute(new InteractCommand(new(3, 4))));
         Assert.Equal(3, Assert.Single(opened).HeroEnergy);
         Assert.False(game.Execute(new CraftAlchemyCommand("base:recipe", [ration.Id, pasty.Id, pasty.Id])));
@@ -407,8 +433,9 @@ public sealed class PhaseOneItemTests
         {
             Defs(files);
             files["mods/test/mobs/rat.json"] = """
-                {"id":"base:marsupial_rat","merge_mode":"patch","ai_type":"Passive","behaviors":[],
-                 "base_stats":{"base:hp":50,"base:max_hp":50,"base:evasion":12}}
+                {"id":"base:marsupial_rat","merge_mode":"replace",
+                 "description":{"ai_type":"Passive"},
+                 "components":{"base:stats":{"base":{"base:hp":50,"base:max_hp":50,"base:evasion":12}}}}
                 """;
         });
         Assert.True(initial.Execute(new EquipItemCommand(initial.Item("gun").Id)));
@@ -423,7 +450,7 @@ public sealed class PhaseOneItemTests
             var position = game.Hero.Position + new GridPoint(distance, 0);
             Assert.True(game.Map.TryMoveActor(mob, position));
             List<CombatEvent> attacks = [];
-            game.Events.Subscribe<CombatEvent>(attacks.Add);
+            game.GameplayEvents.Subscribe<CombatEvent>(attacks.Add);
             Assert.True(game.Execute(new ShootGunCommand(game.Item("gun").Id, position)));
             var shot = Assert.Single(attacks, e => e.AttackKind == "gun");
             Assert.False(shot.SurpriseAttack);
@@ -520,7 +547,7 @@ public sealed class PhaseOneItemTests
         Assert.True(game.Execute(new EquipItemCommand(dagger.Id)));
 
         List<ItemEnergizedEvent> events = [];
-        game.Events.Subscribe<ItemEnergizedEvent>(events.Add);
+        game.GameplayEvents.Subscribe<ItemEnergizedEvent>(events.Add);
 
         Assert.False(game.Execute(new EnergizeItemCommand(dagger.Id)));
         Assert.Equal(0, game.Hero.AlchemyEnergy);

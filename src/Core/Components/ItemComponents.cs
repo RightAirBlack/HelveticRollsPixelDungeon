@@ -7,20 +7,98 @@ using HelveticRolls.Core.Items;
 using HelveticRolls.Core.World;
 using HelveticRolls.Core.World.Pathfinding;
 
-namespace HelveticRolls.Core.Behaviors;
+namespace HelveticRolls.Core.Components;
 
-internal static class ItemBehaviors
+/// <summary>物品使用、投掷、法杖施放、神器激活与装填时的共享上下文。</summary>
+public sealed record ItemUse(GameSession Session, ItemInstance Item, ItemInstance? TargetItem, Mob? TargetMob)
 {
-    private sealed class Effect(Action<ItemUse, JsonElement> apply, Func<ItemUse, bool>? allowed = null)
-        : IItemUseBehavior
+    internal bool ProjectileHit { get; set; }
+    public GridPoint? TargetPosition { get; init; }
+    public string? ChoiceParam { get; init; }
+}
+
+internal static class ItemComponents
+{
+    internal static bool MatchesConfiguredTriggers(JsonElement config, string trigger, out bool hasExplicit)
     {
+        hasExplicit = false;
+        if (config.ValueKind != JsonValueKind.Object) return false;
+        if (config.TryGetProperty("triggers", out var arr) && arr.ValueKind == JsonValueKind.Array)
+        {
+            hasExplicit = true;
+            foreach (var item in arr.EnumerateArray())
+            {
+                if (item.ValueKind != JsonValueKind.String) continue;
+                string? s = item.GetString();
+                if (s == "*" || string.Equals(s, trigger, StringComparison.Ordinal)) return true;
+            }
+            return false;
+        }
+        string? configured = config.TryGetString("trigger");
+        if (configured != null)
+        {
+            hasExplicit = true;
+            return configured == "*" || string.Equals(configured, trigger, StringComparison.Ordinal);
+        }
+        return false;
+    }
+
+    private sealed class Effect(Action<ItemUse, JsonElement> apply, Func<ItemUse, bool>? allowed = null, string? defaultTrigger = null)
+        : IItemUseComponent
+    {
+        public bool MatchesTrigger(string trigger, JsonElement config)
+        {
+            bool explicitMatch = MatchesConfiguredTriggers(config, trigger, out bool hasExplicit);
+            if (hasExplicit) return explicitMatch;
+            return string.Equals(defaultTrigger ?? BehaviorTriggers.Use, trigger, StringComparison.Ordinal);
+        }
+
         public bool CanUse(ItemUse use, JsonElement p) => allowed?.Invoke(use) ?? true;
         public void Use(ItemUse use, JsonElement p) => apply(use, p);
     }
 
-    /// <summary>结合物品类别、鉴定状态及可用附魔检查目标，旧定义沿用行为处理器的判断。</summary>
-    /// <param name="use">包含使用物品与候选目标的上下文。</param>
-    /// <returns>目标是否满足此物品的选择条件。</returns>
+    internal static bool HasUseComponent(ItemDef def) =>
+        def.Components.Any(pair => MatchesItemTrigger(pair.Key, pair.Value, BehaviorTriggers.Use));
+
+    internal static bool HasThrowComponent(ItemDef def) =>
+        def.Components.Any(pair => MatchesItemTrigger(pair.Key, pair.Value, BehaviorTriggers.ThrowHit)
+            || MatchesItemTrigger(pair.Key, pair.Value, BehaviorTriggers.Shatter));
+
+    internal static bool MatchesItemTrigger(string componentId, JsonElement config, string trigger)
+    {
+        bool explicitMatch = MatchesConfiguredTriggers(config, trigger, out bool hasExplicit);
+        if (hasExplicit) return explicitMatch;
+        return componentId switch
+        {
+            ComponentIds.ThrowDamage => trigger == BehaviorTriggers.ThrowHit,
+            ComponentIds.ShatterBlob or ComponentIds.SeedGas => trigger is BehaviorTriggers.Shatter or BehaviorTriggers.Use,
+            ComponentIds.Explosion or ComponentIds.Flood or ComponentIds.SplashBuff
+                or ComponentIds.Blink or ComponentIds.PhaseShift or ComponentIds.PurifyArea
+                or ComponentIds.Summon => trigger is BehaviorTriggers.Shatter or BehaviorTriggers.ThrowHit,
+            ComponentIds.SteelHandgunReload => trigger == BehaviorTriggers.OnReload,
+            ComponentIds.ZapDamage or ComponentIds.ZapFire or ComponentIds.ZapFrost or ComponentIds.ZapLightning
+                or ComponentIds.ZapBlast or ComponentIds.ZapPrismatic or ComponentIds.ZapRegrowth => trigger == BehaviorTriggers.Zap,
+            ComponentIds.CloakStealth or ComponentIds.HornEat or ComponentIds.ChainsPull
+                or ComponentIds.ChalicePrick or ComponentIds.SandalsGrowth => trigger is BehaviorTriggers.Activate or BehaviorTriggers.Use,
+            _ => componentId is not (ComponentIds.ItemStats or ComponentIds.Bag) && trigger == BehaviorTriggers.Use
+        };
+    }
+
+    internal static IEnumerable<(IItemUseComponent Component, JsonElement Config)> BindItemUses(
+        GameSession session, ItemInstance item, string trigger)
+    {
+        foreach (var (id, cfg) in item.Components.EffectiveComponents)
+        {
+            if (!session.Components.TryResolve(id, out var comp) || comp is not IItemUseComponent useComp)
+                continue;
+            bool matched = comp is Effect
+                ? MatchesItemTrigger(id, cfg, trigger)
+                : useComp.MatchesTrigger(trigger, cfg);
+            if (!matched) continue;
+            yield return (useComp, cfg);
+        }
+    }
+
     internal static bool CanSelectTarget(ItemUse use)
     {
         var target = use.TargetItem!;
@@ -32,7 +110,7 @@ internal static class ItemBehaviors
             ItemTargetFilters.Unidentified => !target.IsIdentified,
             ItemTargetFilters.CursedOrUncertain => def.CanBeCursed
                 && (target.IsCursed || !target.BlessedTypeKnown || !target.IsIdentified ||
-                    target.EnchantmentId is {} id && use.Session.Database.Enchantments.TryGet(id, out var e) && e.IsCurse),
+                    target.EnchantmentId is { } id && use.Session.Database.Enchantments.TryGet(id, out var e) && e.IsCurse),
             ItemTargetFilters.Transmutable => HasLooseTarget(use)
                 && (gear || def.Category is ItemCategories.Ring or ItemCategories.Wand
                     or ItemCategories.Scroll or ItemCategories.Potion or ItemCategories.Artifact)
@@ -55,47 +133,58 @@ internal static class ItemBehaviors
 
     private static bool LegacyTargetAllowed(ItemUse use)
     {
-        var hooks = use.Session.Behaviors.Bind<IItemUseBehavior>(use.Item.Def.Behaviors, BehaviorTriggers.Use).ToArray();
-        return hooks.Any(h => !h.Behavior.CanUse(use with { TargetItem = null }, h.Params))
-            && hooks.All(h => h.Behavior.CanUse(use, h.Params));
+        var hooks = BindItemUses(use.Session, use.Item, BehaviorTriggers.Use).ToArray();
+        return hooks.Any(h => !h.Component.CanUse(use with { TargetItem = null }, h.Config))
+            && hooks.All(h => h.Component.CanUse(use, h.Config));
     }
 
     private static string EnchantKind(ItemInstance target) =>
         target.Def.Category == ItemCategories.Armor ? EnchantmentKinds.ArmorGlyph : EnchantmentKinds.WeaponEnchant;
 
-    internal static void Register(IBehaviorRegistry registry)
+    internal static void Register(IComponentRegistry registry)
     {
-        void Add(string id, Action<ItemUse, JsonElement> apply, Func<ItemUse, bool>? allowed = null) =>
-            registry.Register<IItemUseBehavior>(id, new Effect(apply, allowed));
+        void Add(string id, Action<ItemUse, JsonElement> apply, Func<ItemUse, bool>? allowed = null, string? defaultTrigger = null) =>
+            registry.Register(id, new Effect(apply, allowed, defaultTrigger));
 
-        Add(BehaviorIds.HealHp, ApplyHealHp);
-        Add(BehaviorIds.RestoreHunger, (u, p) => u.Session.Hero.ChangeHunger(p.Number(BehaviorParameters.Amount)));
-        Add(BehaviorIds.UpgradeEquipment, (u, p) =>
+        Add(ComponentIds.HealHp, ApplyHealHp);
+        Add(ComponentIds.RestoreHunger, (u, p) => u.Session.Hero.ChangeHunger(p.Number(BehaviorParameters.Amount)));
+        Add(ComponentIds.UpgradeEquipment, (u, p) =>
         {
             u.TargetItem!.UpgradeLevel += p.Int(BehaviorParameters.Amount);
-            u.Session.Events.Publish(new FlareVisualEvent(u.Session.Hero.Position, 10, 26f, 0.35f, "#66FF88"));
-            u.Session.Events.Publish(new ItemVisualActionEvent(u.Session.Hero.Id, u.Item.Def.Id, "upgrade", u.Session.Hero.Position));
-        }, u => u.TargetItem is {} target && (target.IsMissile || target.Def.Category == ItemCategories.Wand || Inventory.TrySlot(target, out _)));
+            u.Session.PresentationEvents.Publish(new FlareVisualEvent(u.Session.Hero.Position, 10, 26f, 0.35f, "#66FF88"));
+            u.Session.PresentationEvents.Publish(new ItemVisualActionEvent(u.Session.Hero.Id, u.Item.Def.Id, "upgrade", u.Session.Hero.Position));
+        }, u => u.TargetItem is { } target && (target.IsMissile || target.Def.Category == ItemCategories.Wand || Inventory.TrySlot(target, out _)));
 
-        Add(BehaviorIds.IdentifyItem, (u, _) =>
+        Add(ComponentIds.IdentifyItem, (u, _) =>
         {
             u.Session.Identify(u.TargetItem!);
-            u.Session.Events.Publish(new ItemVisualActionEvent(u.Session.Hero.Id, u.Item.Def.Id, ItemActionKinds.Identify, u.Session.Hero.Position));
+            u.Session.PresentationEvents.Publish(new ItemVisualActionEvent(u.Session.Hero.Id, u.Item.Def.Id, ItemActionKinds.Identify, u.Session.Hero.Position));
         }, u => u.TargetItem is { IsIdentified: false } && u.TargetItem != u.Item);
 
-        Add(BehaviorIds.ApplyBuffOnUse, ApplyBuffOnUse);
+        Add(ComponentIds.ApplyBuffOnUse, ApplyBuffOnUse);
 
-        Add(BehaviorIds.IncreaseStat, (u, p) =>
+        Add(ComponentIds.IncreaseStat, (u, p) =>
         {
             var stats = u.Session.Hero.Stats;
-            string stat = p.Text(BehaviorParameters.StatId);
-            stats.SetBase(stat, stats.GetBase(stat) + p.Number(BehaviorParameters.Amount));
-            u.Session.Events.Publish(new FlareVisualEvent(u.Session.Hero.Position, 8, 22f, 0.35f, "#FFCC55"));
+            if (p.ValueKind == JsonValueKind.Object && p.TryGetProperty("bonuses", out var bonuses) && bonuses.ValueKind == JsonValueKind.Array)
+            {
+                foreach (var entry in bonuses.EnumerateArray())
+                {
+                    string stat = entry.Text(BehaviorParameters.StatId);
+                    stats.SetBase(stat, stats.GetBase(stat) + entry.Number(BehaviorParameters.Amount));
+                }
+            }
+            else
+            {
+                string stat = p.Text(BehaviorParameters.StatId);
+                stats.SetBase(stat, stats.GetBase(stat) + p.Number(BehaviorParameters.Amount));
+            }
+            u.Session.PresentationEvents.Publish(new FlareVisualEvent(u.Session.Hero.Position, 8, 22f, 0.35f, "#FFCC55"));
         });
 
-        Add(BehaviorIds.GainAlchemyEnergy, (u, p) => u.Session.Hero.AlchemyEnergy += Math.Max(0, p.Int(BehaviorParameters.Amount)));
+        Add(ComponentIds.GainAlchemyEnergy, (u, p) => u.Session.Hero.AlchemyEnergy += Math.Max(0, p.Int(BehaviorParameters.Amount)));
 
-        Add(BehaviorIds.DrinkWaterskin, (u, _) =>
+        Add(ComponentIds.DrinkWaterskin, (u, _) =>
         {
             var hero = u.Session.Hero;
             int perDrop = u.Session.DewHealing;
@@ -104,61 +193,60 @@ internal static class ItemBehaviors
             hero.Heal(drops * perDrop, u.Item.Def.Id);
         }, u => u.Item.Charges > 0 && u.Session.Hero.Hp < u.Session.Hero.MaxHp);
 
-        Add(BehaviorIds.LightTorch, LightTorch, u => u.Session.Database.Buffs.TryGet(BaseBuffIds.Light, out _));
+        Add(ComponentIds.LightTorch, LightTorch, u => u.Session.Database.Buffs.TryGet(BaseBuffIds.Light, out _));
 
-        Add(BehaviorIds.SteelHandgunReload, (u, _) =>
+        Add(ComponentIds.SteelHandgunReload, (u, _) =>
         {
             u.Session.Hero.ChangeHunger(-10);
             u.Session.Hero.ApplyBuff(BaseBuffIds.MindVision, 3);
         });
 
-        Add(BehaviorIds.ScrollRemoveCurse, ApplyRemoveCurse,
-            u => u.TargetItem != null);
+        Add(ComponentIds.ScrollRemoveCurse, ApplyRemoveCurse, u => u.TargetItem != null);
 
-        foreach (string action in new[] { BehaviorIds.StoneEnchantment, BehaviorIds.Stylus })
+        foreach (string action in new[] { ComponentIds.StoneEnchantment, ComponentIds.Stylus })
             Add(action, (u, _) => ApplyEnchantment(u, EnchantKind(u.TargetItem!)),
-                u => u.TargetItem is {} target && (action == BehaviorIds.Stylus ? target.Def.Category == ItemCategories.Armor
+                u => u.TargetItem is { } target && (action == ComponentIds.Stylus ? target.Def.Category == ItemCategories.Armor
                     : target.Def.Category is ItemCategories.Weapon or ItemCategories.Gun or ItemCategories.Armor or ItemCategories.Missile)
                     && Candidates(u, EnchantKind(target)).Length > 0);
 
-        Add(BehaviorIds.AugmentEquipment, ApplyAugmentEquipment,
+        Add(ComponentIds.AugmentEquipment, ApplyAugmentEquipment,
             u => u.TargetItem != null && u.ChoiceParam != null && IsValidAugmentChoice(u.TargetItem, u.ChoiceParam));
 
-        Add(BehaviorIds.DetectMagic, (u, _) =>
+        Add(ComponentIds.DetectMagic, (u, _) =>
         {
             u.TargetItem!.BlessedTypeKnown = true;
-            u.Session.Events.Publish(new FlareVisualEvent(u.Session.Hero.Position, 8, 18f, 0.3f, "#66CCFF"));
+            u.Session.PresentationEvents.Publish(new FlareVisualEvent(u.Session.Hero.Position, 8, 18f, 0.3f, "#66CCFF"));
         }, u => u.TargetItem != null && u.TargetItem != u.Item);
 
-        Add(BehaviorIds.StoneIntuition, ApplyStoneIntuition,
+        Add(ComponentIds.StoneIntuition, ApplyStoneIntuition,
             u => u.TargetItem is { IsIdentified: false } && u.TargetItem != u.Item && !string.IsNullOrWhiteSpace(u.ChoiceParam));
 
-        Add(BehaviorIds.ZapDamage, ApplyZapMagicMissile);
-        Add(BehaviorIds.ZapFire, ApplyZapFireblast);
-        Add(BehaviorIds.ZapFrost, ApplyZapFrost);
-        Add(BehaviorIds.ZapLightning, ApplyZapLightning);
-        Add(BehaviorIds.ZapBlast, ApplyZapBlastWave);
-        Add(BehaviorIds.ZapPrismatic, ApplyZapPrismatic);
-        Add(BehaviorIds.ZapRegrowth, ApplyZapRegrowth);
+        Add(ComponentIds.ZapDamage, ApplyZapMagicMissile);
+        Add(ComponentIds.ZapFire, ApplyZapFireblast);
+        Add(ComponentIds.ZapFrost, ApplyZapFrost);
+        Add(ComponentIds.ZapLightning, ApplyZapLightning);
+        Add(ComponentIds.ZapBlast, ApplyZapBlastWave);
+        Add(ComponentIds.ZapPrismatic, ApplyZapPrismatic);
+        Add(ComponentIds.ZapRegrowth, ApplyZapRegrowth);
 
-        Add(BehaviorIds.SplashBuff, ApplySplashBuff);
-        Add(BehaviorIds.ShatterBlob, (u, p) =>
+        Add(ComponentIds.SplashBuff, ApplySplashBuff);
+        Add(ComponentIds.ShatterBlob, (u, p) =>
         {
             var center = u.TargetPosition ?? u.Session.Hero.Position;
             string blobId = p.Text(BehaviorParameters.BlobId);
             int vol = Math.Max(4, p.Int(BehaviorParameters.Volume));
             u.Session.SeedBlob(blobId, center, vol);
         });
-        Add(BehaviorIds.SeedGas, (u, p) =>
+        Add(ComponentIds.SeedGas, (u, p) =>
         {
             var center = u.TargetPosition ?? u.Session.Hero.Position;
             u.Session.SeedBlob(BaseBlobIds.ToxicGas, center, p.Int(BehaviorParameters.Volume));
         });
-        Add(BehaviorIds.PurifyArea, ApplyPurifyArea);
-        Add(BehaviorIds.DragonsBreath, ApplyDragonsBreath);
+        Add(ComponentIds.PurifyArea, ApplyPurifyArea);
+        Add(ComponentIds.DragonsBreath, ApplyDragonsBreath);
 
-        Add(BehaviorIds.Explosion, ApplyExplosion);
-        Add(BehaviorIds.Blink, (u, _) =>
+        Add(ComponentIds.Explosion, ApplyExplosion);
+        Add(ComponentIds.Blink, (u, _) =>
         {
             var destination = u.TargetPosition!.Value;
             var map = u.Session.Map;
@@ -166,62 +254,62 @@ internal static class ItemBehaviors
             foreach (var cell in cells.Where(q => map.Contains(q) && map.IsPassable(q) && map.BlockingActorAt(q) == null).Take(1))
             {
                 Relocate(u.Session.Hero, cell);
-                u.Session.Events.Publish(new ItemVisualActionEvent(u.Session.Hero.Id, u.Item.Def.Id, "blink", cell, BaseSoundIds.Teleport));
+                u.Session.PresentationEvents.Publish(new ItemVisualActionEvent(u.Session.Hero.Id, u.Item.Def.Id, "blink", cell, BaseSoundIds.Teleport));
             }
         });
-        Add(BehaviorIds.Teleport, (u, _) =>
+        Add(ComponentIds.Teleport, (u, _) =>
         {
             Teleport(u.Session.Hero);
-            u.Session.Events.Publish(new ItemVisualActionEvent(u.Session.Hero.Id, u.Item.Def.Id, "teleport", u.Session.Hero.Position, BaseSoundIds.Teleport));
+            u.Session.PresentationEvents.Publish(new ItemVisualActionEvent(u.Session.Hero.Id, u.Item.Def.Id, "teleport", u.Session.Hero.Position, BaseSoundIds.Teleport));
         });
-        Add(BehaviorIds.PhaseShift, (u, _) =>
+        Add(ComponentIds.PhaseShift, (u, _) =>
         {
             if (u.TargetMob is { } mob)
             {
                 Teleport(mob);
-                u.Session.Events.Publish(new ItemVisualActionEvent(mob.Id, u.Item.Def.Id, "teleport", mob.Position, BaseSoundIds.Teleport));
+                u.Session.PresentationEvents.Publish(new ItemVisualActionEvent(mob.Id, u.Item.Def.Id, "teleport", mob.Position, BaseSoundIds.Teleport));
             }
         });
-        Add(BehaviorIds.MagicMapping, ApplyMagicMapping);
-        Add(BehaviorIds.ChargeGear, (u, _) =>
+        Add(ComponentIds.MagicMapping, ApplyMagicMapping);
+        Add(ComponentIds.ChargeGear, (u, _) =>
         {
             foreach (var item in u.Session.Hero.Inventory.Items.Where(i =>
                          i.Def.Category is ItemCategories.Wand or ItemCategories.Artifact || i.Def.Subcategory == ItemCategories.Wand))
                 if (item.Charges < item.MaxCharges) item.Charges++;
-            u.Session.Events.Publish(new SpellSpriteEvent(u.Session.Hero.Id, SpriteKeys.SpellCharge));
-            u.Session.Events.Publish(new ItemVisualActionEvent(u.Session.Hero.Id, u.Item.Def.Id, "charge", u.Session.Hero.Position, BaseSoundIds.Chargeup));
+            u.Session.PresentationEvents.Publish(new SpellSpriteEvent(u.Session.Hero.Id, SpriteKeys.SpellCharge));
+            u.Session.PresentationEvents.Publish(new ItemVisualActionEvent(u.Session.Hero.Id, u.Item.Def.Id, "charge", u.Session.Hero.Position, BaseSoundIds.Chargeup));
         });
-        Add(BehaviorIds.VisibleBuff, ApplyVisibleBuff);
-        Add(BehaviorIds.BlastVisible, ApplyPsionicBlast);
-        Add(BehaviorIds.Retribution, ApplyRetribution);
-        Add(BehaviorIds.Cleanse, (u, _) =>
+        Add(ComponentIds.VisibleBuff, ApplyVisibleBuff);
+        Add(ComponentIds.BlastVisible, ApplyPsionicBlast);
+        Add(ComponentIds.Retribution, ApplyRetribution);
+        Add(ComponentIds.Cleanse, (u, _) =>
         {
             u.Session.Hero.CleanseNegativeBuffs();
             if (u.Item.Def.Id == BaseItemIds.PotionPurity)
             {
                 u.Session.Hero.ApplyBuff(BaseBuffIds.GasImmunity);
-                u.Session.Events.Publish(new SpellSpriteEvent(u.Session.Hero.Id, SpriteKeys.SpellPurity));
+                u.Session.PresentationEvents.Publish(new SpellSpriteEvent(u.Session.Hero.Id, SpriteKeys.SpellPurity));
             }
-            u.Session.Events.Publish(new FlareVisualEvent(u.Session.Hero.Position, 10, 24f, 0.35f, "#FFFFFF"));
+            u.Session.PresentationEvents.Publish(new FlareVisualEvent(u.Session.Hero.Position, 10, 24f, 0.35f, "#FFFFFF"));
         });
-        Add(BehaviorIds.GainLevel, (u, _) =>
+        Add(ComponentIds.GainLevel, (u, _) =>
         {
             u.Session.Hero.GainExperience(u.Session.Hero.ExperienceToNextLevel);
-            u.Session.Events.Publish(new FlareVisualEvent(u.Session.Hero.Position, 12, 28f, 0.45f, "#FFE044"));
+            u.Session.PresentationEvents.Publish(new FlareVisualEvent(u.Session.Hero.Position, 12, 28f, 0.45f, "#FFE044"));
         });
-        Add(BehaviorIds.Divination, (u, _) =>
+        Add(ComponentIds.Divination, (u, _) =>
         {
             foreach (var item in u.Session.Hero.Inventory.Items.Where(i => !i.IsIdentified && i != u.Item).Take(4).ToArray())
                 u.Session.Identify(item);
         });
-        Add(BehaviorIds.Resin, (u, _) =>
+        Add(ComponentIds.Resin, (u, _) =>
         {
             u.TargetItem!.UpgradeLevel++;
-            u.Session.Events.Publish(new FlareVisualEvent(u.Session.Hero.Position, 10, 22f, 0.35f, "#66EEFF"));
+            u.Session.PresentationEvents.Publish(new FlareVisualEvent(u.Session.Hero.Position, 10, 22f, 0.35f, "#66EEFF"));
         }, u => u.TargetItem?.Def.Category == ItemCategories.Wand);
-        Add(BehaviorIds.Repair, (u, _) => u.TargetItem!.Durability = u.TargetItem.MaxDurability,
+        Add(ComponentIds.Repair, (u, _) => u.TargetItem!.Durability = u.TargetItem.MaxDurability,
             u => u.TargetItem is { } target && target.Durability < target.MaxDurability);
-        Add(BehaviorIds.CurseInfusion, (u, _) =>
+        Add(ComponentIds.CurseInfusion, (u, _) =>
         {
             var target = u.TargetItem!;
             target.BlessedType = BlessedType.Cursed;
@@ -229,9 +317,9 @@ internal static class ItemBehaviors
             target.UpgradeLevel++;
             var curses = CursePool(u);
             target.EnchantmentId = curses[u.Session.Random.NextInt(curses.Length)];
-            u.Session.Events.Publish(new ItemVisualActionEvent(u.Session.Hero.Id, u.Item.Def.Id, "curse", u.Session.Hero.Position, BaseSoundIds.Cursed));
+            u.Session.PresentationEvents.Publish(new ItemVisualActionEvent(u.Session.Hero.Id, u.Item.Def.Id, "curse", u.Session.Hero.Position, BaseSoundIds.Cursed));
         }, u => CursePool(u).Length > 0);
-        Add(BehaviorIds.Alchemize, (u, _) =>
+        Add(ComponentIds.Alchemize, (u, _) =>
         {
             var target = u.TargetItem!;
             if (target.Def.Category is ItemCategories.Potion or ItemCategories.Scroll)
@@ -239,17 +327,16 @@ internal static class ItemBehaviors
             u.Session.Hero.Inventory.Consume(target);
             u.Session.Hero.AlchemyEnergy++;
         }, HasLooseTarget);
-        Add(BehaviorIds.Transmute, (u, _) =>
+        Add(ComponentIds.Transmute, (u, _) =>
         {
             var options = Transmutations(u);
             var replacement = u.Session.CreateItem(options[u.Session.Random.NextInt(options.Length)]);
             var inventory = u.Session.Hero.Inventory;
             inventory.Consume(u.TargetItem!);
             inventory.Add(replacement);
-            u.Session.Events.Publish(new ItemVisualActionEvent(u.Session.Hero.Id, replacement.Def.Id, "transmute", u.Session.Hero.Position));
-        }, u => HasLooseTarget(u)
-            && Transmutations(u).Length > 0);
-        Add(BehaviorIds.Summon, (u, p) =>
+            u.Session.PresentationEvents.Publish(new ItemVisualActionEvent(u.Session.Hero.Id, replacement.Def.Id, "transmute", u.Session.Hero.Position));
+        }, u => HasLooseTarget(u) && Transmutations(u).Length > 0);
+        Add(ComponentIds.Summon, (u, p) =>
         {
             var center = u.TargetPosition ?? u.Session.Hero.Position;
             string mobId = p.Text(BehaviorParameters.MobId);
@@ -261,43 +348,43 @@ internal static class ItemBehaviors
                 creature.ApplyBuff(BaseBuffIds.Apparition);
             }
             if (mobId == BaseActorIds.MagicSheep)
-                u.Session.Events.Publish(new ItemVisualActionEvent(u.Session.Hero.Id, u.Item.Def.Id, "summon", center, BaseSoundIds.Sheep));
+                u.Session.PresentationEvents.Publish(new ItemVisualActionEvent(u.Session.Hero.Id, u.Item.Def.Id, "summon", center, BaseSoundIds.Sheep));
         });
-        Add(BehaviorIds.Flood, ApplyFlood);
-        Add(BehaviorIds.ChalicePrick, (u, _) =>
+        Add(ComponentIds.Flood, ApplyFlood);
+        Add(ComponentIds.ChalicePrick, (u, _) =>
         {
             int dmg = 5 + 3 * u.Item.UpgradeLevel * u.Item.UpgradeLevel;
             u.Session.Hero.Damage(dmg, u.Item.Def.Id);
-            u.Session.Events.Publish(new ItemVisualActionEvent(u.Session.Hero.Id, u.Item.Def.Id, ItemActionKinds.Operate, u.Session.Hero.Position, BaseSoundIds.Cursed));
+            u.Session.PresentationEvents.Publish(new ItemVisualActionEvent(u.Session.Hero.Id, u.Item.Def.Id, ItemActionKinds.Operate, u.Session.Hero.Position, BaseSoundIds.Cursed));
             if (u.Session.Hero.IsAlive)
             {
                 u.Item.UpgradeLevel++;
-                u.Session.Events.Publish(new FlareVisualEvent(u.Session.Hero.Position, 10, 22f, 0.35f, "#FF3344"));
+                u.Session.PresentationEvents.Publish(new FlareVisualEvent(u.Session.Hero.Position, 10, 22f, 0.35f, "#FF3344"));
             }
         }, u => u.Item.UpgradeLevel < 10 && u.Session.Hero.Hp > 5 + 3 * u.Item.UpgradeLevel * u.Item.UpgradeLevel);
-        Add(BehaviorIds.CloakStealth, (u, _) =>
+        Add(ComponentIds.CloakStealth, (u, _) =>
         {
             u.Session.Hero.ApplyBuff(BaseBuffIds.Invisibility);
-            u.Session.Events.Publish(new ItemVisualActionEvent(u.Session.Hero.Id, u.Item.Def.Id, ItemActionKinds.Operate, u.Session.Hero.Position, BaseSoundIds.Meld));
+            u.Session.PresentationEvents.Publish(new ItemVisualActionEvent(u.Session.Hero.Id, u.Item.Def.Id, ItemActionKinds.Operate, u.Session.Hero.Position, BaseSoundIds.Meld));
         });
-        Add(BehaviorIds.HornEat, (u, p) =>
+        Add(ComponentIds.HornEat, (u, p) =>
         {
             u.Session.Hero.ChangeHunger(p.Number(BehaviorParameters.Amount));
-            u.Session.Events.Publish(new SpellSpriteEvent(u.Session.Hero.Id, SpriteKeys.SpellFood));
-            u.Session.Events.Publish(new ItemVisualActionEvent(u.Session.Hero.Id, u.Item.Def.Id, "eat", u.Session.Hero.Position, BaseSoundIds.Eat));
+            u.Session.PresentationEvents.Publish(new SpellSpriteEvent(u.Session.Hero.Id, SpriteKeys.SpellFood));
+            u.Session.PresentationEvents.Publish(new ItemVisualActionEvent(u.Session.Hero.Id, u.Item.Def.Id, "eat", u.Session.Hero.Position, BaseSoundIds.Eat));
         });
-        Add(BehaviorIds.ChainsPull, ApplyChainsPull, CanChainsPull);
-        Add(BehaviorIds.Foresight, ApplyForesight);
-        Add(BehaviorIds.SandalsGrowth, (u, p) =>
+        Add(ComponentIds.ChainsPull, ApplyChainsPull, CanChainsPull);
+        Add(ComponentIds.Foresight, ApplyForesight);
+        Add(ComponentIds.SandalsGrowth, (u, p) =>
         {
             foreach (var pos in u.Session.Hero.Position.Neighbors8())
                 if (u.Session.Map.Contains(pos) && u.Session.Map[pos] == TerrainType.Floor) u.Session.Map[pos] = TerrainType.Grass;
             u.Session.Hero.ApplyBuff(p.Text(BehaviorParameters.BuffId));
-            u.Session.Events.Publish(new ItemVisualActionEvent(u.Session.Hero.Id, u.Item.Def.Id, "plant", u.Session.Hero.Position, BaseSoundIds.Plant));
+            u.Session.PresentationEvents.Publish(new ItemVisualActionEvent(u.Session.Hero.Id, u.Item.Def.Id, "plant", u.Session.Hero.Position, BaseSoundIds.Plant));
         });
-        Add(BehaviorIds.MysteryMeatEffect, ApplyMysteryMeat);
-        Add(BehaviorIds.CarpaccioEffect, ApplyCarpaccio);
-        Add(BehaviorIds.ThrowDamage, ApplyThrowDamage, u => u.TargetMob != null);
+        Add(ComponentIds.MysteryMeatEffect, ApplyMysteryMeat);
+        Add(ComponentIds.CarpaccioEffect, ApplyCarpaccio);
+        Add(ComponentIds.ThrowDamage, ApplyThrowDamage, u => u.TargetMob != null);
     }
 
     private static void ApplyHealHp(ItemUse u, JsonElement p)
@@ -309,7 +396,7 @@ internal static class ItemBehaviors
             foreach (var buff in hero.Buffs.Where(b =>
                          b.Def.Id is BaseBuffIds.Poison or BaseBuffIds.Bleeding or BaseBuffIds.Cripple or BaseBuffIds.Ooze).ToArray())
                 buff.Detach();
-            u.Session.Events.Publish(new SplashVisualEvent(hero.Position, "#FF5566", 10));
+            u.Session.PresentationEvents.Publish(new SplashVisualEvent(hero.Position, "#FF5566", 10));
         }
     }
 
@@ -326,7 +413,7 @@ internal static class ItemBehaviors
             _ => null
         };
         if (spellKey != null)
-            u.Session.Events.Publish(new SpellSpriteEvent(u.Session.Hero.Id, spellKey));
+            u.Session.PresentationEvents.Publish(new SpellSpriteEvent(u.Session.Hero.Id, spellKey));
     }
 
     private static void ApplyRemoveCurse(ItemUse u, JsonElement _)
@@ -337,8 +424,8 @@ internal static class ItemBehaviors
         target.BlessedTypeKnown = true;
         if (target.EnchantmentId is { } id && u.Session.Database.Enchantments.TryGet(id, out var enchant) && enchant.IsCurse)
             target.EnchantmentId = null;
-        u.Session.Events.Publish(new FlareVisualEvent(hero.Position, 14, 30f, 0.45f, "#FFFFFF"));
-        u.Session.Events.Publish(new ItemVisualActionEvent(hero.Id, u.Item.Def.Id, "cleanse", hero.Position));
+        u.Session.PresentationEvents.Publish(new FlareVisualEvent(hero.Position, 14, 30f, 0.45f, "#FFFFFF"));
+        u.Session.PresentationEvents.Publish(new ItemVisualActionEvent(hero.Id, u.Item.Def.Id, "cleanse", hero.Position));
     }
 
     private static void ApplyEnchantment(ItemUse u, string kind)
@@ -348,8 +435,8 @@ internal static class ItemBehaviors
             ? u.ChoiceParam!
             : pool[u.Session.Random.NextInt(pool.Length)];
         u.TargetItem!.EnchantmentId = chosen;
-        u.Session.Events.Publish(new FlareVisualEvent(u.Session.Hero.Position, 10, 24f, 0.4f, "#88DDFF"));
-        u.Session.Events.Publish(new ItemVisualActionEvent(u.Session.Hero.Id, u.Item.Def.Id, "enchant", u.Session.Hero.Position,
+        u.Session.PresentationEvents.Publish(new FlareVisualEvent(u.Session.Hero.Position, 10, 24f, 0.4f, "#88DDFF"));
+        u.Session.PresentationEvents.Publish(new ItemVisualActionEvent(u.Session.Hero.Id, u.Item.Def.Id, "enchant", u.Session.Hero.Position,
             u.Item.Def.Id == BaseItemIds.Stylus ? BaseSoundIds.Burning : null));
     }
 
@@ -359,8 +446,8 @@ internal static class ItemBehaviors
     private static void ApplyAugmentEquipment(ItemUse u, JsonElement _)
     {
         u.TargetItem!.Augment = u.ChoiceParam;
-        u.Session.Events.Publish(new FlareVisualEvent(u.Session.Hero.Position, 8, 20f, 0.35f, "#FFCC66"));
-        u.Session.Events.Publish(new ItemVisualActionEvent(u.Session.Hero.Id, u.Item.Def.Id, "enchant", u.Session.Hero.Position));
+        u.Session.PresentationEvents.Publish(new FlareVisualEvent(u.Session.Hero.Position, 8, 20f, 0.35f, "#FFCC66"));
+        u.Session.PresentationEvents.Publish(new ItemVisualActionEvent(u.Session.Hero.Id, u.Item.Def.Id, "enchant", u.Session.Hero.Position));
     }
 
     private static void ApplyStoneIntuition(ItemUse u, JsonElement _)
@@ -369,7 +456,7 @@ internal static class ItemBehaviors
         if (string.Equals(target.Def.Id, u.ChoiceParam, StringComparison.Ordinal))
         {
             u.Session.Identify(target);
-            u.Session.Events.Publish(new FlareVisualEvent(u.Session.Hero.Position, 10, 22f, 0.35f, "#88FF88"));
+            u.Session.PresentationEvents.Publish(new FlareVisualEvent(u.Session.Hero.Position, 10, 22f, 0.35f, "#88FF88"));
         }
     }
 
@@ -387,7 +474,7 @@ internal static class ItemBehaviors
         var (_, bonusLvl) = ParseZapChoice(u.ChoiceParam);
         var hero = u.Session.Hero;
         var end = u.TargetPosition ?? hero.Position;
-        u.Session.Events.Publish(new BeamVisualEvent(hero.Id, hero.Position, end, "magic_missile", "#77CCFF"));
+        u.Session.PresentationEvents.Publish(new BeamVisualEvent(hero.Id, hero.Position, end, "magic_missile", "#77CCFF"));
         u.TargetMob?.Damage(p.Int(BehaviorParameters.Amount) + u.Item.UpgradeLevel * 2 + bonusLvl * 2, "wand", hero);
         if (u.Session.Database.Buffs.TryGet(BaseBuffIds.MagicCharge, out _))
             hero.ApplyBuff(BaseBuffIds.MagicCharge, 15);
@@ -401,7 +488,7 @@ internal static class ItemBehaviors
         float dist = 4f + spent * 2f;
         float deg = 30f + spent * 20f;
         var cone = new ConeAOE(u.Session.Map, hero.Position, target, dist, deg, BallisticaFlags.MagicBolt);
-        u.Session.Events.Publish(new ConeVisualEvent(hero.Id, hero.Position, target, cone.Cells, "fireblast"));
+        u.Session.PresentationEvents.Publish(new ConeVisualEvent(hero.Id, hero.Position, target, cone.Cells, "fireblast"));
 
         int lvl = u.Item.UpgradeLevel + bonusLvl;
         int baseDmg = p.Int(BehaviorParameters.Amount) * spent + lvl * spent;
@@ -427,8 +514,8 @@ internal static class ItemBehaviors
         var (_, bonusLvl) = ParseZapChoice(u.ChoiceParam);
         var hero = u.Session.Hero;
         var end = u.TargetPosition ?? hero.Position;
-        u.Session.Events.Publish(new BeamVisualEvent(hero.Id, hero.Position, end, "magic_missile", "#77EEFF"));
-        u.Session.Events.Publish(new SplashVisualEvent(end, "#88EEFF", 8));
+        u.Session.PresentationEvents.Publish(new BeamVisualEvent(hero.Id, hero.Position, end, "magic_missile", "#77EEFF"));
+        u.Session.PresentationEvents.Publish(new SplashVisualEvent(end, "#88EEFF", 8));
 
         if (u.TargetMob is { IsAlive: true } mob)
         {
@@ -478,7 +565,7 @@ internal static class ItemBehaviors
             }
         }
 
-        u.Session.Events.Publish(new LightningArcsEvent(hero.Id, arcs));
+        u.Session.PresentationEvents.Publish(new LightningArcsEvent(hero.Id, arcs));
         int lvl = u.Item.UpgradeLevel + bonusLvl;
         int baseDmg = p.Int(BehaviorParameters.Amount) + lvl * 2 + 2;
         if (hero.Position.ChebyshevDistance(start) <= 1)
@@ -496,12 +583,11 @@ internal static class ItemBehaviors
         var (_, bonusLvl) = ParseZapChoice(u.ChoiceParam);
         var hero = u.Session.Hero;
         var center = u.TargetPosition ?? hero.Position;
-        u.Session.Events.Publish(new ExplosionVisualEvent(center, 1, "blast_wave"));
+        u.Session.PresentationEvents.Publish(new ExplosionVisualEvent(center, 1, "blast_wave"));
 
         int baseDmg = p.Int(BehaviorParameters.Amount) + (u.Item.UpgradeLevel + bonusLvl) * 2;
         int knockDist = Math.Clamp(2 + (u.Item.UpgradeLevel + bonusLvl) / 2, 2, 5);
 
-        // Push impacted target along wand ray; push adjacent targets radially outward.
         if (u.TargetMob is { IsAlive: true } directMob)
         {
             directMob.Damage(baseDmg, "blast", hero);
@@ -527,7 +613,7 @@ internal static class ItemBehaviors
         var hero = u.Session.Hero;
         var target = u.TargetPosition ?? hero.Position;
         var ray = new Ballistica(u.Session.Map, hero.Position, target, BallisticaFlags.MagicBolt);
-        u.Session.Events.Publish(new BeamVisualEvent(hero.Id, hero.Position, ray.CollisionPos, "light_ray", "#FFFFBB"));
+        u.Session.PresentationEvents.Publish(new BeamVisualEvent(hero.Id, hero.Position, ray.CollisionPos, "light_ray", "#FFFFBB"));
 
         RevealArea(u.Session, ray.SubPath(0, ray.Dist).SelectMany(c => c.Neighbors8().Prepend(c)).Distinct());
 
@@ -542,14 +628,14 @@ internal static class ItemBehaviors
         }
     }
 
-    private static void ApplyZapRegrowth(ItemUse u, JsonElement parameters)
+    private static void ApplyZapRegrowth(ItemUse u, JsonElement config)
     {
         var (_, bonusLvl) = ParseZapChoice(u.ChoiceParam);
         var hero = u.Session.Hero;
         var target = u.TargetPosition ?? hero.Position;
         float dist = 4f + u.Item.UpgradeLevel + bonusLvl;
         var cone = new ConeAOE(u.Session.Map, hero.Position, target, dist, 50f, BallisticaFlags.MagicBolt);
-        u.Session.Events.Publish(new ConeVisualEvent(hero.Id, hero.Position, target, cone.Cells, "regrowth"));
+        u.Session.PresentationEvents.Publish(new ConeVisualEvent(hero.Id, hero.Position, target, cone.Cells, "regrowth"));
 
         foreach (var cell in cone.Cells)
         {
@@ -558,7 +644,7 @@ internal static class ItemBehaviors
             if (u.Session.Map.BlockingActorAt(cell) is Mob { IsAlive: true } mob && u.Session.Database.Buffs.TryGet(BaseBuffIds.Roots, out _))
                 mob.ApplyBuff(BaseBuffIds.Roots, 4 + bonusLvl);
         }
-        u.Session.Events.Publish(new ItemVisualActionEvent(hero.Id, u.Item.Def.Id, "plant", target, BaseSoundIds.Plant));
+        u.Session.PresentationEvents.Publish(new ItemVisualActionEvent(hero.Id, u.Item.Def.Id, "plant", target, BaseSoundIds.Plant));
     }
 
     private static void ApplySplashBuff(ItemUse use, JsonElement p)
@@ -566,32 +652,16 @@ internal static class ItemBehaviors
         var center = use.TargetPosition ?? use.Session.Hero.Position;
         string id = use.Item.Def.Id;
 
-        if (id == BaseItemIds.PotionLiquidFlame)
-        {
-            use.Session.SeedBlob(BaseBlobIds.Fire, center, 6);
-            return;
-        }
+        if (id == BaseItemIds.PotionLiquidFlame) { use.Session.SeedBlob(BaseBlobIds.Fire, center, 6); return; }
         if (id == BaseItemIds.PotionFrost)
         {
             foreach (var q in center.Neighbors8().Prepend(center).Where(use.Session.Map.Contains))
                 use.Session.SeedBlob(BaseBlobIds.Freezing, q, 6);
             return;
         }
-        if (id == BaseItemIds.PotionParalyticGas)
-        {
-            use.Session.SeedBlob(BaseBlobIds.ParalyticGas, center, 25);
-            return;
-        }
-        if (id == BaseItemIds.BlizzardBrew)
-        {
-            use.Session.SeedBlob(BaseBlobIds.Blizzard, center, 24);
-            return;
-        }
-        if (id == BaseItemIds.InfernalBrew)
-        {
-            use.Session.SeedBlob(BaseBlobIds.Inferno, center, 24);
-            return;
-        }
+        if (id == BaseItemIds.PotionParalyticGas) { use.Session.SeedBlob(BaseBlobIds.ParalyticGas, center, 25); return; }
+        if (id == BaseItemIds.BlizzardBrew) { use.Session.SeedBlob(BaseBlobIds.Blizzard, center, 24); return; }
+        if (id == BaseItemIds.InfernalBrew) { use.Session.SeedBlob(BaseBlobIds.Inferno, center, 24); return; }
 
         Splash(use, p.Text(BehaviorParameters.BuffId), p.Int(BehaviorParameters.Radius));
     }
@@ -608,7 +678,7 @@ internal static class ItemBehaviors
                 foreach (var blob in use.Session.ActiveBlobs)
                     blob.Clear(q);
             }
-        use.Session.Events.Publish(new SplashVisualEvent(center, "#FFFFFF", 12));
+        use.Session.PresentationEvents.Publish(new SplashVisualEvent(center, "#FFFFFF", 12));
     }
 
     private static void ApplyDragonsBreath(ItemUse use, JsonElement _)
@@ -617,7 +687,7 @@ internal static class ItemBehaviors
         var nearest = VisibleEnemies(use).OrderBy(m => m.Position.EuclideanDistanceSquared(hero.Position)).FirstOrDefault();
         var aim = nearest?.Position ?? new GridPoint(hero.Position.X + 1, hero.Position.Y);
         var cone = new ConeAOE(use.Session.Map, hero.Position, aim, 5.5f, 60f, BallisticaFlags.MagicBolt);
-        use.Session.Events.Publish(new ConeVisualEvent(hero.Id, hero.Position, aim, cone.Cells, "dragons_breath"));
+        use.Session.PresentationEvents.Publish(new ConeVisualEvent(hero.Id, hero.Position, aim, cone.Cells, "dragons_breath"));
         foreach (var cell in cone.Cells)
         {
             use.Session.SeedBlob(BaseBlobIds.Fire, cell, 5);
@@ -645,10 +715,9 @@ internal static class ItemBehaviors
         AreaDamage(use, p, "blast");
         if (use.Session.Hero.Position.ChebyshevDistance(center) <= 1)
             use.Session.Hero.Damage(p.Int(BehaviorParameters.Amount), "blast");
-        use.Session.Events.Publish(new ExplosionVisualEvent(center, 1, "blast_wave"));
+        use.Session.PresentationEvents.Publish(new ExplosionVisualEvent(center, 1, "blast_wave"));
     }
 
-    /// <summary>探测范围内的秘密全部显形。全图卷轴只为视野内的新发现播放声光，定向探测则覆盖整条路径。</summary>
     private static void RevealArea(GameSession session, IEnumerable<GridPoint> cells, bool visibleOnly = false)
     {
         var map = session.Map;
@@ -660,14 +729,14 @@ internal static class ItemBehaviors
             if (map.RevealSecret(pos) && (!visibleOnly || session.Hero.FieldOfView.Contains(pos)))
                 noticed.Add(pos);
         }
-        if (noticed.Count > 0) session.Events.Publish(new SecretsRevealedEvent(noticed));
+        if (noticed.Count > 0) session.GameplayEvents.Publish(new SecretsRevealedEvent(noticed));
     }
 
     private static void ApplyMagicMapping(ItemUse u, JsonElement _)
     {
         var map = u.Session.Map;
         RevealArea(u.Session, new GridRect(0, 0, map.Width, map.Height).Points(), visibleOnly: true);
-        u.Session.Events.Publish(new SpellSpriteEvent(u.Session.Hero.Id, SpriteKeys.SpellMap));
+        u.Session.PresentationEvents.Publish(new SpellSpriteEvent(u.Session.Hero.Id, SpriteKeys.SpellMap));
     }
 
     private static void ApplyVisibleBuff(ItemUse u, JsonElement p)
@@ -679,7 +748,7 @@ internal static class ItemBehaviors
             u.Session.Hero.ApplyBuff(targetBuff, 5);
             foreach (var mob in VisibleEnemies(u))
                 mob.ApplyBuff(targetBuff, 5);
-            u.Session.Events.Publish(new ItemVisualActionEvent(u.Session.Hero.Id, u.Item.Def.Id, "lullaby", u.Session.Hero.Position, BaseSoundIds.Lullaby));
+            u.Session.PresentationEvents.Publish(new ItemVisualActionEvent(u.Session.Hero.Id, u.Item.Def.Id, "lullaby", u.Session.Hero.Position, BaseSoundIds.Lullaby));
             return;
         }
 
@@ -687,19 +756,16 @@ internal static class ItemBehaviors
             mob.ApplyBuff(buffId);
 
         if (u.Item.Def.Id == BaseItemIds.ScrollTerror)
-            u.Session.Events.Publish(new FlareVisualEvent(u.Session.Hero.Position, 14, 34f, 0.45f, "#FF4433"));
+            u.Session.PresentationEvents.Publish(new FlareVisualEvent(u.Session.Hero.Position, 14, 34f, 0.45f, "#FF4433"));
     }
 
-    /// <summary>复仇先锁定视野内的目标，再按英雄失血比例结算伤害，避免致盲改变后续目标。</summary>
-    /// <param name="u">本次阅读卷轴的上下文。</param>
-    /// <param name="_">此行为无额外参数。</param>
     private static void ApplyRetribution(ItemUse u, JsonElement _)
     {
         var hero = u.Session.Hero;
         float power = Math.Min(4f, 4.45f * ((hero.MaxHp - hero.Hp) / (float)hero.MaxHp));
         var targets = u.Session.Mobs.Where(m => m.IsAlive && hero.FieldOfView.Contains(m.Position)).ToArray();
-        u.Session.Events.Publish(new GameMessageEvent("items.scroll_retribution.blast"));
-        u.Session.Events.Publish(new ScreenFlashEvent("#FFFFFF", 0.30f));
+        u.Session.PresentationEvents.Publish(new GameMessageEvent("items.scroll_retribution.blast"));
+        u.Session.PresentationEvents.Publish(new ScreenFlashEvent("#FFFFFF", 0.30f));
         foreach (var mob in targets)
         {
             int damage = (int)MathF.Floor(mob.MaxHp / 10f + mob.Hp * power * 0.225f + 0.5f);
@@ -714,7 +780,7 @@ internal static class ItemBehaviors
     {
         var hero = u.Session.Hero;
         var enemies = VisibleEnemies(u);
-        u.Session.Events.Publish(new ScreenFlashEvent("#FFFFFF", 0.30f));
+        u.Session.PresentationEvents.Publish(new ScreenFlashEvent("#FFFFFF", 0.30f));
 
         int baseDmg = Math.Max(p.Int(BehaviorParameters.Amount), 20 + u.Session.Map.Depth * 4);
         int hitCount = enemies.Length;
@@ -750,7 +816,7 @@ internal static class ItemBehaviors
                 }
             }
         }
-        u.Session.Events.Publish(new SplashVisualEvent(center, "#44AAFF", 12));
+        u.Session.PresentationEvents.Publish(new SplashVisualEvent(center, "#44AAFF", 12));
     }
 
     private static bool CanChainsPull(ItemUse u)
@@ -771,7 +837,7 @@ internal static class ItemBehaviors
             var cell = hero.Position.Neighbors8().First(q => u.Session.Map.Contains(q) && u.Session.Map.IsPassable(q) && u.Session.Map.BlockingActorAt(q) == null);
             var mobFrom = mob.Position;
             Relocate(mob, cell);
-            u.Session.Events.Publish(new ChainsVisualEvent(hero.Id, hero.Position, mobFrom, PullTarget: true));
+            u.Session.PresentationEvents.Publish(new ChainsVisualEvent(hero.Id, hero.Position, mobFrom, PullTarget: true));
         }
         else
         {
@@ -780,7 +846,7 @@ internal static class ItemBehaviors
             if (!u.Session.Map.IsPassable(dest) || u.Session.Map.BlockingActorAt(dest) != null)
                 dest = u.TargetPosition!.Value;
             Relocate(hero, dest);
-            u.Session.Events.Publish(new ChainsVisualEvent(hero.Id, heroFrom, dest, PullTarget: false));
+            u.Session.PresentationEvents.Publish(new ChainsVisualEvent(hero.Id, heroFrom, dest, PullTarget: false));
         }
     }
 
@@ -792,10 +858,10 @@ internal static class ItemBehaviors
         var revealed = new GridRect(center.X - radius, center.Y - radius, 2 * radius + 1, 2 * radius + 1)
             .Points().Where(map.Contains).ToArray();
         RevealArea(u.Session, revealed);
-        u.Session.Events.Publish(new ConeVisualEvent(u.Session.Hero.Id, center, center, revealed, "scan"));
+        u.Session.PresentationEvents.Publish(new ConeVisualEvent(u.Session.Hero.Id, center, center, revealed, "scan"));
     }
 
-    private static void ApplyMysteryMeat(ItemUse u, JsonElement parameters)
+    private static void ApplyMysteryMeat(ItemUse u, JsonElement config)
     {
         var hero = u.Session.Hero;
         switch (u.Session.Random.NextInt(4))
@@ -817,9 +883,7 @@ internal static class ItemBehaviors
         {
             case 0: hero.ApplyBuff(BaseBuffIds.Invisibility, 8); break;
             case 1: hero.ApplyBuff(BaseBuffIds.Barkskin, 8); break;
-            case 2:
-                hero.CleanseNegativeBuffs();
-                break;
+            case 2: hero.CleanseNegativeBuffs(); break;
             default: hero.Heal(Math.Max(1, hero.MaxHp / 4), u.Item.Def.Id); break;
         }
     }
@@ -846,7 +910,7 @@ internal static class ItemBehaviors
         mob.AlertOnAttack(hero);
         if (!surprise && (accuracy + evasion <= 0 || !session.Random.Chance(accuracy / (accuracy + evasion))))
         {
-            session.Events.Publish(new CombatEvent(hero.Id, mob.Id, false, false, 0, "combat.miss", "throw"));
+            session.GameplayEvents.Publish(new CombatEvent(hero.Id, mob.Id, false, false, 0, "combat.miss", "throw"));
             return;
         }
 
@@ -878,9 +942,6 @@ internal static class ItemBehaviors
     private static bool HasLooseTarget(ItemUse use) => use.TargetItem is { Bag: null } item && item != use.Item
         && use.Session.Hero.Inventory.EquippedSlotOf(item) == null;
 
-    /// <summary>仅保留消耗目标后确实能入包的候选，预览不分配正式实例编号或消耗随机数。</summary>
-    /// <param name="use">当前物品使用上下文。</param>
-    /// <returns>按定义编号排序的可入包结果。</returns>
     private static string[] Transmutations(ItemUse use) => use.Session.Database.Items
         .Where(d => d.Category == use.TargetItem!.Def.Category && d.Subcategory == use.TargetItem.Def.Subcategory && d.Id != use.TargetItem.Def.Id)
         .Where(d => !d.IsDeveloper && d.Bag == null && use.Session.Hero.Inventory.CanAdd(
@@ -924,7 +985,7 @@ internal static class ItemBehaviors
         if (actor.Session.Map.TryMoveActor(actor, pos))
         {
             actor.OnTerrain(actor.Session.Map[pos]);
-            actor.Session.Events.Publish(new EntityMovedEvent(actor.Id, from, pos));
+            actor.Session.GameplayEvents.Publish(new MoveEvent(actor.Id, from, pos));
         }
     }
 
@@ -939,7 +1000,7 @@ internal static class ItemBehaviors
             mob.Damage(p.Int(BehaviorParameters.Amount) + use.Item.UpgradeLevel, kind, use.Session.Hero);
     }
 
-    private static void LightTorch(ItemUse u, JsonElement p)
+    private static void LightTorch(ItemUse u, JsonElement _)
     {
         var hero = u.Session.Hero;
         void Remove(string id) => hero.Buffs.FirstOrDefault(b => b.Def.Id == id)?.Detach();
@@ -953,7 +1014,7 @@ internal static class ItemBehaviors
         double multiplier = u.Item.BlessedType switch
         { BlessedType.Divine => 2, BlessedType.Blessed => 1.4, BlessedType.Cursed => 0.8, _ => 1 };
         int granted = (int)Math.Round((duration > 0 ? duration : 250) * multiplier);
-        if (hero.Buffs.FirstOrDefault(b => b.Def.Id == BaseBuffIds.Light) is {} existing)
+        if (hero.Buffs.FirstOrDefault(b => b.Def.Id == BaseBuffIds.Light) is { } existing)
             granted = Math.Max(existing.Remaining, granted);
         hero.ApplyBuff(BaseBuffIds.Light, granted);
         if (u.Item.BlessedType is BlessedType.Blessed or BlessedType.Divine && u.Session.Random.Chance(0.20))
@@ -961,14 +1022,5 @@ internal static class ItemBehaviors
             Remove(BaseBuffIds.Blindness);
             hero.ApplyBuff(BaseBuffIds.MindVision);
         }
-    }
-}
-
-internal sealed class OpenAlchemyPot : IFacilityBehavior
-{
-    public void OnInteract(Character actor, FacilityInstance facility, JsonElement parameters)
-    {
-        if (actor is Hero hero)
-            hero.Session.Events.Publish(new AlchemyPotOpenedEvent(facility.Position, hero.AlchemyEnergy));
     }
 }

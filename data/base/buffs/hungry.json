@@ -1,8 +1,10 @@
 {
   "id": "base:hungry",
-  "name_key": "buffs.hungry.name",
-  "description_key": "buffs.hungry.description",
-  "default_duration": -1,
-  "is_negative": true,
-  "icon_key": "base:hungry"
+  "description": {
+    "name_key": "buffs.hungry.name",
+    "description_key": "buffs.hungry.description",
+    "icon_key": "base:hungry",
+    "is_negative": true,
+    "default_duration": -1
+  }
 }

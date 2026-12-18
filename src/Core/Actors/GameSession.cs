@@ -1,7 +1,7 @@
-using HelveticRolls.Core.Behaviors;
 using HelveticRolls.Core.Combat;
 using HelveticRolls.Core.Commands;
 using HelveticRolls.Core.Common;
+using HelveticRolls.Core.Components;
 using HelveticRolls.Core.Data;
 using HelveticRolls.Core.Events;
 using HelveticRolls.Core.Items;
@@ -39,9 +39,10 @@ public sealed partial class GameSession : IDisposable
     public RunIdentificationState IdentificationState { get; }
     public GameDatabase Database { get; }
     public ILocalizationService Localization { get; }
-    public IBehaviorRegistry Behaviors { get; }
+    public IComponentRegistry Components { get; }
     public IRandomSource Random { get; }
-    public IEventBus Events { get; }
+    public IGameplayEventBus GameplayEvents { get; }
+    public IPresentationEventBus PresentationEvents { get; }
     public TurnScheduler Scheduler { get; }
     public CombatResolver Combat { get; }
     public Hero Hero { get; private set; } = null!;
@@ -68,24 +69,57 @@ public sealed partial class GameSession : IDisposable
     public SessionState State { get; private set; }
     public long Actions { get; private set; }
     public bool HasPendingWorldTurns => State == SessionState.Playing && Scheduler.HasPendingWorldTurns;
-    public IScriptHookDispatcher ScriptHooks { get; }
+    public ModScriptHost? ScriptHost { get; }
     internal ScriptEntityRegistry ScriptEntities { get; } = new();
 
+    internal Character? FindCharacter(string id)
+    {
+        if (Hero != null && Hero.Id == id) return Hero;
+        return _floor?.Mobs.FirstOrDefault(m => m.Id == id);
+    }
+
+    internal ComponentHost? FindComponentHost(string entityId)
+    {
+        if (string.IsNullOrEmpty(entityId)) return null;
+        if (Hero != null)
+        {
+            if (Hero.Id == entityId) return Hero.Components;
+            if (Hero.Inventory.Find(entityId) is { } held) return held.Components;
+            if (Hero.Buffs.FirstOrDefault(b => b.Id == entityId) is { } heroBuff) return heroBuff.Components;
+        }
+        if (_floor != null)
+        {
+            var mob = _floor.Mobs.FirstOrDefault(m => m.Id == entityId);
+            if (mob != null) return mob.Components;
+            foreach (var m in _floor.Mobs)
+                if (m.Buffs.FirstOrDefault(b => b.Id == entityId) is { } mobBuff)
+                    return mobBuff.Components;
+            var fac = Map.Facilities.FirstOrDefault(f => f.Id == entityId);
+            if (fac != null) return fac.Components;
+            if (_ground.TryGetValue(entityId, out var groundItem)
+                && Map.GroundItems.Any(g => g.ItemInstanceId == entityId))
+                return groundItem.Components;
+        }
+        return null;
+    }
+
     public GameSession(LoadedGameData data, long seed, string heroId = BaseActorIds.Warrior, string regionId = BaseRegionIds.Sewers,
-        IBehaviorRegistry? behaviors = null, IEventBus? events = null, LevelGeneratorRegistry? generators = null,
-        ScriptSandboxOptions? sandbox = null, bool isDeveloperMode = false)
-        : this(data.Database, data.Localization, seed, heroId, regionId, behaviors, events, generators,
-            data.ScriptFiles.Count == 0 ? null : new ModScriptHost(data, sandbox), isDeveloperMode) { }
+        IGameplayEventBus? gameplayEvents = null, IPresentationEventBus? presentationEvents = null,
+        LevelGeneratorRegistry? generators = null, ScriptSandboxOptions? sandbox = null, bool isDeveloperMode = false,
+        IComponentRegistry? components = null)
+        : this(data.Database, data.Localization, seed, heroId, regionId, gameplayEvents, presentationEvents, generators,
+            data.ScriptFiles.Count == 0 ? null : new ModScriptHost(data, sandbox), isDeveloperMode, components) { }
 
     public GameSession(GameDatabase database, ILocalizationService localization, long seed,
-        string heroId = BaseActorIds.Warrior, string regionId = BaseRegionIds.Sewers, IBehaviorRegistry? behaviors = null,
-        IEventBus? events = null, LevelGeneratorRegistry? generators = null, IScriptHookDispatcher? scriptHooks = null,
-        bool isDeveloperMode = false)
-        : this(restoreMode: false, database, localization, seed, regionId, behaviors, events, generators, scriptHooks, isDeveloperMode)
+        string heroId = BaseActorIds.Warrior, string regionId = BaseRegionIds.Sewers,
+        IGameplayEventBus? gameplayEvents = null, IPresentationEventBus? presentationEvents = null,
+        LevelGeneratorRegistry? generators = null, ModScriptHost? scriptHost = null,
+        bool isDeveloperMode = false, IComponentRegistry? components = null)
+        : this(restoreMode: false, database, localization, seed, regionId, gameplayEvents, presentationEvents, generators, scriptHost, isDeveloperMode, components)
     {
         try
         {
-            if (ScriptHooks is ModScriptHost host) host.Attach(this);
+            ScriptHost?.Attach(this);
             Hero = new(this, database.Heroes[heroId]);
             if (IsDeveloperMode) GrantDeveloperTools();
             if (!EnterFloor(Region.MinDepth, descending: true))
@@ -101,7 +135,8 @@ public sealed partial class GameSession : IDisposable
     }
 
     private GameSession(bool restoreMode, GameDatabase database, ILocalizationService localization, long seed, string regionId,
-        IBehaviorRegistry? behaviors, IEventBus? events, LevelGeneratorRegistry? generators, IScriptHookDispatcher? scriptHooks, bool isDeveloperMode)
+        IGameplayEventBus? gameplayEvents, IPresentationEventBus? presentationEvents,
+        LevelGeneratorRegistry? generators, ModScriptHost? scriptHost, bool isDeveloperMode, IComponentRegistry? components = null)
     {
         _ = restoreMode;
         IsDeveloperMode = isDeveloperMode;
@@ -110,12 +145,13 @@ public sealed partial class GameSession : IDisposable
         Localization = localization;
         _seed = seed;
         _generators = generators ?? new();
-        // 调用方可复用原生行为表；每个脚本会话的覆盖只写入自己的表，避免闭包串到另一局。
-        Behaviors = behaviors != null && scriptHooks is ModScriptHost ? new BehaviorRegistry(behaviors)
-            : behaviors ?? BehaviorRegistry.CreateDefault();
-        Events = events ?? new EventBus();
-        Scheduler = new(Events);
-        ScriptHooks = scriptHooks ?? NullScriptHookDispatcher.Instance;
+        // 调用方可复用原生组件表；每个脚本会话的覆盖只写入自己的表，避免闭包串到另一局。
+        Components = components != null && scriptHost != null ? new ComponentRegistry(components)
+            : components ?? ComponentRegistry.CreateDefault();
+        GameplayEvents = gameplayEvents ?? new GameplayEventBus();
+        PresentationEvents = presentationEvents ?? new PresentationEventBus();
+        Scheduler = new(GameplayEvents);
+        ScriptHost = scriptHost;
         Combat = new(this);
         Random = new SeededRandom(seed);
         Region = database.Regions[regionId];
@@ -123,20 +159,19 @@ public sealed partial class GameSession : IDisposable
 
     public void Dispose()
     {
-        if (ScriptHooks is ModScriptHost host) host.Detach(this);
+        ScriptHost?.Detach(this);
     }
 
     internal bool TurnCancelled(Character actor)
     {
-        if (ScriptHooks is NullScriptHookDispatcher) return false;
-        var ctx = new TurnInterceptDto(ScriptEntities.ActorId(actor.Id));
-        ScriptHooks.DispatchBeforeTurn(ctx);
+        var before = new TurnEvent(actor.Id, EventPhases.Before);
+        GameplayEvents.Publish(before);
         if (actor == Hero)
         {
-            _heroTurnCancelled = ctx.Cancelled;
-            if (ctx.Cancelled) _heroJustMoved = false;
+            _heroTurnCancelled = before.Cancelled;
+            if (before.Cancelled) _heroJustMoved = false;
         }
-        return ctx.Cancelled || !actor.IsAlive || State != SessionState.Playing;
+        return before.Cancelled || !actor.IsAlive || State != SessionState.Playing;
     }
 
     public bool Execute(IGameCommand command)
@@ -215,8 +250,8 @@ public sealed partial class GameSession : IDisposable
                     checkedCells.Add(q);
                     if (Map.RevealSecret(q)) discoveredCells.Add(q);
                 }
-                Events.Publish(new SearchPerformedEvent(Hero.Position, checkedCells, discoveredCells));
-                if (discoveredCells.Count > 0) Events.Publish(new SecretsRevealedEvent(discoveredCells));
+                GameplayEvents.Publish(new SearchPerformedEvent(Hero.Position, checkedCells, discoveredCells));
+                if (discoveredCells.Count > 0) GameplayEvents.Publish(new SecretsRevealedEvent(discoveredCells));
                 return 2;
             case ConfirmStepCommand step when step.Target.ChebyshevDistance(Hero.Position) == 1 && Map.Contains(step.Target):
                 if (CanJump(step.Target)) return Fall(step.Target) ? 1 : 0;
@@ -236,11 +271,15 @@ public sealed partial class GameSession : IDisposable
                 if (Map.TryGetFacilityAt(interact.Target, out var facility) && facility.Def.IsInteractable
                     && Hero.Position.ChebyshevDistance(interact.Target) <= 1)
                 {
-                    var handlers = Behaviors.Bind<IFacilityBehavior>(facility.Def.Behaviors, BehaviorTriggers.Interact).ToArray();
-                    foreach (var (handler, p) in handlers) handler.OnInteract(Hero, facility, p);
+                    facility.BindSession(this);
+                    GameplayEvents.Publish(new EntityInteractEvent(Hero.Id, facility.Id, facility.Def.Id, facility.Position));
+                    var handlers = facility.Components.EffectiveComponents
+                        .Select(kv => (Comp: Components.TryResolve(kv.Key, out var c) ? c as IFacilityInteractComponent : null, Cfg: kv.Value))
+                        .Where(x => x.Comp != null).ToArray();
+                    foreach (var (handler, p) in handlers) handler!.OnInteract(Hero, facility, p);
                     bool implicitPot = (facility.Def.Tags.Contains(DefTags.Alchemy) || facility.Def.Id == BaseFacilityIds.AlchemyPot)
-                        && !facility.Def.Behaviors.Any(b => b.BehaviorId == BehaviorIds.OpenAlchemyPot && b.Trigger is null or BehaviorTriggers.Interact);
-                    if (implicitPot) Events.Publish(new AlchemyPotOpenedEvent(facility.Position, Hero.AlchemyEnergy));
+                        && !facility.Components.EffectiveComponents.ContainsKey(ComponentIds.OpenAlchemyPot);
+                    if (implicitPot) PresentationEvents.Publish(new AlchemyPotOpenedEvent(facility.Position, Hero.AlchemyEnergy));
                     if (handlers.Length > 0 || implicitPot) return 1;
                 }
                 return interact.Target == Hero.Position ? PickUp(null) : MoveOrAttack(interact.Target);
@@ -330,6 +369,15 @@ public sealed partial class GameSession : IDisposable
         if (!CanStep(actor, q)) return false;
         var from = actor.Position;
         TerrainType? stepTerrain = actor.IsLevitating ? null : Map[q];
+        var beforeMove = new MoveEvent(actor.Id, from, q, stepTerrain, EventPhases.Before);
+        GameplayEvents.Publish(beforeMove);
+        if (beforeMove.Cancelled || !actor.IsAlive) return false;
+        if (beforeMove.To != q)
+        {
+            if (!CanStep(actor, beforeMove.To)) return false;
+            q = beforeMove.To;
+            stepTerrain = actor.IsLevitating ? null : Map[q];
+        }
         OpenDoorAt(q);
         if (!Map.TryMoveActor(actor, q)) return false;
         CloseEmptyDoor(from);
@@ -338,7 +386,7 @@ public sealed partial class GameSession : IDisposable
             (!Map.TryGetFacilityAt(q, out var grass) || grass.Def.IsInteractable))
             TrampleHighGrass(q);
         actor.OnTerrain(Map[q]);
-        Events.Publish(new EntityMovedEvent(actor.Id, from, q, stepTerrain));
+        GameplayEvents.Publish(new MoveEvent(actor.Id, from, q, stepTerrain, EventPhases.After));
         if (actor == Hero && !actor.IsLevitating && Map[q].IsTrap()) LandHero();
         return true;
     }
@@ -386,7 +434,7 @@ public sealed partial class GameSession : IDisposable
     {
         if (!Map.CanOpenDoor(position)) return;
         if (!Map.SetFacilityState(position, FacilityStates.Open)) Map[position] = TerrainType.OpenDoor;
-        Events.Publish(new DoorOpenedEvent(position));
+        GameplayEvents.Publish(new DoorOpenedEvent(position));
     }
 
     private void CloseEmptyDoor(GridPoint position)
@@ -401,7 +449,7 @@ public sealed partial class GameSession : IDisposable
         Hero.RefreshVision();
         TickArmedBombs();
         CheckPatrol();
-        Events.Publish(new TurnAdvancedEvent(++Actions));
+        GameplayEvents.Publish(new TurnAdvancedEvent(++Actions));
     }
 
     /// <summary>先确定目标地图与落点，再卸载当前层。缓存层沿用原区域、怪物和环境时钟。</summary>
@@ -416,7 +464,7 @@ public sealed partial class GameSession : IDisposable
         _floors.TryGetValue(depth, out var floor);
         region = floor == null ? region ?? Region : Database.Regions[floor.Map.RegionId];
         var map = floor?.Map ?? _generators.Generate(region, depth, new SeededRandom(_seed), Database.Facilities,
-            new RoomCatalog(Database, ScriptHooks as ModScriptHost));
+            new RoomCatalog(Database, ScriptHost));
         var stair = descending ? map.EntrancePos : map.ExitPos;
         if (falling && depth != region.BossDepth)
         {
@@ -430,7 +478,7 @@ public sealed partial class GameSession : IDisposable
         }
         var landing = FindLanding(map, stair);
         if (landing == null) return false;
-        if (falling) Events.Publish(new HeroFallingEvent());
+        if (falling) GameplayEvents.Publish(new HeroFallingEvent());
         RunStats.DeepestFloor = Math.Max(RunStats.DeepestFloor, depth);
         if (_floor != null)
         {
@@ -446,6 +494,7 @@ public sealed partial class GameSession : IDisposable
             _floor = new(map);
             _floors.Add(depth, _floor);
             Populate(landing.Value);
+            BindFloorFacilities(map);
         }
         else
         {
@@ -471,7 +520,7 @@ public sealed partial class GameSession : IDisposable
         Hero.RefreshVision();
         Hero.RefreshWading();
         if (falling) ApplyFallDamage();
-        if (Hero.IsAlive) Events.Publish(new FloorChangedEvent(depth, descending, firstVisit));
+        if (Hero.IsAlive) GameplayEvents.Publish(new FloorChangedEvent(depth, descending, firstVisit));
         return true;
     }
 
@@ -561,7 +610,9 @@ public sealed partial class GameSession : IDisposable
 
         Random.Shuffle(candidates);
         var potPos = candidates[0];
-        if (!Map.AddFacility(new FacilityInstance($"fac-alchemy-{depth}", potDef, potPos))) return;
+        var pot = new FacilityInstance($"fac-alchemy-{depth}", potDef, potPos);
+        if (!Map.AddFacility(pot)) return;
+        pot.BindSession(this);
         Map.MonsterSpawnCandidates.Remove(potPos);
         Map.ItemPlacementCandidates.Remove(potPos);
 
@@ -651,8 +702,8 @@ public sealed partial class GameSession : IDisposable
                 var ctx = new ItemUse(this, item, null, Map.BlockingActorAt(p) as Mob) { TargetPosition = p };
                 bool visible = Hero.FieldOfView.Contains(p);
                 if (RunItemHooks(ctx, BehaviorTriggers.Shatter) && visible) Identify(item);
-                Events.Publish(new SplashVisualEvent(p, "#88EEFF", 8));
-                Events.Publish(new ItemVisualActionEvent("env", item.Def.Id, "shatter", p, BaseSoundIds.Shatter));
+                PresentationEvents.Publish(new SplashVisualEvent(p, "#88EEFF", 8));
+                PresentationEvents.Publish(new ItemVisualActionEvent("env", item.Def.Id, "shatter", p, BaseSoundIds.Shatter));
             }
         }
     }
@@ -755,7 +806,7 @@ public sealed partial class GameSession : IDisposable
                 SeedBlob(BaseBlobIds.Freezing, cell, 6);
         }
 
-        Events.Publish(new ExplosionVisualEvent(center, 1, kind));
+        PresentationEvents.Publish(new ExplosionVisualEvent(center, 1, kind));
     }
 
     private void TickPendingBoomerangs(double elapsed)
@@ -772,10 +823,16 @@ public sealed partial class GameSession : IDisposable
             }
 
             _floor.PendingBoomerangs.RemoveAt(i);
-            Events.Publish(new ProjectileFiredEvent(Hero.Id, entry.Item.Def.Id, entry.From, Hero.Position, "throw_return"));
+            PresentationEvents.Publish(new ProjectileFiredEvent(Hero.Id, entry.Item.Def.Id, entry.From, Hero.Position, "throw_return"));
             if (!Hero.Inventory.Add(entry.Item))
                 Drop(entry.Item, Hero.Position);
         }
+    }
+
+    internal void BindFloorFacilities(LevelMap map, bool restoreMode = false)
+    {
+        foreach (var fac in map.Facilities)
+            fac.BindSession(this, restoreMode);
     }
 
     internal Mob SpawnMob(string id, GridPoint position)
@@ -791,15 +848,16 @@ public sealed partial class GameSession : IDisposable
     {
         foreach (var buff in character.Buffs.ToArray())
             buff.Detach();
+        character.Components.UnbindScope();
         if (character is not Mob mob) { Finish(SessionState.GameOver); return; }
         if (mob.Faction == Faction.Enemy) RunStats.EnemiesSlain++;
         if (mob.Def.Tags.Contains(DefTags.Boss) || string.Equals(mob.Def.Id, Region.BossMobId, StringComparison.Ordinal))
             RunStats.BossesSlain++;
-        Events.Publish(new MobKilledEvent(mob.Def.Id, mob.Position));
-        foreach (var (b, p) in Behaviors.Bind<IMobBehavior>(mob.Def.Behaviors, BehaviorTriggers.Death)) b.OnDeath(mob, p);
+        GameplayEvents.Publish(new MobKilledEvent(mob.Def.Id, mob.Position, mob.Id, Hero?.Id));
+        foreach (var (comp, cfg) in mob.OrderedTurnComponents()) comp.OnDeath(mob, cfg);
         if (mob.GivesRewards)
         {
-            if (Hero.Level <= (mob.Def.MaxExperienceLevel ?? int.MaxValue)) Hero.GainExperience(mob.Def.Experience);
+            if (Hero != null && Hero.Level <= (mob.Def.MaxExperienceLevel ?? int.MaxValue)) Hero.GainExperience(mob.Def.Experience);
             if (mob.Def.LootTableId is {} loot) RollLoot(loot, mob.Position);
         }
         if (mob.CarriedLoot != null)
@@ -866,6 +924,6 @@ public sealed partial class GameSession : IDisposable
             RunStats.DeathCauseKind = "victory";
         }
         Scheduler.EndGame();
-        Events.Publish(new GameStateChangedEvent(nameof(SessionState.Playing), state.ToString()));
+        GameplayEvents.Publish(new GameStateChangedEvent(nameof(SessionState.Playing), state.ToString()));
     }
 }

@@ -1,20 +1,26 @@
 {
   "id": "base:quarterstaff",
-  "name_key": "items.quarterstaff.name",
-  "description_key": "items.quarterstaff.description",
-  "category": "weapon",
-  "equip_slot": "Weapon",
-  "strength_requirement": 11,
-  "base_values": {
-    "attack_min": 2,
-    "attack_max": 7,
-    "understrength_factor": 1.25
+  "description": {
+    "name_key": "items.quarterstaff.name",
+    "description_key": "items.quarterstaff.description",
+    "category": "weapon",
+    "subcategory": "melee",
+    "sprite_sheet_id": "base:items_sheet",
+    "icon_key": "base:quarterstaff",
+    "equip_slot": "Weapon",
+    "strength_requirement": 11,
+    "tier": 2
   },
-  "sprite_sheet_id": "base:items_sheet",
-  "icon_key": "base:quarterstaff",
-  "subcategory": "melee",
-  "aspects": {
-    "wood": 2
-  },
-  "tier": 2
+  "components": {
+    "base:item_stats": {
+      "aspects": {
+        "wood": 2
+      },
+      "base_values": {
+        "attack_min": 2,
+        "attack_max": 7,
+        "understrength_factor": 1.25
+      }
+    }
+  }
 }

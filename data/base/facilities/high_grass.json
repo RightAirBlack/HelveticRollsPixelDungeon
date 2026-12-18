@@ -1,30 +1,38 @@
 {
   "id": "base:high_grass",
-  "name_key": "facilities.high_grass.name",
-  "description_key": "facilities.high_grass.description",
-  "blocks_movement": false,
-  "blocks_vision": true,
-  "is_interactable": true,
-  "sprite_id": "base:high_grass",
-  "default_state": "intact",
-  "default_frame": "base:intact",
   "tags": [
     "vegetation"
   ],
-  "states": {
+  "description": {
+    "name_key": "facilities.high_grass.name",
+    "description_key": "facilities.high_grass.description",
+    "blocks_movement": false,
+    "blocks_vision": true,
+    "is_interactable": true,
+    "sprite_id": "base:high_grass",
+    "default_frame": "base:intact",
+    "default_state": "intact"
+  },
+  "component_groups": {
     "intact_alt": {
-      "sprite_id": "base:high_grass_alt",
-      "frame": "base:intact_alt"
+      "base:facility_state": {
+        "sprite_id": "base:high_grass_alt",
+        "frame": "base:intact_alt"
+      }
     },
     "trampled": {
-      "sprite_id": "base:furrowed_grass",
-      "frame": "base:trampled",
-      "blocks_vision": false
+      "base:facility_state": {
+        "sprite_id": "base:furrowed_grass",
+        "frame": "base:trampled",
+        "blocks_vision": false
+      }
     },
     "trampled_alt": {
-      "sprite_id": "base:furrowed_grass_alt",
-      "frame": "base:trampled_alt",
-      "blocks_vision": false
+      "base:facility_state": {
+        "sprite_id": "base:furrowed_grass_alt",
+        "frame": "base:trampled_alt",
+        "blocks_vision": false
+      }
     }
   }
 }

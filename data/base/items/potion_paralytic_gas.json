@@ -1,41 +1,34 @@
 {
   "id": "base:potion_paralytic_gas",
-  "name_key": "items.potion_paralytic_gas.name",
-  "description_key": "items.potion_paralytic_gas.description",
-  "category": "potion",
-  "subcategory": "potion",
-  "default_action": "throw",
-  "aspects": {
-    "glass": 1
+  "description": {
+    "name_key": "items.potion_paralytic_gas.name",
+    "description_key": "items.potion_paralytic_gas.description",
+    "category": "potion",
+    "subcategory": "potion",
+    "default_action": "throw",
+    "sprite_sheet_id": "base:items_sheet",
+    "icon_key": "base:potion_paralytic_gas",
+    "corner_icon_key": "base:potion_paralytic_gas",
+    "identifiable": true,
+    "stackable": true
   },
-  "sprite_sheet_id": "base:items_sheet",
-  "icon_key": "base:potion_paralytic_gas",
-  "stackable": true,
-  "identifiable": true,
-  "behaviors": [
-    {
-      "behavior_id": "apply_buff_on_use",
-      "trigger": "use",
-      "params": {
-        "buff_id": "base:paralysis"
+  "components": {
+    "base:item_stats": {
+      "aspects": {
+        "glass": 1
       }
     },
-    {
-      "behavior_id": "splash_buff",
-      "trigger": "shatter",
-      "params": {
-        "buff_id": "base:paralysis",
-        "radius": 1
-      }
+    "base:apply_buff_on_use": {
+      "buff_id": "base:paralysis",
+      "trigger": "use"
     },
-    {
-      "behavior_id": "splash_buff",
-      "trigger": "throw_hit",
-      "params": {
-        "buff_id": "base:paralysis",
-        "radius": 1
-      }
+    "base:splash_buff": {
+      "buff_id": "base:paralysis",
+      "radius": 1,
+      "triggers": [
+        "shatter",
+        "throw_hit"
+      ]
     }
-  ],
-  "corner_icon_key": "base:potion_paralytic_gas"
+  }
 }

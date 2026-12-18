@@ -1,24 +1,24 @@
 {
   "id": "base:magic_sheep",
-  "name_key": "mobs.magic_sheep.name",
-  "description_key": "mobs.magic_sheep.description",
-  "ai_type": "Passive",
-  "sprite_sheet_id": "base:sheep_sprite",
-  "base_stats": {
-    "base:max_hp": 1,
-    "base:hp": 1
-  },
-  "behaviors": [
-    {
-      "behavior_id": "ai_passive",
-      "trigger": "turn",
-      "params": {
-        "wake_on_damage": false
-      }
-    }
-  ],
   "tags": [
     "summoned",
     "neutral"
-  ]
+  ],
+  "description": {
+    "name_key": "mobs.magic_sheep.name",
+    "description_key": "mobs.magic_sheep.description",
+    "sprite_sheet_id": "base:sheep_sprite",
+    "ai_type": "Passive"
+  },
+  "components": {
+    "base:stats": {
+      "base": {
+        "base:max_hp": 1,
+        "base:hp": 1
+      }
+    },
+    "base:ai_passive": {
+      "wake_on_damage": false
+    }
+  }
 }

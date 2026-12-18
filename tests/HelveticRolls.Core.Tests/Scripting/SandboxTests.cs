@@ -1,4 +1,4 @@
-using HelveticRolls.Core.Actors;
+﻿using HelveticRolls.Core.Actors;
 using HelveticRolls.Core.Commands;
 using HelveticRolls.Core.Events;
 using HelveticRolls.Core.Scripting;
@@ -14,12 +14,12 @@ public class SandboxTests
     [InlineData("importNamespace('System');", "JavaScriptException")]
     public void FaultyCallbackIsDiagnosedAndOtherHandlersAndTurnsContinue(string body, string error)
     {
-        var test = new ScriptScenario("mod.onBeforeTurn(() => {" + body + "});");
-        test.Files["mods/a/scripts/next.js"] = "mod.onBeforeTurn(() => game.log('next'));";
+        var test = new ScriptScenario("mod.events.onBefore('base:turn', () => {" + body + "});");
+        test.Files["mods/a/scripts/next.js"] = "mod.events.onBefore('base:turn', () => game.log('next'));";
         using var game = test.Start(new() { MaxStatements = 1000 });
         Assert.True(game.Execute(new WaitCommand()));
-        var diagnostic = Assert.Single(((ModScriptHost)game.ScriptHooks).Diagnostics);
-        Assert.Equal(("a", "scripts/main.js", "onBeforeTurn", error),
+        var diagnostic = Assert.Single(((ModScriptHost)game.ScriptHost!).Diagnostics);
+        Assert.Equal(("a", "scripts/main.js", "base:turn", error),
             (diagnostic.ModId, diagnostic.ScriptPath, diagnostic.Operation, diagnostic.ExceptionType));
         Assert.Contains("next", test.Messages);
         Assert.True(game.Execute(new WaitCommand()));
@@ -30,9 +30,9 @@ public class SandboxTests
     public void InfiniteScriptTimesOutAndNextFileCanRegister()
     {
         var test = new ScriptScenario("while (true) {}");
-        test.Files["mods/a/scripts/z.js"] = "mod.onBeforeTurn(() => game.log('alive'));";
+        test.Files["mods/a/scripts/z.js"] = "mod.events.onBefore('base:turn', () => game.log('alive'));";
         using var game = test.Start(new() { MaxStatements = int.MaxValue, TimeoutInterval = TimeSpan.FromMilliseconds(100) });
-        Assert.Equal("TimeoutException", Assert.Single(((ModScriptHost)game.ScriptHooks).Diagnostics).ExceptionType);
+        Assert.Equal("TimeoutException", Assert.Single(((ModScriptHost)game.ScriptHost!).Diagnostics).ExceptionType);
         Assert.True(game.Execute(new WaitCommand()));
         Assert.Contains("alive", test.Messages);
     }
@@ -40,25 +40,25 @@ public class SandboxTests
     [Fact]
     public void AllocationBudgetInterruptsCallback()
     {
-        var test = new ScriptScenario("mod.onBeforeTurn(() => { const a=[]; while(true) a.push(new Array(128).fill(1)); });");
+        var test = new ScriptScenario("mod.events.onBefore('base:turn', () => { const a=[]; while(true) a.push(new Array(128).fill(1)); });");
         using var game = test.Start(new() { MemoryLimitBytes = 1_048_576 });
         Assert.True(game.Execute(new WaitCommand()));
-        Assert.Equal("MemoryLimitExceededException", Assert.Single(((ModScriptHost)game.ScriptHooks).Diagnostics).ExceptionType);
+        Assert.Equal("MemoryLimitExceededException", Assert.Single(((ModScriptHost)game.ScriptHost!).Diagnostics).ExceptionType);
     }
 
     [Fact]
     public void FailedHookCannotCommitChangesAndStrictModePropagates()
     {
         var test = new ScriptScenario("""
-            mod.onBeforeDamage(c => { c.damage=0; throw Error('fault'); });
-            mod.onBeforeTurn(c => game.dealDamage(c.actorId, 2, 0, 'fault-test'));
+            mod.events.onBefore('base:damage', c => { c.damage=0; throw Error('fault'); });
+            mod.events.onBefore('base:turn', c => game.dealDamage(c.actorId, 2, 0, 'fault-test'));
             """);
         using var game = test.Start(new());
         int hp = game.Hero.Hp;
         Assert.True(game.Execute(new WaitCommand()));
         Assert.Equal(hp - 2, game.Hero.Hp);
-        Assert.Contains(((ModScriptHost)game.ScriptHooks).Diagnostics, d => d.Message.Contains("fault"));
-        using var strict = new ScriptScenario("mod.onBeforeTurn(() => {throw Error('strict');});").Start();
+        Assert.Contains(((ModScriptHost)game.ScriptHost!).Diagnostics, d => d.Message.Contains("fault"));
+        using var strict = new ScriptScenario("mod.events.onBefore('base:turn', () => {throw Error('strict');});").Start();
         Assert.Contains("strict", Assert.Throws<Jint.Runtime.JavaScriptException>(() => strict.Execute(new WaitCommand())).Message);
     }
 
@@ -77,14 +77,14 @@ public class SandboxTests
         using var game = test.Start(new());
         Assert.Contains("ok", test.Messages);
         Assert.DoesNotContain("outside", test.Messages);
-        Assert.Equal("load", Assert.Single(((ModScriptHost)game.ScriptHooks).Diagnostics).Operation);
+        Assert.Equal("load", Assert.Single(((ModScriptHost)game.ScriptHost!).Diagnostics).Operation);
     }
 
     [Fact]
     public void QueriesExposeFrozenSnapshotsAndRejectInvalidTargets()
     {
         var test = new ScriptScenario("""
-            mod.onBeforeTurn(() => {
+            mod.events.onBefore('base:turn', () => {
                 const h = game.getHero(), a = game.getActor(h.id), t = game.getTile(h.x,h.y);
                 if (![h,a,t,mod,game].every(Object.isFrozen)) throw Error('mutable');
                 if (h.GetType || a.Session || typeof importNamespace !== 'undefined') throw Error('interop');
@@ -100,7 +100,7 @@ public class SandboxTests
         var rng = test.Messages.Where(m => m.StartsWith("rng:")).ToArray();
         Assert.Equal(2, rng.Length);
         Assert.Equal(rng[0], rng[1]);
-        Assert.Empty(test.Events.Publish(new GameMessageEvent("after-dispose")));
+        Assert.Empty(test.PresentationEvents.Publish(new GameMessageEvent("after-dispose")));
     }
 
     [Fact]
@@ -113,14 +113,14 @@ public class SandboxTests
     [Fact]
     public void LoadFailurePreservesEarlierRegistrationsAndUnavailableItems()
     {
-        var test = new ScriptScenario("mod.onBeforeTurn(() => game.log('earlier'));");
+        var test = new ScriptScenario("mod.events.onBefore('base:turn', () => game.log('earlier'));");
         test.Files["mods/a/scripts/z.js"] = """
-            mod.onBeforeTurn(() => game.log('partial'));
-            mod.registerItemBehavior('missing', {use(){game.log('partial');}});
+            mod.events.onBefore('base:turn', () => game.log('partial'));
+            mod.registerComponent('a:missing', {use(){game.log('partial');}});
             throw Error('file failed');
             """;
         test.Files["mods/a/items/r.json"] = """
-            {"id":"base:ration","merge_mode":"patch","behaviors":[{"behavior_id":"missing"}]}
+            {"id":"base:ration","merge_mode":"patch","components":{"base:restore_hunger":null,"a:missing":{}}}
             """;
         using var game = test.Start(new());
         Assert.False(game.Execute(new UseItemCommand(game.Item("ration").Id)));
@@ -128,7 +128,7 @@ public class SandboxTests
         Assert.True(game.Execute(new WaitCommand()));
         Assert.Contains("earlier", test.Messages);
         Assert.DoesNotContain("partial", test.Messages);
-        Assert.Equal("scripts/z.js", Assert.Single(((ModScriptHost)game.ScriptHooks).Diagnostics).ScriptPath);
+        Assert.Equal("scripts/z.js", Assert.Single(((ModScriptHost)game.ScriptHost!).Diagnostics).ScriptPath);
     }
 
     [Fact]
@@ -136,6 +136,6 @@ public class SandboxTests
     {
         using var game = new ScriptScenario("game.log('load');").Start(new() { MaxStatements = 1 });
         Assert.True(game.Execute(new WaitCommand()));
-        Assert.Equal("init", Assert.Single(((ModScriptHost)game.ScriptHooks).Diagnostics).Operation);
+        Assert.Equal("init", Assert.Single(((ModScriptHost)game.ScriptHost!).Diagnostics).Operation);
     }
 }

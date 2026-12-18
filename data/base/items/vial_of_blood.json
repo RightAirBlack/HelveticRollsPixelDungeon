@@ -1,17 +1,23 @@
 {
   "id": "base:vial_of_blood",
-  "name_key": "items.vial_of_blood.name",
-  "description_key": "items.vial_of_blood.description",
-  "category": "trinket",
-  "subcategory": "trinket",
-  "aspects": {
-    "glass": 1
+  "description": {
+    "name_key": "items.vial_of_blood.name",
+    "description_key": "items.vial_of_blood.description",
+    "category": "trinket",
+    "subcategory": "trinket",
+    "sprite_sheet_id": "base:items_sheet",
+    "icon_key": "base:vial_of_blood",
+    "identified": true,
+    "equip_slot": "Misc"
   },
-  "sprite_sheet_id": "base:items_sheet",
-  "icon_key": "base:vial_of_blood",
-  "equip_slot": "Misc",
-  "identified": true,
-  "stat_bonuses": {
-    "base:max_hp": 2
+  "components": {
+    "base:item_stats": {
+      "aspects": {
+        "glass": 1
+      },
+      "stat_bonuses": {
+        "base:max_hp": 2
+      }
+    }
   }
 }

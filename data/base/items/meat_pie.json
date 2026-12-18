@@ -1,31 +1,29 @@
 {
   "id": "base:meat_pie",
-  "name_key": "items.meat_pie.name",
-  "description_key": "items.meat_pie.description",
-  "category": "food",
-  "subcategory": "food",
-  "default_action": "eat",
-  "aspects": {
-    "large": 1
+  "description": {
+    "name_key": "items.meat_pie.name",
+    "description_key": "items.meat_pie.description",
+    "category": "food",
+    "subcategory": "food",
+    "default_action": "eat",
+    "sprite_sheet_id": "base:items_sheet",
+    "icon_key": "base:meat_pie",
+    "identified": true,
+    "stackable": true
   },
-  "sprite_sheet_id": "base:items_sheet",
-  "icon_key": "base:meat_pie",
-  "stackable": true,
-  "identified": true,
-  "behaviors": [
-    {
-      "behavior_id": "restore_hunger",
-      "trigger": "use",
-      "params": {
-        "amount": 320
+  "components": {
+    "base:item_stats": {
+      "aspects": {
+        "large": 1
       }
     },
-    {
-      "behavior_id": "apply_buff_on_use",
-      "trigger": "use",
-      "params": {
-        "buff_id": "base:well_fed"
-      }
+    "base:restore_hunger": {
+      "amount": 320,
+      "trigger": "use"
+    },
+    "base:apply_buff_on_use": {
+      "buff_id": "base:well_fed",
+      "trigger": "use"
     }
-  ]
+  }
 }

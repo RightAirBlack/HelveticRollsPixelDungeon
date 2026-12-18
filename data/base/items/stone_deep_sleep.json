@@ -1,33 +1,29 @@
 {
   "id": "base:stone_deep_sleep",
-  "name_key": "items.stone_deep_sleep.name",
-  "description_key": "items.stone_deep_sleep.description",
-  "category": "stone",
-  "subcategory": "stone",
-  "default_action": "throw",
-  "aspects": {
-    "inorganic": 2
+  "description": {
+    "name_key": "items.stone_deep_sleep.name",
+    "description_key": "items.stone_deep_sleep.description",
+    "category": "stone",
+    "subcategory": "stone",
+    "default_action": "throw",
+    "sprite_sheet_id": "base:items_sheet",
+    "icon_key": "base:stone_deep_sleep",
+    "identified": true,
+    "stackable": true
   },
-  "sprite_sheet_id": "base:items_sheet",
-  "icon_key": "base:stone_deep_sleep",
-  "stackable": true,
-  "identified": true,
-  "behaviors": [
-    {
-      "behavior_id": "splash_buff",
-      "trigger": "shatter",
-      "params": {
-        "buff_id": "base:sleep",
-        "radius": 0
+  "components": {
+    "base:item_stats": {
+      "aspects": {
+        "inorganic": 2
       }
     },
-    {
-      "behavior_id": "splash_buff",
-      "trigger": "throw_hit",
-      "params": {
-        "buff_id": "base:sleep",
-        "radius": 0
-      }
+    "base:splash_buff": {
+      "buff_id": "base:sleep",
+      "radius": 0,
+      "triggers": [
+        "shatter",
+        "throw_hit"
+      ]
     }
-  ]
+  }
 }

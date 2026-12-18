@@ -1,24 +1,28 @@
 {
   "id": "base:liquid_metal",
-  "tags": ["potion_supply"],
-  "name_key": "items.liquid_metal.name",
-  "description_key": "items.liquid_metal.description",
-  "category": "misc_consumable",
-  "subcategory": "misc_consumable",
-  "default_action": "use",
-  "aspects": {
-    "inorganic": 2
-  },
-  "sprite_sheet_id": "base:items_sheet",
-  "icon_key": "base:liquid_metal",
-  "stackable": true,
-  "identified": true,
-  "behaviors": [
-    {
-      "behavior_id": "repair",
-      "trigger": "use",
-      "params": {}
-    }
+  "tags": [
+    "potion_supply"
   ],
-  "target_filter": "damaged_missile"
+  "description": {
+    "name_key": "items.liquid_metal.name",
+    "description_key": "items.liquid_metal.description",
+    "category": "misc_consumable",
+    "subcategory": "misc_consumable",
+    "default_action": "use",
+    "target_filter": "damaged_missile",
+    "sprite_sheet_id": "base:items_sheet",
+    "icon_key": "base:liquid_metal",
+    "identified": true,
+    "stackable": true
+  },
+  "components": {
+    "base:item_stats": {
+      "aspects": {
+        "inorganic": 2
+      }
+    },
+    "base:repair": {
+      "trigger": "use"
+    }
+  }
 }

@@ -24,6 +24,9 @@
 8. **种子格式全局统一**：
    - 所有向界面展示、写入日志或复制到剪贴板的局种子，全局必须经 `DungeonSeed.FormatAnySeed(seed)` 格式化为 `XXX-XXX-XXX`（录入解析统一走 `DungeonSeed.ConvertFromText`），**严禁**直接显示或复制原始 `long` 数值。
 
+9. **i18n 文本参考**:
+   - `references\helveticrolls-pixel-dungeon\core\src\main\assets\messages` 包含原版 i18n 文本，尽量参照原版标准。本项目只写简体中文与英文文本，优先编写 cn 文本，如无要求，不编写 en 文本。
+
 ## 下发 Codex 任务时的强制约束清单
 
 在向本机 Codex 生成任务简报时，必须显式附带以下要求：

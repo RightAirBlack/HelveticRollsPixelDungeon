@@ -1,6 +1,6 @@
+using System.Text.Json;
 using System.Text.RegularExpressions;
-using HelveticRolls.Core.Actors;
-using HelveticRolls.Core.Behaviors;
+using HelveticRolls.Core.Components;
 using HelveticRolls.Core.Data;
 using HelveticRolls.Core.Localization;
 
@@ -9,10 +9,10 @@ namespace HelveticRolls.Core.Tests;
 public class SewerDataTests
 {
     [Fact]
-    public void PhysicalPackResolvesEveryDefBehaviorParameterAndBothLocalesIndependently()
+    public void PhysicalPackResolvesEveryDefComponentParameterAndBothLocalesIndependently()
     {
         var db = DungeonScenario.Shipped().Database;
-        var registry = BehaviorRegistry.CreateDefault();
+        var registry = ComponentRegistry.CreateDefault();
         Assert.Empty(db.ValidateReferences());
         var hero = Assert.Single(db.Heroes);
         var region = db.Regions[BaseRegionIds.Sewers];
@@ -24,28 +24,35 @@ public class SewerDataTests
         for (int depth = 1; depth < region.BossDepth; depth++)
             Assert.Contains(region.SpawnTable, e => depth >= e.MinDepth && depth <= e.MaxDepth && e.Weight > 0);
 
-        void Validate<T>(IEnumerable<BehaviorBinding> bindings) where T : class
+        void ValidateEntity(EntityDef def)
         {
-            foreach (var binding in bindings)
+            IEnumerable<KeyValuePair<string, JsonElement>> entries = def.Components
+                .Concat(def.ComponentGroups.Values.SelectMany(g => g));
+            foreach (var (componentId, cfg) in entries)
             {
-                Assert.NotNull(registry.Resolve<T>(binding.BehaviorId));
-                foreach (var param in binding.Params!.Value.EnumerateObject())
+                Assert.NotNull(registry.Resolve(componentId));
+                if (cfg.ValueKind != JsonValueKind.Object) continue;
+                foreach (var param in cfg.EnumerateObject())
                 {
-                    if (param.Name.EndsWith("buff_id")) Assert.True(db.Buffs.TryGet(param.Value.GetString()!, out _));
-                    if (param.Name == "stat_id") Assert.True(db.Stats.TryGet(param.Value.GetString()!, out _));
+                    if (param.Name.EndsWith("buff_id") && param.Value.ValueKind == JsonValueKind.String)
+                        Assert.True(db.Buffs.TryGet(param.Value.GetString()!, out _));
+                    if (param.Name == "stat_id" && param.Value.ValueKind == JsonValueKind.String)
+                        Assert.True(db.Stats.TryGet(param.Value.GetString()!, out _));
                 }
             }
         }
-        Validate<IHeroSetupBehavior>(hero.Behaviors);
-        Validate<IMobBehavior>(db.Mobs.SelectMany(m => m.Behaviors));
-        Validate<IItemUseBehavior>(db.Items.SelectMany(i => i.Behaviors));
-        Validate<IBuffBehavior>(db.Buffs.SelectMany(b => b.Behaviors));
+        foreach (var h in db.Heroes) ValidateEntity(h);
+        foreach (var m in db.Mobs) ValidateEntity(m);
+        foreach (var i in db.Items) ValidateEntity(i);
+        foreach (var b in db.Buffs) ValidateEntity(b);
+        foreach (var f in db.Facilities) ValidateEntity(f);
+        foreach (var e in db.Enchantments) ValidateEntity(e);
 
         // 直接检查各自文件，避免英文回退掩盖中文遗漏；两种语言还必须保留相同的命名占位符。
         var zh = ReadLocale("zh_CN");
         var en = ReadLocale("en_US");
         Assert.Equal(zh.Keys.Order(), en.Keys.Order());
-        var defs = db.Regions.Cast<NamedDef>().Concat(db.Heroes).Concat(db.Mobs)
+        var defs = db.Regions.Cast<INamedDef>().Concat(db.Heroes).Concat(db.Mobs)
             .Concat(db.Items).Concat(db.Buffs).Concat(db.Facilities);
         var required = defs.SelectMany(d => new[] { d.NameKey, d.DescriptionKey })
             .Concat(db.Stats.Select(s => s.NameKey)).Concat(["combat.hit", "combat.miss", "combat.surprise",

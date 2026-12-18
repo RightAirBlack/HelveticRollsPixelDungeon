@@ -1,11 +1,13 @@
 {
   "id": "base:crystal_key",
-  "name_key": "items.crystal_key.name",
-  "description_key": "items.crystal_key.description",
-  "category": "misc_consumable",
-  "subcategory": "misc_consumable",
-  "sprite_sheet_id": "base:items_sheet",
-  "icon_key": "base:crystal_key",
-  "identified": true,
-  "stackable": true
+  "description": {
+    "name_key": "items.crystal_key.name",
+    "description_key": "items.crystal_key.description",
+    "category": "misc_consumable",
+    "subcategory": "misc_consumable",
+    "sprite_sheet_id": "base:items_sheet",
+    "icon_key": "base:crystal_key",
+    "identified": true,
+    "stackable": true
+  }
 }

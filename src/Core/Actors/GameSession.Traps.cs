@@ -1,5 +1,5 @@
-using HelveticRolls.Core.Behaviors;
 using HelveticRolls.Core.Common;
+using HelveticRolls.Core.Components;
 using HelveticRolls.Core.Data;
 using HelveticRolls.Core.Events;
 using HelveticRolls.Core.Items;
@@ -13,7 +13,7 @@ public sealed partial class GameSession
     /// <summary>先撤销机关的危险标记，再结算效果。已失效的机关仅保留灰色地面图案。</summary>
     private void TriggerTrap(GridPoint pos)
     {
-        Events.Publish(new TrapTriggeredEvent(pos));
+        GameplayEvents.Publish(new TrapTriggeredEvent(pos));
         var type = Map.TrapAt(pos);
         if (type is RoomTrap.Gateway or RoomTrap.Gripping)
         {
@@ -58,7 +58,7 @@ public sealed partial class GameSession
                 break;
             case RoomTrap.Alarm:
                 foreach (var enemy in Mobs.Where(m => m.Faction == Faction.Enemy)) enemy.Beckon(pos);
-                Events.Publish(new GameMessageEvent("prison.alarm"));
+                PresentationEvents.Publish(new GameMessageEvent("prison.alarm"));
                 break;
             case RoomTrap.Ooze:
                 foreach (var q in area)
@@ -72,7 +72,7 @@ public sealed partial class GameSession
                     var summon = SpawnMob(NextPatrolMob(), q);
                     summon.Beckon(pos);
                     summon.Postpone(1);
-                    Events.Publish(new SplashVisualEvent(q, "#54E4BD"));
+                    PresentationEvents.Publish(new SplashVisualEvent(q, "#54E4BD"));
                 }
                 break;
             case RoomTrap.Gateway:
@@ -121,7 +121,7 @@ public sealed partial class GameSession
         {
             if (next < cells.Count && Map.BlockingActorAt(pos) is Character actor)
             {
-                ItemBehaviors.Relocate(actor, cells[next++]);
+                ItemComponents.Relocate(actor, cells[next++]);
                 if (actor is Mob { State: MobState.Hunting } mob) mob.LoseTarget();
             }
             if (next < cells.Count && Map.GroundItems.Any(i => i.Position == pos))
@@ -158,9 +158,9 @@ public sealed partial class GameSession
                     || Map[next].IsTrap()) break;
                 dest = next;
             }
-            if (q != dest) ItemBehaviors.Relocate(victim, dest);
+            if (q != dest) ItemComponents.Relocate(victim, dest);
         }
-        Events.Publish(new SplashVisualEvent(center, "#70CBFF", 20));
+        PresentationEvents.Publish(new SplashVisualEvent(center, "#70CBFF", 20));
     }
 
     /// <summary>优先命中踩中机关的角色，否则瞄准射程内直线无遮挡的最近存活目标。</summary>

@@ -1,6 +1,6 @@
 using System.Text.Json;
-using HelveticRolls.Core.Behaviors;
 using HelveticRolls.Core.Common;
+using HelveticRolls.Core.Components;
 using HelveticRolls.Core.Data;
 using HelveticRolls.Core.Events;
 using HelveticRolls.Core.Items;
@@ -29,7 +29,10 @@ public sealed partial class GameSession
             JustMoved = _heroJustMoved,
             BaseStats = new Dictionary<string, double>(Hero.Stats.ExportBaseValues(), StringComparer.Ordinal),
             Modifiers = [.. Hero.Stats.ExportModifiers().Select(m => new SavedStatModifier(m.SourceId, m.StatId, m.Operation, m.Value, m.Priority))],
-            Buffs = [.. Hero.Buffs.Select(b => new SavedBuff(b.Def.Id, b.Remaining, b.Age, MissileBleeding.GetLevel(b), b.Time))],
+            Buffs = [.. Hero.Buffs.Select(b => new SavedBuff(b.Def.Id, b.Remaining, b.Age, MissileBleeding.GetLevel(b), b.Time,
+                b.Components?.ActiveGroups.ToList(), b.Components?.Blackboard.ExportSnapshot()))],
+            ActiveGroups = [.. Hero.Components.ActiveGroups],
+            Properties = Hero.Components.Blackboard.ExportSnapshot(),
             Inventory = new SavedInventory(
                 Hero.Inventory.Backpack.Capacity, SaveContents(Hero.Inventory.Backpack),
                 [.. Hero.Inventory.QuickSlots], [.. Hero.Inventory.QuickSlotPlaceholders])
@@ -89,7 +92,8 @@ public sealed partial class GameSession
         new(item.Id, item.Def.Id, item.Quantity, item.UpgradeLevel, item.IsIdentified, slot,
             item.BlessedType, item.BlessedTypeKnown, item.EnchantmentId, item.Charges, item.MaxCharges,
             item.PartialCharge, item.Durability, item.MaxDurability, item.Aspects.ToDictionary(p => p.Key.ToString(), p => p.Value),
-            item.Augment, item.FuseRemaining, item.Bag is { } bag ? new SavedBag(bag.Rules, SaveContents(bag)) : null);
+            item.Augment, item.FuseRemaining, item.Bag is { } bag ? new SavedBag(bag.Rules, SaveContents(bag)) : null,
+            item.Components.ActiveGroups.ToList(), item.Components.Blackboard.ExportSnapshot());
 
     /// <summary>绕过自动归类和堆叠，按原顺序挂接容器和装备；快捷栏在整棵树恢复后绑定。</summary>
     /// <param name="inventory">英雄背包。地面容器没有英雄归属，不恢复装备或快捷栏。</param>
@@ -139,6 +143,8 @@ public sealed partial class GameSession
         item.FuseRemaining = saved.FuseRemaining;
         item.Aspects.Clear();
         foreach (var (key, value) in saved.Aspects) item.Aspects[AspectExtensions.Parse(key)] = value;
+        item.BindSession(this);
+        item.Components.RestoreState(saved.ActiveGroups, saved.Properties);
         return item;
     }
 
@@ -166,6 +172,8 @@ public sealed partial class GameSession
                         Position = f.Position,
                         GroundTerrain = map.GroundAt(pos),
                         State = f.State,
+                        ActiveGroups = [.. f.Components.ActiveGroups],
+                        Properties = f.Components.Blackboard.ExportSnapshot(),
                         Contents = f.Contents?.Select(i => SaveItem(i)).ToList(),
                         MimicId = f.MimicId,
                         CustomState = custom
@@ -211,7 +219,10 @@ public sealed partial class GameSession
             ActionCost = m.ActionCost,
             BaseStats = new Dictionary<string, double>(m.Stats.ExportBaseValues(), StringComparer.Ordinal),
             Modifiers = [.. m.Stats.ExportModifiers().Select(mod => new SavedStatModifier(mod.SourceId, mod.StatId, mod.Operation, mod.Value, mod.Priority))],
-            Buffs = [.. m.Buffs.Select(b => new SavedBuff(b.Def.Id, b.Remaining, b.Age, MissileBleeding.GetLevel(b), b.Time))]
+            Buffs = [.. m.Buffs.Select(b => new SavedBuff(b.Def.Id, b.Remaining, b.Age, MissileBleeding.GetLevel(b), b.Time,
+                b.Components?.ActiveGroups.ToList(), b.Components?.Blackboard.ExportSnapshot()))],
+            ActiveGroups = [.. m.Components.ActiveGroups],
+            Properties = m.Components.Blackboard.ExportSnapshot()
         }).ToList();
 
         // 仅保存无设施叠加的裸地面地形；含设施的格已在 Facilities 中精确记录 GroundTerrain。
@@ -273,18 +284,20 @@ public sealed partial class GameSession
     }
 
     /// <summary>从 JSON 存档快照无损恢复完整会话（含多楼层、RNG、日程时间、物品、设施与脚本宿主）。</summary>
-    public static GameSession Restore(SaveGameData save, LoadedGameData data, IBehaviorRegistry? behaviors = null,
-        IEventBus? events = null, LevelGeneratorRegistry? generators = null, ScriptSandboxOptions? sandbox = null)
+    public static GameSession Restore(SaveGameData save, LoadedGameData data,
+        IGameplayEventBus? gameplayEvents = null, IPresentationEventBus? presentationEvents = null,
+        LevelGeneratorRegistry? generators = null, ScriptSandboxOptions? sandbox = null, IComponentRegistry? components = null)
     {
         ArgumentNullException.ThrowIfNull(save);
         ArgumentNullException.ThrowIfNull(data);
         var host = data.ScriptFiles.Count == 0 ? null : new ModScriptHost(data, sandbox);
-        return Restore(save, data.Database, data.Localization, behaviors, events, generators, host);
+        return Restore(save, data.Database, data.Localization, gameplayEvents, presentationEvents, generators, host, components);
     }
 
     public static GameSession Restore(SaveGameData save, GameDatabase database, ILocalizationService localization,
-        IBehaviorRegistry? behaviors = null, IEventBus? events = null, LevelGeneratorRegistry? generators = null,
-        IScriptHookDispatcher? scriptHooks = null)
+        IGameplayEventBus? gameplayEvents = null,
+        IPresentationEventBus? presentationEvents = null, LevelGeneratorRegistry? generators = null,
+        ModScriptHost? scriptHost = null, IComponentRegistry? components = null)
     {
         ArgumentNullException.ThrowIfNull(save);
         ArgumentNullException.ThrowIfNull(database);
@@ -297,7 +310,7 @@ public sealed partial class GameSession
             throw new InvalidDataException("Invalid quick slot count.");
 
         var session = new GameSession(true, database, localization, save.Seed, save.RegionId,
-            behaviors, events, generators, scriptHooks, save.IsDeveloperMode)
+            gameplayEvents, presentationEvents, generators, scriptHost, save.IsDeveloperMode, components)
         {
             IsInvincible = save.IsDeveloperMode && save.IsInvincible,
             // 工具实例按固定编号重新发放，单独恢复仍在注册表中的选择。
@@ -306,7 +319,7 @@ public sealed partial class GameSession
         };
         try
         {
-            if (session.ScriptHooks is ModScriptHost host) host.Attach(session);
+            session.ScriptHost?.Attach(session);
 
             if (session.Random is SeededRandom sr) sr.RestoreState(save.RandomState);
             session._serial = save.Serial;
@@ -333,6 +346,7 @@ public sealed partial class GameSession
             session.RunStats.DeathCauseId = stats.DeathCauseId;
             session.RunStats.DeathCauseKind = stats.DeathCauseKind;
             session._heroJustMoved = save.Hero.JustMoved;
+            hero.Components.RestoreState(save.Hero.ActiveGroups, save.Hero.Properties, hero.Id);
             RestoreStatsAndBuffs(hero, save.Hero.BaseStats, save.Hero.Modifiers, save.Hero.Buffs, database);
 
             if (save.Hero.Inventory.Capacity <= 0)
@@ -382,11 +396,12 @@ public sealed partial class GameSession
                 {
                     if (!database.Facilities.TryGet(fac.DefId, out var facDef))
                         throw new InvalidDataException($"Unknown facility def in save: {fac.DefId}.");
-                    var instance = new FacilityInstance(fac.Id, facDef, fac.Position, fac.State)
+                    var instance = new FacilityInstance(fac.Id, facDef, fac.Position, fac.State, session)
                     {
                         Contents = fac.Contents?.Select(session.RestoreLooseItem).ToList(),
                         MimicId = fac.MimicId
                     };
+                    instance.Components.RestoreState(fac.ActiveGroups.Count > 0 ? fac.ActiveGroups : [fac.State], fac.Properties, instance.Id);
                     foreach (var (k, v) in fac.CustomState)
                         instance.CustomState[k] = ConvertJsonElement(v);
                     map.RestoreFacility(instance, fac.GroundTerrain);
@@ -405,7 +420,7 @@ public sealed partial class GameSession
                     floor.PendingBoomerangs.Add((session.RestoreItem(b.Item), b.From, b.TurnsLeft));
                 foreach (var sm in sf.Mobs)
                 {
-                    var mob = new Mob(session, database.Mobs[sm.DefId], sm.Id)
+                    var mob = new Mob(session, database.Mobs[sm.DefId], sm.Id, restoreMode: true)
                     {
                         Time = sm.Time,
                         TickRemainder = sm.TickRemainder,
@@ -425,6 +440,7 @@ public sealed partial class GameSession
                         HasSummoned = sm.HasSummoned,
                         ActionCost = sm.ActionCost
                     };
+                    mob.Components.RestoreState(sm.ActiveGroups, sm.Properties, mob.Id);
                     RestoreStatsAndBuffs(mob, sm.BaseStats, sm.Modifiers, sm.Buffs, database);
                     mob.MarkDeadForRestore();
                     if (!map.TryPlaceActor(mob, sm.Position))
@@ -498,8 +514,10 @@ public sealed partial class GameSession
         foreach (var buff in buffs)
         {
             target.RestoreBuff(database.Buffs[buff.DefId], buff.Remaining, buff.Age);
-            target.Buffs.Last().Time = buff.Time;
-            if (buff.BleedLevel is {} level) MissileBleeding.SetLevel(target.Buffs.Last(), level);
+            var restored = target.Buffs.Last();
+            restored.Time = buff.Time;
+            restored.Components?.RestoreState(buff.ActiveGroups, buff.Properties, target.Id);
+            if (buff.BleedLevel is {} level) MissileBleeding.SetLevel(restored, level);
         }
     }
 

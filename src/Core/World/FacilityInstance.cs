@@ -1,4 +1,6 @@
+using System.Text.Json;
 using HelveticRolls.Core.Common;
+using HelveticRolls.Core.Components;
 using HelveticRolls.Core.Data;
 using HelveticRolls.Core.Items;
 
@@ -6,7 +8,7 @@ namespace HelveticRolls.Core.World;
 
 public sealed class FacilityInstance
 {
-    public FacilityInstance(string id, FacilityDef def, GridPoint position, string? state = null)
+    public FacilityInstance(string id, FacilityDef def, GridPoint position, string? state = null, Actors.GameSession? session = null)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(id);
         ArgumentNullException.ThrowIfNull(def);
@@ -15,11 +17,15 @@ public sealed class FacilityInstance
         Position = position;
         State = state ?? def.DefaultState;
         ArgumentException.ThrowIfNullOrWhiteSpace(State);
+        Components = new ComponentHost(id, def, session);
+        if (def.ComponentGroups.ContainsKey(State))
+            Components.AddGroup(State);
     }
 
     public string Id { get; }
     public FacilityDef Def { get; }
     public GridPoint Position { get; }
+    public ComponentHost Components { get; private set; }
     public string State { get; internal set; }
     public bool IsChest => Def.Id == BaseFacilityIds.Chest;
     public string? MimicId { get; internal init; }
@@ -28,7 +34,47 @@ public sealed class FacilityInstance
         ? Contents?.FirstOrDefault()?.Def.Category : null;
     public Dictionary<string, object?> CustomState { get; } = new(StringComparer.Ordinal);
     internal LevelMap? Map { get; set; }
-    private FacilityStateDef? Overrides => Def.States.GetValueOrDefault(State);
+
+    private FacilityStateDef? Overrides
+    {
+        get
+        {
+            if (Components.TryGetConfig(ComponentIds.FacilityState, out var cfg) && cfg.ValueKind == JsonValueKind.Object)
+                return cfg.Deserialize<FacilityStateDef>(DefJson.Options);
+            return Def.States.GetValueOrDefault(State);
+        }
+    }
+
+    internal void TransitionState(string nextState)
+    {
+        if (string.Equals(State, nextState, StringComparison.Ordinal)) return;
+        string prev = State;
+        if (Def.ComponentGroups.ContainsKey(prev))
+            Components.RemoveGroup(prev);
+        State = nextState;
+        if (Def.ComponentGroups.ContainsKey(nextState))
+            Components.AddGroup(nextState);
+    }
+
+    /// <summary>绑定游戏会话与实体作用域（仅当尚未绑定或会话变更时重建宿主并触发初始事件）。</summary>
+    internal void BindSession(Actors.GameSession session, bool restoreMode = false)
+    {
+        if (Components.OwnerSession == session)
+        {
+            if (!Components.IsBound)
+                Components.BindScope(Id, fireLifecycle: !restoreMode);
+            return;
+        }
+        var host = new ComponentHost(Id, Def, session);
+        host.RestoreState(Components.ActiveGroups, Components.Blackboard.Snapshot, scopeEntityId: restoreMode ? Id : null);
+        Components = host;
+        if (!restoreMode)
+        {
+            Components.BindScope(Id, fireLifecycle: true);
+            Components.TriggerEvent(EntityEventIds.OnSpawn);
+        }
+    }
+
     public bool IsBlockingMovement => Overrides?.BlocksMovement ?? Def.BlocksMovement;
     public bool IsBlockingVision => Overrides?.BlocksVision ?? Def.BlocksVision;
     public string ActiveSpriteId => Overrides?.SpriteId ?? Def.SpriteId;
