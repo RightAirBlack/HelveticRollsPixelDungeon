@@ -8,7 +8,7 @@ namespace HelveticRollsPixelDungeon.Rendering.Effects;
 /// </summary>
 public sealed class VisualSequenceQueue
 {
-    public const float MaxLockDuration = 0.60f;
+    public const float MaxLockDuration = 1.20f;
 
     private sealed class ScheduledEntry
     {

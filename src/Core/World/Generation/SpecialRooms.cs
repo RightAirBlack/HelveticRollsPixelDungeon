@@ -74,7 +74,7 @@ internal sealed class SpecialRooms(LevelMap map, IDefRegistry<FacilityDef>? defi
                 map.GasCells.AddRange(room.Points().Where(map.IsPassable));
                 var vents = room.InteriorPoints().Where(map.IsPassable).ToList();
                 rng.Shuffle(vents);
-                foreach (var pos in vents.Take(7)) map.RoomTraps[pos] = RoomTrap.Vent;
+                foreach (var pos in vents.Take(7)) map.PlaceTrap(pos, BaseTrapIds.Vent, visible: true, active: false);
                 rng.Shuffle(vents);
                 var far = vents.Take(8).MaxBy(p => p.EuclideanDistanceSquared(door));
                 vents.Remove(far);
@@ -96,14 +96,18 @@ internal sealed class SpecialRooms(LevelMap map, IDefRegistry<FacilityDef>? defi
                 var variant = def.Minefields.FirstOrDefault(m => m.RegionId == map.RegionId)
                     ?? def.Minefields.Single(m => m.RegionId == null);
                 int choice = rng.NextInt(variant.Traps.Count + (variant.Chasm ? 1 : 0));
-                RoomTrap? trap = choice < variant.Traps.Count ? variant.Traps[choice] : null;
+                string? trapId = choice < variant.Traps.Count ? variant.Traps[choice] : null;
                 for (int y = -2; y <= 2; y++)
                     for (int x = -3; x <= 3; x++)
                     {
                         var cell = At(x, y);
-                        map[cell] = trap.HasValue ? TerrainType.TrapVisible : TerrainType.Chasm;
-                        if (trap.HasValue) map.RoomTraps.Add(cell, trap.Value);
-                        else map.BridgedPits.Add(cell);
+                        if (trapId != null)
+                            map.PlaceTrap(cell, trapId, visible: true);
+                        else
+                        {
+                            map[cell] = TerrainType.Chasm;
+                            map.BridgedPits.Add(cell);
+                        }
                     }
                 Reward(0, 3, chest: FacilityStates.Closed);
                 break;

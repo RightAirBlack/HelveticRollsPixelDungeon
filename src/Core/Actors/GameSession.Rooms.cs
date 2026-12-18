@@ -34,11 +34,14 @@ public sealed partial class GameSession
     }
 
     /// <summary>最后一层浮空消失时立刻判定脚下地形，不再消耗一次移动。</summary>
-    internal void LandHero()
+    internal void LandHero() => LandActor(Hero);
+
+    /// <summary>角色落到地面时判定深渊或脚下激活的危险陷阱。</summary>
+    internal void LandActor(Character actor)
     {
-        var p = Hero.Position;
-        if (Map[p] == TerrainType.Chasm) Fall(p);
-        else if (Map[p].IsTrap()) TriggerTrap(p);
+        var p = actor.Position;
+        if (actor == Hero && Map[p] == TerrainType.Chasm) Fall(p);
+        else if (!actor.IsLevitating && Map[p].IsTrap()) TriggerTrap(p, TrapTriggerKinds.Land, actor);
     }
 
     private bool Fall(GridPoint p) => Map.Depth < Region.MaxDepth && !Map.IsExitLocked

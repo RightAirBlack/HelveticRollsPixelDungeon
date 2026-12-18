@@ -5,6 +5,7 @@ using HelveticRolls.Core.Data;
 using HelveticRolls.Core.Events;
 using HelveticRolls.Core.World;
 using HelveticRollsPixelDungeon.Bootstrap;
+using HelveticRollsPixelDungeon.Rendering.Effects;
 
 namespace HelveticRollsPixelDungeon.Audio;
 
@@ -239,15 +240,27 @@ public partial class AudioManager : Node
         _subscriptions.Add(session.PresentationEvents.Subscribe<ProjectileFiredEvent>(e =>
         {
             float dist = (float)Math.Sqrt((double)e.From.EuclideanDistanceSquared(e.To)) * 16f;
-            float delay = e.Kind is "throw" or "throw_return"
-                ? Math.Clamp(dist / 240f, 0.10f, 0.34f)
+            bool isMissile = e.Kind is ProjectileKinds.Throw or ProjectileKinds.ThrowReturn or ProjectileKinds.TrapDart;
+            float delay = isMissile
+                ? VanillaFxFactory.CalculateMissileDuration(dist, e.Visual?.SpeedScale ?? 1f)
                 : Math.Clamp(dist / 260f, 0.10f, 0.28f);
-            if (e.Kind != "throw_return" && delay > _turnFlightAudioDelay)
+
+            if (e.Kind == ProjectileKinds.TrapDart)
+            {
+                float totalDelay = _turnFlightAudioDelay + delay;
+                if (totalDelay > _turnFlightAudioDelay)
+                    _turnFlightAudioDelay = totalDelay;
+                if (session.Hero.FieldOfView.Contains(e.From) || session.Hero.FieldOfView.Contains(e.To))
+                    PlaySfxDelayed(BaseSoundIds.Hit, totalDelay, pitchScale: (float)GD.RandRange(0.8, 1.25));
+                return;
+            }
+
+            if (e.Kind != ProjectileKinds.ThrowReturn && delay > _turnFlightAudioDelay)
                 _turnFlightAudioDelay = delay;
 
-            if (e.Kind is "throw" or "throw_return")
+            if (e.Kind is ProjectileKinds.Throw or ProjectileKinds.ThrowReturn)
                 PlaySfx(BaseSoundIds.Miss, pitchScale: 1.25f);
-            else if (e.Kind == "gun")
+            else if (e.Kind == ProjectileKinds.Gun)
                 PlaySfx(BaseSoundIds.Blast);
             else
                 PlaySfx(BaseSoundIds.Zap);
@@ -320,26 +333,19 @@ public partial class AudioManager : Node
         _subscriptions.Add(session.GameplayEvents.Subscribe<TrapTriggeredEvent>(e =>
         {
             if (!session.Hero.FieldOfView.Contains(e.Position)) return;
-            PlaySfx(BaseSoundIds.Trap);
-            switch (session.Map.TrapAt(e.Position))
+            float triggerDelay = _turnFlightAudioDelay;
+            PlaySfxDelayed(BaseSoundIds.Trap, triggerDelay);
+            if (!session.Database.Traps.TryGet(e.TrapId, out var def)) return;
+            if (def.SoundId is { } soundId)
             {
-                case RoomTrap.Chilling: PlaySfx(BaseSoundIds.Shatter); break;
-                case RoomTrap.Shocking: PlaySfx(BaseSoundIds.Lightning); break;
-                case RoomTrap.Burning: PlaySfx(BaseSoundIds.Burning); break;
-                case RoomTrap.Toxic or RoomTrap.Confusion: PlaySfx(BaseSoundIds.Gas); break;
-                case RoomTrap.Geyser: PlaySfx(BaseSoundIds.Gas, pitchScale: 0.75f); break;
-                case RoomTrap.Alarm: PlaySfx(BaseSoundIds.Alert); break;
-                case RoomTrap.Teleport or RoomTrap.Gateway: PlaySfx(BaseSoundIds.Teleport); break;
-                case RoomTrap.Flock:
-                    PlaySfx(BaseSoundIds.Puff);
-                    PlaySfx(BaseSoundIds.Sheep);
-                    break;
-                case RoomTrap.PoisonDart or RoomTrap.WornDart or null:
-                    PlaySfx(BaseSoundIds.Hit, pitchScale: (float)GD.RandRange(0.8, 1.25));
-                    break;
+                float pitch = def.SoundPitch ?? (soundId == BaseSoundIds.Hit ? (float)GD.RandRange(0.8, 1.25) : 1f);
+                PlaySfxDelayed(soundId, triggerDelay, pitchScale: pitch);
             }
+            if (def.SecondarySoundId is { } secondarySoundId)
+                PlaySfxDelayed(secondarySoundId, triggerDelay);
         }, priority: EventPriority.Presentation));
-        _subscriptions.Add(session.PresentationEvents.Subscribe<LightningArcsEvent>(_ => PlaySfx(BaseSoundIds.Lightning)));
+        _subscriptions.Add(session.PresentationEvents.Subscribe<LightningArcsEvent>(_ =>
+            PlaySfxDelayed(BaseSoundIds.Lightning, _turnFlightAudioDelay)));
         _subscriptions.Add(session.PresentationEvents.Subscribe<ExplosionVisualEvent>(_ => PlaySfxDelayed(BaseSoundIds.Blast, _turnFlightAudioDelay)));
         _subscriptions.Add(session.PresentationEvents.Subscribe<ChainsVisualEvent>(_ => PlaySfx(BaseSoundIds.Chains)));
         _subscriptions.Add(session.PresentationEvents.Subscribe<ConeVisualEvent>(e =>

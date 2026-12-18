@@ -60,9 +60,9 @@ internal static class ItemComponents
     internal static bool HasUseComponent(ItemDef def) =>
         def.Components.Any(pair => MatchesItemTrigger(pair.Key, pair.Value, BehaviorTriggers.Use));
 
-    internal static bool HasThrowComponent(ItemDef def) =>
-        def.Components.Any(pair => MatchesItemTrigger(pair.Key, pair.Value, BehaviorTriggers.ThrowHit)
-            || MatchesItemTrigger(pair.Key, pair.Value, BehaviorTriggers.Shatter));
+    /// <summary>判断物品是否配置了落地碎裂（shatter）组件，投掷武器仅含 throw_hit 不属于碎裂消耗品。</summary>
+    internal static bool HasShatterComponent(ItemDef def) =>
+        def.Components.Any(pair => MatchesItemTrigger(pair.Key, pair.Value, BehaviorTriggers.Shatter));
 
     internal static bool MatchesItemTrigger(string componentId, JsonElement config, string trigger)
     {

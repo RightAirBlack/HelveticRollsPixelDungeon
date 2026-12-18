@@ -14,6 +14,23 @@
   "terrain_theme_id": "base:city_terrain",
   "bgm_id": "base:city_bgm",
   "loot_table_id": "base:deep_loot",
+  "trap_pool": [
+    { "trap_id": "base:chilling", "weight": 4 },
+    { "trap_id": "base:shocking", "weight": 4 },
+    { "trap_id": "base:toxic", "weight": 4 },
+    { "trap_id": "base:burning", "weight": 4 },
+    { "trap_id": "base:poison_dart", "weight": 4 },
+    { "trap_id": "base:gripping", "weight": 4 },
+    { "trap_id": "base:explosive", "weight": 4 },
+    { "trap_id": "base:summoning", "weight": 3 },
+    { "trap_id": "base:alarm", "weight": 2 },
+    { "trap_id": "base:ooze", "weight": 2 },
+    { "trap_id": "base:geyser", "weight": 2 },
+    { "trap_id": "base:confusion", "weight": 1 },
+    { "trap_id": "base:flock", "weight": 1 },
+    { "trap_id": "base:teleport", "weight": 1 },
+    { "trap_id": "base:gateway", "weight": 1 }
+  ],
   "spawn_table": [
     {
       "mob_id": "base:gnoll_scout",

@@ -31,12 +31,12 @@ public sealed class StandardDecorationStrategy : IDecorationStrategy
             }
 
             var floors = map.Rooms.SelectMany(r => r.Points()).ToList();
-            var traps = floors.Where(p => !entrance.Contains(p) && map[p] == TerrainType.Floor).ToList();
+            var traps = floors.Where(p => !entrance.Contains(p) && p.ChebyshevDistance(map.EntrancePos) > 3
+                && p != map.ExitPos && map[p] == TerrainType.Floor).ToList();
             random.Shuffle(traps);
-            if (map.Feeling != LevelFeeling.Traps)
-                foreach (var p in traps.Take(Math.Max(1, map.Rooms.Count / 3))) map[p] = TerrainType.TrapHidden;
             if (map.Feeling is not (LevelFeeling.Water or LevelFeeling.Grass))
                 LevelFeatures.Decorate(map, region, random, floors, context.DefaultWaterDensity, 0.16, pools, thickets);
+            FeelingPainter.ScatterTraps(map, region, random, traps.Where(p => map[p] == TerrainType.Floor).ToList());
             return;
         }
 
@@ -54,10 +54,8 @@ public sealed class StandardDecorationStrategy : IDecorationStrategy
             .Where(p => p != entrancePos && p != exitPos && p.ChebyshevDistance(entrancePos) > 3 && map[p] == TerrainType.Floor)
             .ToList();
         random.Shuffle(trapCandidates);
-        int trapCount = Math.Max(1, allFloors.Count / 65);
-        foreach (var p in trapCandidates.Take(trapCount)) map[p] = TerrainType.TrapHidden;
-
         LevelFeatures.Decorate(map, region, random, allFloors, 0.12, 0.16);
+        FeelingPainter.ScatterTraps(map, region, random, trapCandidates.Where(p => map[p] == TerrainType.Floor).ToList());
     }
 
     private static GridPoint FindFarthestReachableFloor(LevelMap map, GridPoint start, List<GridPoint> fallback)

@@ -5,8 +5,6 @@ namespace HelveticRolls.Core.World;
 
 public enum LevelFeeling { None, Chasm, Water, Grass, Dark, Large, Traps, Secrets }
 public enum RoomLockKind { Iron, Crystal, Inside }
-public enum RoomTrap { Gripping, Teleport, Flock, Chilling, Shocking, Toxic, Burning, PoisonDart,
-    Alarm, Ooze, Confusion, Summoning, Gateway, Geyser, Explosive, Vent, WornDart }
 internal record RoomDrop(GridPoint Position, string? Item, string? ChestState = null, string? PrizeCategory = null,
     int Quantity = 1, bool Quality = false);
 public sealed record CellGate(GridPoint Door, GridRect Cell);
@@ -17,15 +15,17 @@ public sealed partial class LevelMap
 {
     public List<CellBlock> CellBlocks { get; } = [];
     public CellBlock? BlockAt(GridPoint p) => CellBlocks.Find(b => b.Gates.Any(g => g.Door == p));
-    internal Dictionary<GridPoint, GridPoint> Gateways { get; } = [];
     internal HashSet<GridPoint> BridgedPits { get; } = [];
     internal List<GridPoint> GasCells { get; } = [];
     internal List<GridPoint> PatrolSites { get; } = [];
     internal List<string> SpawnRotation { get; } = [];
     internal int MobLimit { get; set; }
     internal double PatrolTime { get; set; }
-    internal Dictionary<GridPoint, RoomTrap> RoomTraps { get; } = [];
-    public RoomTrap? TrapAt(GridPoint pos) => RoomTraps.TryGetValue(pos, out var kind) ? kind : null;
+    private readonly Dictionary<GridPoint, TrapInstance> _trapInstances = [];
+    /// <summary>查询指定坐标上的陷阱实例（含已触发保留灰色图案及持续型通风口）。</summary>
+    public TrapInstance? TrapAt(GridPoint pos) => _trapInstances.TryGetValue(pos, out var trap) ? trap : null;
+    /// <summary>当前楼层上登记的全部陷阱实例集合。</summary>
+    public IReadOnlyCollection<TrapInstance> AllTraps => _trapInstances.Values;
     internal bool HasKeys => IronKeys + GoldenKeys + CrystalKeys + SkeletonKeys > 0;
     public int GoldenKeys { get; internal set; }
     public int SkeletonKeys { get; internal set; }

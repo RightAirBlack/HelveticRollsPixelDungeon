@@ -22,6 +22,8 @@ public sealed class ModScriptHost(LoadedGameData data, ScriptSandboxOptions? san
     public IReadOnlyList<ScriptDiagnostic> Diagnostics => _diagnostics.AsReadOnly();
     private readonly Dictionary<string, ScriptCallback> _painters = new(StringComparer.Ordinal);
     private readonly HashSet<string> _missingPainters = new(StringComparer.Ordinal);
+    private readonly Dictionary<string, ScriptCallback> _trapHandlers = new(StringComparer.Ordinal);
+    private readonly HashSet<string> _missingTrapHandlers = new(StringComparer.Ordinal);
     internal bool DrawingRoom { get; private set; }
     private readonly List<ModScriptContext> _contexts = [];
     private GameSession? _session;
@@ -84,6 +86,15 @@ public sealed class ModScriptHost(LoadedGameData data, ScriptSandboxOptions? san
                 new InvalidDataException($"Missing room painter {scriptId}."), scriptId);
             if (Options.StrictThrowOnError) throw new InvalidDataException($"Missing room painter {scriptId}.");
         }
+
+        foreach (var trap in data.Database.Traps)
+        {
+            if (trap.ScriptId is not {} scriptId || _trapHandlers.ContainsKey(scriptId)) continue;
+            _missingTrapHandlers.Add(scriptId);
+            Report(data.Database.Traps.SourceModId(trap.Id), trap.Id, "load",
+                new InvalidDataException($"Missing trap handler {scriptId}."), scriptId);
+            if (Options.StrictThrowOnError) throw new InvalidDataException($"Missing trap handler {scriptId}.");
+        }
     }
 
     internal void Detach(GameSession session)
@@ -93,6 +104,8 @@ public sealed class ModScriptHost(LoadedGameData data, ScriptSandboxOptions? san
         _contexts.Clear();
         _painters.Clear();
         _missingPainters.Clear();
+        _trapHandlers.Clear();
+        _missingTrapHandlers.Clear();
         _session = null;
         _disposed = true;
     }
@@ -134,6 +147,33 @@ public sealed class ModScriptHost(LoadedGameData data, ScriptSandboxOptions? san
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(roomScriptId);
         return () => _painters[roomScriptId] = callback;
+    }
+
+    internal Action PrepareTrapHandlerRegistration(string trapScriptId, ScriptCallback callback)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(trapScriptId);
+        return () => _trapHandlers[trapScriptId] = callback;
+    }
+
+    /// <summary>调用 Mod 注册的陷阱触发脚本，仅传递只读 DTO 上下文并在沙箱内限制异常传播。</summary>
+    /// <param name="def">陷阱定义。</param>
+    /// <param name="context">本次触发的只读快照。</param>
+    /// <returns>成功调用返回 true；缺失处理器或发生受保护脚本异常返回 false。</returns>
+    internal bool TriggerTrapScript(TrapDef def, TrapTriggerDto context)
+    {
+        if (def.ScriptId is not {} scriptId || _missingTrapHandlers.Contains(scriptId)) return false;
+        if (!_trapHandlers.TryGetValue(scriptId, out var callback)) return false;
+        try
+        {
+            callback.Invoke("onTrigger", context);
+            return true;
+        }
+        catch (Exception ex) when (ex is JintException or TimeoutException or InvalidDataException)
+        {
+            Report(data.Database.Traps.SourceModId(def.Id), def.Id, "onTrigger", ex, scriptId);
+            if (Options.StrictThrowOnError) throw;
+            return false;
+        }
     }
 
     internal EventScope? ResolveEventScope(int? entityId, string? role)

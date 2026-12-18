@@ -9,10 +9,13 @@ public sealed partial class GameSession
 {
     public string? DeveloperMobId { get; private set; }
     public TerrainType? DeveloperTerrain { get; private set; }
+    public string? DeveloperTrapId { get; private set; }
+    public bool DeveloperTrapHidden { get; private set; }
 
     public string? DeveloperSelectionKey(DeveloperTool tool) => tool switch
     {
         DeveloperTool.MobSpawner when DeveloperMobId is { } id => Database.Mobs[id].NameKey,
+        DeveloperTool.TerrainEditor when DeveloperTrapId is { } trapId && Database.Traps.TryGet(trapId, out var trap) => trap.NameKey,
         DeveloperTool.TerrainEditor when DeveloperTerrain is { } tile => DeveloperUi.TerrainName(tile),
         _ => null
     };
@@ -99,6 +102,22 @@ public sealed partial class GameSession
     {
         if (ResolveDeveloperTool(id) != DeveloperTool.TerrainEditor || !Enum.IsDefined(tile)) return false;
         DeveloperTerrain = tile;
+        DeveloperTrapId = null;
+        return true;
+    }
+
+    /// <summary>选中开发者地形刷子要放置的 TrapDef 及显隐模式，并清除普通地形刷子选择。</summary>
+    /// <param name="id">地块修改器实例编号。</param>
+    /// <param name="trapId">陷阱定义 ID。</param>
+    /// <param name="hidden">是否以隐藏状态放置（受限于陷阱本身的 CanBeHidden）。</param>
+    /// <returns>校验通过并记录选择时返回 true。</returns>
+    public bool SelectDeveloperTrap(string id, string trapId, bool hidden)
+    {
+        if (ResolveDeveloperTool(id) != DeveloperTool.TerrainEditor || !Database.Traps.TryGet(trapId, out var def))
+            return false;
+        DeveloperTrapId = trapId;
+        DeveloperTrapHidden = hidden && def.CanBeHidden;
+        DeveloperTerrain = null;
         return true;
     }
 
@@ -116,15 +135,29 @@ public sealed partial class GameSession
         return true;
     }
 
-    /// <summary>保护外圈、楼梯及占位。楼梯笔刷迁移唯一出入口；其余写入经地图索引器同步设施和陷阱，通行、遮挡、水体与可燃性均从最新投影读取。</summary>
+    /// <summary>保护外圈、楼梯及占位。楼梯笔刷迁移唯一出入口；陷阱笔刷写入 TrapInstance；其余写入经地图索引器同步设施和陷阱。</summary>
     /// <param name="id">地块修改器实例编号。</param>
     /// <param name="cell">目标格。</param>
     /// <returns>是否完成修改并更新场内视野。</returns>
     public bool PaintDeveloperTerrain(string id, GridPoint cell)
     {
-        if (ResolveDeveloperTool(id) != DeveloperTool.TerrainEditor || DeveloperTerrain is not { } tile
+        if (ResolveDeveloperTool(id) != DeveloperTool.TerrainEditor
             || cell.X <= 0 || cell.Y <= 0 || cell.X >= Map.Width - 1 || cell.Y >= Map.Height - 1
             || cell == Map.EntrancePos || cell == Map.ExitPos) return false;
+
+        if (DeveloperTrapId is { } trapId && Database.Traps.TryGet(trapId, out var trapDef))
+        {
+            if (Map.BlockAt(cell) != null || Map.BlockingActorAt(cell) != null
+                || Map.ActorsAt(cell).Any(a => a is Character) || Map.GroundItems.Any(i => i.Position == cell))
+                return false;
+            bool visible = !(DeveloperTrapHidden && trapDef.CanBeHidden);
+            Map.PlaceTrap(cell, trapId, visible, active: trapDef.IsHazard);
+            foreach (var mob in Mobs) mob.RefreshVision();
+            Hero.RefreshVision();
+            return true;
+        }
+
+        if (DeveloperTerrain is not { } tile) return false;
 
         bool stairs = tile is TerrainType.Entrance or TerrainType.Exit;
         if ((stairs || !tile.IsPassable()) && (Map.BlockingActorAt(cell) != null

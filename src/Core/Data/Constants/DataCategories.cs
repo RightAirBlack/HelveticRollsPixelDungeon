@@ -22,6 +22,7 @@ public static class DataCategories
     public const string Rooms = "rooms";
     public const string RichText = "richtext";
     public const string Scripts = "scripts";
+    public const string Traps = "traps";
     public const string SwingComponents = "swing_components";
     public const string SpriteEffects = "sprite_effects";
     public const string EnchantmentEffects = "enchantment_effects";

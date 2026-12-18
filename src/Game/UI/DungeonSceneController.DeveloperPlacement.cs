@@ -10,7 +10,7 @@ namespace HelveticRollsPixelDungeon.UI;
 
 public partial class DungeonSceneController
 {
-    private enum TerrainFilterCategory { All, Ground, Structure, Special }
+    private enum TerrainFilterCategory { All, Ground, Structure, Special, Traps }
 
     private void OpenDeveloperSelection(ItemInstance item)
     {
@@ -181,8 +181,7 @@ public partial class DungeonSceneController
     {
         TerrainType.Floor or TerrainType.Grass or TerrainType.HighGrass or TerrainType.Water
             or TerrainType.DeepWater or TerrainType.WoodenBridge or TerrainType.Chasm => TerrainFilterCategory.Ground,
-        TerrainType.TrapHidden or TerrainType.TrapVisible or TerrainType.Entrance
-            or TerrainType.Exit => TerrainFilterCategory.Special,
+        TerrainType.Entrance or TerrainType.Exit => TerrainFilterCategory.Special,
         _ => TerrainFilterCategory.Structure
     };
 
@@ -240,19 +239,30 @@ public partial class DungeonSceneController
             ? _session.Database.Mobs.OrderBy(mob => mob.Id).ToArray()
             : Array.Empty<MobDef>();
         var allTiles = kind == DeveloperTool.TerrainEditor
-            ? Enum.GetValues<TerrainType>()
+            ? Enum.GetValues<TerrainType>().Where(t => !t.IsTrap()).ToArray()
             : Array.Empty<TerrainType>();
+        var allTraps = kind == DeveloperTool.TerrainEditor
+            ? _session.Database.Traps.OrderBy(t => t.Id, StringComparer.Ordinal).ToArray()
+            : Array.Empty<TrapDef>();
 
         int curCellSize = 0;
         int curIconScale = 0;
         GridContainer? grid = null;
-        var selectedTerrainCat = TerrainFilterCategory.All;
+        var selectedTerrainCat = _session.DeveloperTrapId != null ? TerrainFilterCategory.Traps : TerrainFilterCategory.All;
+        bool trapHiddenMode = _session.DeveloperTrapHidden;
         var terrainCatButtons = new List<(TerrainFilterCategory Cat, Button Btn)>();
+        Button? trapModeBtn = null;
 
         void RefreshTerrainCatStyles()
         {
             foreach (var (cat, btn) in terrainCatButtons)
                 StyleDevChipButton(btn, m, cat == selectedTerrainCat);
+            if (trapModeBtn != null)
+            {
+                trapModeBtn.Visible = selectedTerrainCat == TerrainFilterCategory.Traps;
+                trapModeBtn.Text = _app.Text(trapHiddenMode ? DeveloperUi.TrapModeHidden : DeveloperUi.TrapModeVisible);
+                StyleDevChipButton(trapModeBtn, m, trapHiddenMode);
+            }
         }
 
         if (kind == DeveloperTool.TerrainEditor)
@@ -267,7 +277,8 @@ public partial class DungeonSceneController
                 (TerrainFilterCategory.All, DeveloperUi.TerrainCatAll),
                 (TerrainFilterCategory.Ground, DeveloperUi.TerrainCatGround),
                 (TerrainFilterCategory.Structure, DeveloperUi.TerrainCatStructure),
-                (TerrainFilterCategory.Special, DeveloperUi.TerrainCatSpecial)
+                (TerrainFilterCategory.Special, DeveloperUi.TerrainCatSpecial),
+                (TerrainFilterCategory.Traps, DeveloperUi.TerrainCatTraps)
             ];
 
             foreach (var (cat, key) in cats)
@@ -276,6 +287,9 @@ public partial class DungeonSceneController
                 terrainCatButtons.Add((cat, btn));
                 catFlow.AddChild(btn);
             }
+
+            trapModeBtn = new Button { FocusMode = FocusModeEnum.None };
+            catFlow.AddChild(trapModeBtn);
             RefreshTerrainCatStyles();
         }
 
@@ -297,7 +311,9 @@ public partial class DungeonSceneController
 
             string query = search.Text.Trim();
             int shown = 0;
-            int total = kind == DeveloperTool.MobSpawner ? allMobs.Length : allTiles.Length;
+            int total = kind == DeveloperTool.MobSpawner
+                ? allMobs.Length
+                : selectedTerrainCat == TerrainFilterCategory.Traps ? allTraps.Length : allTiles.Length;
 
             if (kind == DeveloperTool.MobSpawner)
             {
@@ -320,6 +336,28 @@ public partial class DungeonSceneController
                     shown++;
                 }
             }
+            else if (selectedTerrainCat == TerrainFilterCategory.Traps)
+            {
+                string? activeTrapId = _session.DeveloperTrapId;
+                foreach (var trap in allTraps)
+                {
+                    var name = _app.Text(trap.NameKey);
+                    if (!string.IsNullOrEmpty(query)
+                        && !name.Contains(query, StringComparison.OrdinalIgnoreCase)
+                        && !trap.Id.Contains(query, StringComparison.OrdinalIgnoreCase)
+                        && !trap.Tags.Any(t => t.Contains(query, StringComparison.OrdinalIgnoreCase)))
+                        continue;
+
+                    var icon = InfoSprites.Trap(_app, trap, !trap.IsHazard);
+                    bool previewHidden = trapHiddenMode && trap.CanBeHidden;
+                    AddSprite(grid, icon, name + "\n" + trap.Id, curCellSize, curIconScale, m.ChromeScale, () =>
+                        NewSelectionInfo().Open(icon, name, "$" + trap.DescriptionKey,
+                            () => Select(_session.SelectDeveloperTrap(item.Id, trap.Id, trapHiddenMode))),
+                        hidden: previewHidden,
+                        selected: trap.Id == activeTrapId);
+                    shown++;
+                }
+            }
             else
             {
                 var activeTerrain = _session.DeveloperTerrain;
@@ -337,7 +375,7 @@ public partial class DungeonSceneController
                     AddSprite(grid, icon, name, curCellSize, curIconScale, m.ChromeScale, () =>
                         NewSelectionInfo().Open(icon, name, "$" + DeveloperUi.TerrainDescription(tile),
                             () => Select(_session.SelectDeveloperTerrain(item.Id, tile))),
-                        hidden: tile is TerrainType.SecretDoor or TerrainType.TrapHidden,
+                        hidden: tile == TerrainType.SecretDoor,
                         selected: activeTerrain == tile);
                     shown++;
                 }
@@ -354,6 +392,16 @@ public partial class DungeonSceneController
             btn.Pressed += () =>
             {
                 selectedTerrainCat = captured;
+                RefreshTerrainCatStyles();
+                PopulateGrid();
+            };
+        }
+
+        if (trapModeBtn != null)
+        {
+            trapModeBtn.Pressed += () =>
+            {
+                trapHiddenMode = !trapHiddenMode;
                 RefreshTerrainCatStyles();
                 PopulateGrid();
             };

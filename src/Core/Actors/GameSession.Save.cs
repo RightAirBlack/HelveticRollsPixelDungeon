@@ -46,6 +46,8 @@ public sealed partial class GameSession
             IsInvincible = IsInvincible,
             DeveloperMobId = DeveloperMobId,
             DeveloperTerrain = DeveloperTerrain,
+            DeveloperTrapId = DeveloperTrapId,
+            DeveloperTrapHidden = DeveloperTrapHidden,
             SaveVersion = SaveConstants.CurrentSaveVersion,
             SavedAt = timestamp ?? DateTimeOffset.UtcNow,
             HeroId = Hero.Def.Id,
@@ -264,12 +266,11 @@ public sealed partial class GameSession
             HasRoomSchedule = map.HasRoomSchedule,
             Feeling = map.Feeling,
             Well = map.Well, FallTarget = map.FallTarget,
-            RoomTraps = [.. map.RoomTraps.Select(t => new SavedRoomTrap(t.Key, t.Value))],
+            Traps = [.. map.AllTraps.Select(t => new SavedTrap(t.Position, t.TrapId, t.IsVisible, t.IsActive, t.GatewayTarget))],
             GoldenKeys = map.GoldenKeys, SkeletonKeys = map.SkeletonKeys,
             IronKeys = map.IronKeys, CrystalKeys = map.CrystalKeys,
             RoomLocks = [.. map.RoomLocks],
             CellBlocks = [.. map.CellBlocks],
-            Gateways = [.. map.Gateways.Select(g => new SavedGateway(g.Key, g.Value))],
             BridgedPits = [.. map.BridgedPits],
             PatrolSites = [.. map.PatrolSites],
             SpawnRotation = [.. map.SpawnRotation],
@@ -315,7 +316,9 @@ public sealed partial class GameSession
             IsInvincible = save.IsDeveloperMode && save.IsInvincible,
             // 工具实例按固定编号重新发放，单独恢复仍在注册表中的选择。
             DeveloperMobId = save.IsDeveloperMode && save.DeveloperMobId is { } id && database.Mobs.TryGet(id, out _) ? id : null,
-            DeveloperTerrain = save.IsDeveloperMode && save.DeveloperTerrain is { } tile && Enum.IsDefined(tile) ? tile : null
+            DeveloperTerrain = save.IsDeveloperMode && save.DeveloperTerrain is { } tile && Enum.IsDefined(tile) ? tile : null,
+            DeveloperTrapId = save.IsDeveloperMode && save.DeveloperTrapId is { } trapId && database.Traps.TryGet(trapId, out _) ? trapId : null,
+            DeveloperTrapHidden = save.IsDeveloperMode && save.DeveloperTrapHidden
         };
         try
         {
@@ -376,14 +379,18 @@ public sealed partial class GameSession
                 map.HasRoomSchedule = sf.HasRoomSchedule;
                 map.Well = sf.Well;
                 map.FallTarget = sf.FallTarget;
-                foreach (var trap in sf.RoomTraps) map.RoomTraps.Add(trap.Position, trap.Kind);
+                foreach (var trap in sf.Traps)
+                {
+                    if (!database.Traps.TryGet(trap.TrapId, out _))
+                        throw new InvalidDataException($"Unknown trap def in save: {trap.TrapId}.");
+                    map.RestoreTrap(new TrapInstance(trap.Position, trap.TrapId, trap.IsVisible, trap.IsActive, trap.GatewayTarget));
+                }
                 map.GoldenKeys = sf.GoldenKeys;
                 map.SkeletonKeys = sf.SkeletonKeys;
                 map.IronKeys = sf.IronKeys;
                 map.CrystalKeys = sf.CrystalKeys;
                 map.RoomLocks.AddRange(sf.RoomLocks);
                 map.CellBlocks.AddRange(sf.CellBlocks);
-                foreach (var gate in sf.Gateways) map.Gateways.Add(gate.Position, gate.Destination);
                 map.BridgedPits.UnionWith(sf.BridgedPits);
                 map.PatrolSites.AddRange(sf.PatrolSites);
                 map.SpawnRotation.AddRange(sf.SpawnRotation);
@@ -467,7 +474,7 @@ public sealed partial class GameSession
                     floor.Blobs[sb.BlobTypeId] = blob;
                 }
                 session._floors.Add(sf.Depth, floor);
-                if (map.RoomTraps.ContainsValue(RoomTrap.Vent) && !floor.Blobs.ContainsKey(BaseBlobIds.ToxicGas))
+                if (map.AllTraps.Any(t => t.TrapId == BaseTrapIds.Vent) && !floor.Blobs.ContainsKey(BaseBlobIds.ToxicGas))
                     floor.Blobs[BaseBlobIds.ToxicGas] = new Blob($"vent:{sf.Depth}", BaseBlobIds.ToxicGas, session) { Level = map };
             }
 

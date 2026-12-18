@@ -83,6 +83,22 @@ public sealed record MobDescription
     public string? AiType { get; init; }
 }
 
+/// <summary>投掷物与飞镖的飞行视觉参数；未配置字段均回退为原版默认表现。</summary>
+public sealed record ProjectileVisualDef
+{
+    public static ProjectileVisualDef Default { get; } = new();
+    public static ProjectileVisualDef Straight { get; } = new() { AngularSpeed = 0f };
+
+    /// <summary>飞行角速度（度/秒）。0 表示不旋转并锁定指向飞行方向，默认 720。</summary>
+    public float AngularSpeed { get; init; } = 720f;
+    /// <summary>相对基准速度（240 px/s）的倍率，默认 1.0。</summary>
+    public float SpeedScale { get; init; } = 1f;
+    /// <summary>向右飞（0°）时使贴图头部对准正右方的顺时针校准角（度），默认 45（对应头部朝右上）。</summary>
+    public float SpriteAngleOffset { get; init; } = 45f;
+    /// <summary>向左飞（dx &lt; 0）时是否水平翻转并反向旋转，默认 true。</summary>
+    public bool FlipLeft { get; init; } = true;
+}
+
 public sealed record ItemDescription
 {
     public string NameKey { get; init; } = string.Empty;
@@ -109,6 +125,7 @@ public sealed record ItemDescription
     public string? DefaultEnchantmentId { get; init; }
     public int BaseCharges { get; init; }
     public int BaseDurability { get; init; }
+    public ProjectileVisualDef? Projectile { get; init; }
 }
 
 public sealed record BuffDescription

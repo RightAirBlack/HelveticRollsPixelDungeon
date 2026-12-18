@@ -15,7 +15,7 @@ internal sealed class PrisonLayout(LevelMap map, IRandomSource rng, bool transpo
 
     /// <summary>每局洗一次建筑主题。层深只影响敌人和房间计划，不决定哪一层出现长廊。</summary>
     internal static LevelMap Generate(RegionDef region, int depth, long seed, IRandomSource rng,
-        IDefRegistry<FacilityDef>? defs, RoomCatalog catalog)
+        IDefRegistry<FacilityDef>? defs, RoomCatalog catalog, IDefRegistry<TrapDef>? traps = null)
     {
         int index = depth - region.MinDepth;
         var options = region.Generation ?? new();
@@ -34,7 +34,7 @@ internal sealed class PrisonLayout(LevelMap map, IRandomSource rng, bool transpo
             // 若 Mod 禁用了开门交互，保底层改用可直接开启的地形门。
             var effectiveDefs = fallback && defs != null && defs.TryGet(BaseFacilityIds.Door, out var door)
                 && !door.IsInteractable ? null : defs;
-            var map = new LevelMap(rotate ? height : size, rotate ? size : height, region.Id, depth, seed, effectiveDefs)
+            var map = new LevelMap(rotate ? height : size, rotate ? size : height, region.Id, depth, seed, effectiveDefs, traps)
                 { Feeling = plan.Feeling };
             var layout = new PrisonLayout(map, rng, rotate, catalog);
             if (layout.Build(region, plan, themes[index], effectiveDefs, fallback)) return map;
@@ -188,11 +188,12 @@ internal sealed class PrisonLayout(LevelMap map, IRandomSource rng, bool transpo
         }
         if (sites.Count < 2) return false;
         PlaceGrowth(sites, region.MinDepth);
-        if (!fallback && map.Feeling != LevelFeeling.Traps) FeelingPainter.ScatterTraps(map, rng, sites);
+        if (!fallback && map.Feeling != LevelFeeling.Traps) FeelingPainter.ScatterTraps(map, region, rng, sites);
         if (!MapConnectivityValidator.IsConnected(map)) return false;
         var safe = EntranceBuffer();
         FloorFinalizer.FinalizeFloor(map, region, rng, halls, excludeItem: cells.Contains,
-            excludeMonster: p => cells.Contains(p) || safe.Contains(p) || !open.Contains(p), scalePopulation: false);
+            excludeMonster: p => cells.Contains(p) || safe.Contains(p) || !open.Contains(p), scalePopulation: false,
+            scatterOrdinaryTraps: false);
         map.PatrolSites.AddRange(map.MonsterSpawnCandidates.Where(p => !halls[entry].Contains(p)));
         return map.MonsterSpawnCandidates.Count >= 9;
 

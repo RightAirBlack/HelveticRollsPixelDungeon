@@ -255,6 +255,8 @@ public sealed partial class GameSession : IDisposable
                 return 2;
             case ConfirmStepCommand step when step.Target.ChebyshevDistance(Hero.Position) == 1 && Map.Contains(step.Target):
                 if (CanJump(step.Target)) return Fall(step.Target) ? 1 : 0;
+                if (NeedsTrapStepConfirmation(step.Target))
+                    return TryStep(Hero, step.Target) ? 1 / Math.Max(0.1, Hero.Stats.GetFinal(BaseStatIds.MoveSpeed)) : 0;
                 if (Map.ChestAt(step.Target) is { State: FacilityStates.Crystal } crystal)
                     return OpenChest(crystal, confirmed: true);
                 return Map.LockAt(step.Target) is { Kind: RoomLockKind.Crystal } gate && Unlock(gate) ? 1 : 0;
@@ -387,7 +389,7 @@ public sealed partial class GameSession : IDisposable
             TrampleHighGrass(q);
         actor.OnTerrain(Map[q]);
         GameplayEvents.Publish(new MoveEvent(actor.Id, from, q, stepTerrain, EventPhases.After));
-        if (actor == Hero && !actor.IsLevitating && Map[q].IsTrap()) LandHero();
+        if (!actor.IsLevitating && Map[q].IsTrap()) LandActor(actor);
         return true;
     }
 
@@ -464,7 +466,7 @@ public sealed partial class GameSession : IDisposable
         _floors.TryGetValue(depth, out var floor);
         region = floor == null ? region ?? Region : Database.Regions[floor.Map.RegionId];
         var map = floor?.Map ?? _generators.Generate(region, depth, new SeededRandom(_seed), Database.Facilities,
-            new RoomCatalog(Database, ScriptHost));
+            new RoomCatalog(Database, ScriptHost), Database.Traps);
         var stair = descending ? map.EntrancePos : map.ExitPos;
         if (falling && depth != region.BossDepth)
         {
@@ -806,6 +808,12 @@ public sealed partial class GameSession : IDisposable
                 SeedBlob(BaseBlobIds.Freezing, cell, 6);
         }
 
+        foreach (var cell in center.Neighbors8().Prepend(center).Where(Map.Contains))
+        {
+            if (Map.TrapAt(cell) is { IsActive: true } trap && Database.Traps.TryGet(trap.TrapId, out var trapDef) && trapDef.IsHazard)
+                TriggerTrap(cell, TrapTriggerKinds.Blast);
+        }
+
         PresentationEvents.Publish(new ExplosionVisualEvent(center, 1, kind));
     }
 
@@ -823,7 +831,7 @@ public sealed partial class GameSession : IDisposable
             }
 
             _floor.PendingBoomerangs.RemoveAt(i);
-            PresentationEvents.Publish(new ProjectileFiredEvent(Hero.Id, entry.Item.Def.Id, entry.From, Hero.Position, "throw_return"));
+            PresentationEvents.Publish(new ProjectileFiredEvent(Hero.Id, entry.Item.Def.Id, entry.From, Hero.Position, ProjectileKinds.ThrowReturn, entry.Item.Def.Projectile));
             if (!Hero.Inventory.Add(entry.Item))
                 Drop(entry.Item, Hero.Position);
         }

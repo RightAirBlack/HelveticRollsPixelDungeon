@@ -37,13 +37,13 @@ internal sealed class RegionalFloor(LevelMap map, RegionDef region, IRandomSourc
     /// <param name="definitions">可选设施注册表。</param>
     /// <returns>通过连通性与楼梯校验的地图。</returns>
     internal static LevelMap Generate(RoomLayout kind, RegionDef region, int depth, long seed,
-        IRandomSource stream, IDefRegistry<FacilityDef>? definitions, RoomCatalog catalog)
+        IRandomSource stream, IDefRegistry<FacilityDef>? definitions, RoomCatalog catalog, IDefRegistry<TrapDef>? traps = null)
     {
-        if (kind == RoomLayout.Sewer) return CanalLayout.Generate(region, depth, seed, stream, definitions, catalog);
+        if (kind == RoomLayout.Sewer) return CanalLayout.Generate(region, depth, seed, stream, definitions, catalog, traps);
         bool isScheduledFloor = depth < region.MaxDepth && depth - region.MinDepth < 4
             && (region.BossDepth == null || depth != region.BossDepth);
         if (kind == RoomLayout.Prison && isScheduledFloor)
-            return PrisonLayout.Generate(region, depth, seed, stream, definitions, catalog);
+            return PrisonLayout.Generate(region, depth, seed, stream, definitions, catalog, traps);
         var options = region.Generation ?? new();
         (int size, IRegionalTopology builder) = kind switch
         {
@@ -76,7 +76,7 @@ internal sealed class RegionalFloor(LevelMap map, RegionDef region, IRandomSourc
             // 若 Mod 禁用了开门交互，保底层改用可直接开启的地形门。
             var defs = fallback && definitions != null && definitions.TryGet(BaseFacilityIds.Door, out var door)
                 && !door.IsInteractable ? null : definitions;
-            var candidate = new LevelMap(width, height, region.Id, depth, seed, defs)
+            var candidate = new LevelMap(width, height, region.Id, depth, seed, defs, traps)
                 { Feeling = plan?.Feeling ?? LevelFeeling.None };
             var floor = new RegionalFloor(candidate, region, rng, defs, plan, catalog);
             if (fallback && plan != null) floor.BuildCentralLoop();
@@ -228,7 +228,9 @@ internal sealed class RegionalFloor(LevelMap map, RegionDef region, IRandomSourc
             if (role == RoomRole.Secret) map[_doors[room]] = TerrainType.SecretDoor;
             if (role != RoomRole.Trap) map[room.Center] = TerrainType.Pedestal;
             if (role == RoomRole.Trap)
-                foreach (var p in room.Center.Neighbors4()) map[p] = TerrainType.TrapHidden;
+                foreach (var p in room.Center.Neighbors4())
+                    if (FeelingPainter.PickTrapId(region, random, map.TrapDefs) is {} trapId)
+                        map.PlaceTrap(p, trapId, visible: false);
             if (!fallback && Options.SpecialRoomFacilities.TryGetValue(key, out var id)
                 && facilities != null && facilities.TryGet(id, out var def))
             {

@@ -12,6 +12,10 @@ namespace HelveticRollsPixelDungeon.Rendering.Effects;
 public sealed class VanillaFxFactory
 {
     private const float MissileSpeedPxPerSec = 240f;
+    private static readonly CanvasItemMaterial AdditiveMaterial = new()
+    {
+        BlendMode = CanvasItemMaterial.BlendModeEnum.Add
+    };
 
     private static AtlasTexture? GetEffectRegion(string key) =>
         GameApp.Instance.Textures.GetNamedFrame(GameApp.Instance.Data.Database.Sprites[BaseVisualIds.Effects], key);
@@ -43,23 +47,50 @@ public sealed class VanillaFxFactory
         tween.TweenCallback(Callable.From(mark.QueueFree));
     }
 
-    public float SpawnMissileFlight(Node2D fxLayer, string itemDefId, Vector2 from, Vector2 to, string? appearanceKey, Action? onArrived = null)
+    /// <summary>按基准速度 240 px/s 与速度倍率计算直线飞行耗时，不做长距离上限截断。</summary>
+    /// <param name="distancePx">起止点像素距离。</param>
+    /// <param name="speedScale">相对基准速度的倍率。</param>
+    /// <returns>飞行持续时间（秒）。</returns>
+    public static float CalculateMissileDuration(float distancePx, float speedScale = 1f)
+    {
+        float speed = MissileSpeedPxPerSec * MathF.Max(0.1f, speedScale);
+        return MathF.Max(0.06f, distancePx / speed);
+    }
+
+    /// <summary>生成沿直线匀速飞行的投掷物/飞镖精灵；支持贴图校准角、向左水平翻转及接力启动延迟。</summary>
+    /// <param name="fxLayer">特效图层节点。</param>
+    /// <param name="itemDefId">物品 ID 或物品图集命名帧键。</param>
+    /// <param name="from">起点世界坐标。</param>
+    /// <param name="to">终点世界坐标。</param>
+    /// <param name="appearanceKey">未鉴定时使用的外观覆盖键。</param>
+    /// <param name="visual">可选飞行视觉配置，未传时从物品定义或默认配置解析。</param>
+    /// <param name="startDelaySec">起飞前等待秒数（用于投掷落地后再发射的陷阱接力）。</param>
+    /// <param name="onArrived">抵达终点时的回调。</param>
+    /// <returns>本次飞行的单段持续时间（秒）。</returns>
+    public float SpawnMissileFlight(Node2D fxLayer, string itemDefId, Vector2 from, Vector2 to, string? appearanceKey,
+        ProjectileVisualDef? visual = null, float startDelaySec = 0f, Action? onArrived = null)
     {
         var app = GameApp.Instance;
+        ItemDef? itemDef = null;
+        bool hasItemDef = app.Data.Database.Items.TryGet(itemDefId, out itemDef);
+        var cfg = visual ?? (hasItemDef ? itemDef?.Projectile : null) ?? ProjectileVisualDef.Default;
         float dist = from.DistanceTo(to);
-        float duration = Math.Clamp(dist / MissileSpeedPxPerSec, 0.10f, 0.34f);
+        float duration = CalculateMissileDuration(dist, cfg.SpeedScale);
 
         Texture2D? tex = null;
-        if (app.Data.Database.Items.TryGet(itemDefId, out var def))
-            tex = ItemDisplayHelper.ResolveDefIcon(app, def, appearanceKey);
+        if (hasItemDef && itemDef != null)
+            tex = ItemDisplayHelper.ResolveDefIcon(app, itemDef, appearanceKey);
+        else if (app.Data.Database.Sprites.TryGet(BaseVisualIds.ItemsSheet, out var itemsSheet) && itemsSheet.HasFrame(itemDefId))
+            tex = app.Textures.GetNamedFrame(itemsSheet, itemDefId);
 
-        var root = new Node2D { Position = from, ZIndex = 12 };
-        var visual = new Sprite2D
+        bool delayed = startDelaySec > 0.005f;
+        var root = new Node2D { Position = from, ZIndex = 12, Visible = !delayed };
+        var visualSprite = new Sprite2D
         {
             Texture = tex,
             Centered = true,
             TextureFilter = CanvasItem.TextureFilterEnum.Nearest,
-            Scale = new Vector2(0.92f, 0.92f)
+            Scale = Vector2.One
         };
         if (tex == null)
         {
@@ -74,26 +105,40 @@ public sealed class VanillaFxFactory
         }
         else
         {
-            root.AddChild(visual);
+            root.AddChild(visualSprite);
         }
 
-        float angularDegPerSec = ResolveAngularSpeedDeg(itemDefId);
-        float flightAngleDeg = Mathf.RadToDeg(MathF.Atan2(to.Y - from.Y, to.X - from.X));
-        if (angularDegPerSec == 0f)
-            visual.RotationDegrees = flightAngleDeg + 135f;
+        Vector2 delta = to - from;
+        float flightAngleDeg = delta.LengthSquared() > 1e-4f ? Mathf.RadToDeg(MathF.Atan2(delta.Y, delta.X)) : 0f;
+        bool flipLeft = cfg.FlipLeft && delta.X < 0f;
+        visualSprite.FlipH = flipLeft;
+
+        // 默认贴图头部朝右上（-45°），向右飞加 SpriteAngleOffset，向左翻转后需镜像校准并反转角速度。
+        float startAngleDeg = flipLeft
+            ? flightAngleDeg + 180f - cfg.SpriteAngleOffset
+            : flightAngleDeg + cfg.SpriteAngleOffset;
+        float angularSpeed = flipLeft ? -cfg.AngularSpeed : cfg.AngularSpeed;
+        visualSprite.RotationDegrees = startAngleDeg;
 
         fxLayer.AddChild(root);
 
-        float arcHeight = Math.Clamp(dist * 0.14f, 3f, 14f);
         var tween = fxLayer.CreateTween();
+        if (delayed)
+        {
+            tween.TweenInterval(startDelaySec);
+            tween.TweenCallback(Callable.From(() =>
+            {
+                if (GodotObject.IsInstanceValid(root))
+                    root.Visible = true;
+            }));
+        }
+
         tween.TweenMethod(Callable.From<float>(t =>
         {
             if (!GodotObject.IsInstanceValid(root)) return;
-            Vector2 pos = from.Lerp(to, t);
-            float lift = 4f * arcHeight * t * (1f - t);
-            root.Position = pos - new Vector2(0f, lift);
-            if (angularDegPerSec > 0f && GodotObject.IsInstanceValid(visual))
-                visual.RotationDegrees = angularDegPerSec * duration * t;
+            root.Position = from.Lerp(to, t);
+            if (MathF.Abs(angularSpeed) > 0.01f && GodotObject.IsInstanceValid(visualSprite))
+                visualSprite.RotationDegrees = startAngleDeg + angularSpeed * duration * t;
         }), 0f, 1f, duration);
 
         tween.TweenCallback(Callable.From(() =>
@@ -105,15 +150,6 @@ public sealed class VanillaFxFactory
 
         return duration;
     }
-
-    private static float ResolveAngularSpeedDeg(string itemDefId) => itemDefId switch
-    {
-        BaseItemIds.ThrowingKnife or BaseItemIds.Kunai or BaseItemIds.Javelin or BaseItemIds.FlintlockPistol
-            or BaseItemIds.SteelHandgun or BaseItemIds.Blunderbuss => 0f,
-        BaseItemIds.Bolas or BaseItemIds.HeavyBoomerang => 1440f,
-        BaseItemIds.Shuriken => 2160f,
-        _ => 720f
-    };
 
     public float SpawnMagicMissile(Node2D fxLayer, PixelParticleSystem particles, string itemDefId, Vector2 from, Vector2 to, string kind, Action? onArrived = null)
     {
@@ -169,7 +205,7 @@ public sealed class VanillaFxFactory
 
     private static (Color, ParticleKind) ResolveMagicBoltStyle(string itemDefId, string kind)
     {
-        if (kind == "gun")
+        if (kind == ProjectileKinds.Gun)
             return (new Color(1f, 0.92f, 0.48f), ParticleKind.Spark);
         return itemDefId switch
         {
@@ -183,6 +219,7 @@ public sealed class VanillaFxFactory
         };
     }
 
+    /// <summary>生成激光束特效，视觉时长与叠加混合模式对齐原版 Beam.java（DeathRay 0.5s / HealthRay 0.75s / LightRay 1.0s）。</summary>
     public float SpawnBeam(Node2D fxLayer, Vector2 from, Vector2 to, string beamKind, Color tint)
     {
         string regionKey = beamKind switch
@@ -196,24 +233,36 @@ public sealed class VanillaFxFactory
 
         Vector2 delta = to - from;
         float length = MathF.Max(8f, delta.Length());
+        float texW = MathF.Max(1f, tex.GetWidth());
+        float texH = MathF.Max(1f, tex.GetHeight());
         var sprite = new Sprite2D
         {
             Texture = tex,
             Centered = false,
-            Offset = new Vector2(0f, -4f),
+            Offset = new Vector2(0f, -texH * 0.5f),
             Position = from,
             Rotation = delta.Angle(),
-            Scale = new Vector2(length / 16f, 1.15f),
+            Scale = new Vector2(length / texW, 1f),
             Modulate = tint,
+            Material = AdditiveMaterial,
             ZIndex = 13,
             TextureFilter = CanvasItem.TextureFilterEnum.Nearest
         };
         fxLayer.AddChild(sprite);
 
-        const float duration = 0.28f;
+        float duration = beamKind switch
+        {
+            "death_ray" => 0.50f,
+            "health_ray" => 0.75f,
+            _ => 1.00f
+        };
         var tween = fxLayer.CreateTween();
-        tween.TweenProperty(sprite, "modulate:a", 0f, duration).SetTrans(Tween.TransitionType.Quad);
-        tween.Parallel().TweenProperty(sprite, "scale:y", 0.2f, duration);
+        tween.TweenMethod(Callable.From<float>(p =>
+        {
+            if (!GodotObject.IsInstanceValid(sprite)) return;
+            sprite.Modulate = new Color(tint.R, tint.G, tint.B, tint.A * p);
+            sprite.Scale = new Vector2(sprite.Scale.X, p);
+        }), 1f, 0f, duration);
         tween.TweenCallback(Callable.From(() =>
         {
             if (GodotObject.IsInstanceValid(sprite)) sprite.QueueFree();
@@ -221,6 +270,7 @@ public sealed class VanillaFxFactory
         return 0.16f;
     }
 
+    /// <summary>生成闪电弧特效，按原版 Lightning.java 的 0.30s、两段中点随机抖动及叠加高亮绘制。</summary>
     public float SpawnLightning(Node2D fxLayer, PixelParticleSystem particles, IReadOnlyList<(Vector2 From, Vector2 To)> arcs)
     {
         var tex = GetEffectRegion(SpriteKeys.FxLightning);
@@ -229,38 +279,68 @@ public sealed class VanillaFxFactory
         var container = new Node2D { ZIndex = 14 };
         fxLayer.AddChild(container);
 
+        float texW = MathF.Max(1f, tex.GetWidth());
+        float texH = MathF.Max(1f, tex.GetHeight());
+        var arcPairs = new List<(Vector2 Start, Vector2 End, Sprite2D Arc1, Sprite2D Arc2)>(arcs.Count);
+
         foreach (var (a, b) in arcs)
         {
-            Vector2 delta = b - a;
-            float len = MathF.Max(6f, delta.Length());
-            var spr = new Sprite2D
+            var arc1 = new Sprite2D
             {
                 Texture = tex,
                 Centered = false,
-                Offset = new Vector2(0f, -4f),
+                Offset = new Vector2(0f, -texH * 0.5f),
                 Position = a,
-                Rotation = delta.Angle(),
-                Scale = new Vector2(len / 16f, 1f),
                 Modulate = new Color(0.85f, 0.94f, 1f, 1f),
+                Material = AdditiveMaterial,
                 TextureFilter = CanvasItem.TextureFilterEnum.Nearest
             };
-            container.AddChild(spr);
+            var arc2 = new Sprite2D
+            {
+                Texture = tex,
+                Centered = false,
+                Offset = new Vector2(0f, -texH * 0.5f),
+                Modulate = new Color(0.85f, 0.94f, 1f, 1f),
+                Material = AdditiveMaterial,
+                TextureFilter = CanvasItem.TextureFilterEnum.Nearest
+            };
+            container.AddChild(arc1);
+            container.AddChild(arc2);
+            arcPairs.Add((a, b, arc1, arc2));
             particles.EmitParticle(b, ParticleKind.Spark, 4);
         }
 
+        void UpdateArcSegments(float alpha)
+        {
+            var col = new Color(0.85f, 0.95f, 1f, alpha);
+            foreach (var (start, end, arc1, arc2) in arcPairs)
+            {
+                Vector2 mid = (start + end) * 0.5f + new Vector2(
+                    (float)(Random.Shared.NextDouble() * 8.0 - 4.0),
+                    (float)(Random.Shared.NextDouble() * 8.0 - 4.0));
+                Vector2 d1 = mid - start;
+                arc1.Position = start;
+                arc1.Rotation = d1.Angle();
+                arc1.Scale = new Vector2(MathF.Max(2f, d1.Length()) / texW, 1f);
+                arc1.Modulate = col;
+
+                Vector2 d2 = end - mid;
+                arc2.Position = mid;
+                arc2.Rotation = d2.Angle();
+                arc2.Scale = new Vector2(MathF.Max(2f, d2.Length()) / texW, 1f);
+                arc2.Modulate = col;
+            }
+        }
+
+        UpdateArcSegments(1f);
+
+        const float duration = 0.30f;
         var tween = fxLayer.CreateTween();
         tween.TweenMethod(Callable.From<float>(t =>
         {
             if (!GodotObject.IsInstanceValid(container)) return;
-            foreach (Node child in container.GetChildren())
-            {
-                if (child is Sprite2D s)
-                {
-                    s.FlipV = Random.Shared.Next(2) == 0;
-                    s.Modulate = new Color(0.85f, 0.95f, 1f, 1f - t);
-                }
-            }
-        }), 0f, 1f, 0.24f);
+            UpdateArcSegments(1f - t);
+        }), 0f, 1f, duration);
         tween.TweenCallback(Callable.From(() =>
         {
             if (GodotObject.IsInstanceValid(container)) container.QueueFree();

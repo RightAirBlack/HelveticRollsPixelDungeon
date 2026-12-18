@@ -9,6 +9,8 @@ public sealed partial class LevelMap
 {
     private sealed record Placement(FacilityInstance Facility, TerrainType Ground);
     private readonly IDefRegistry<FacilityDef>? _defs;
+    private readonly IDefRegistry<TrapDef>? _trapDefs;
+    internal IDefRegistry<TrapDef>? TrapDefs => _trapDefs;
     private readonly Dictionary<GridPoint, Placement> _facilities = [];
     private readonly Dictionary<string, HashSet<FacilityInstance>> _byDef = new(StringComparer.Ordinal);
     private readonly Dictionary<string, HashSet<FacilityInstance>> _byTag = new(StringComparer.Ordinal);
@@ -136,11 +138,74 @@ public sealed partial class LevelMap
     public TerrainType GroundAt(GridPoint pos) =>
         this[pos] == TerrainType.SecretDoor ? TerrainType.Wall : SavedGroundAt(pos);
 
+    /// <summary>在指定位置放置陷阱实例并同步地形与危险索引；若原格有设施则先拆离。</summary>
+    /// <param name="pos">目标坐标。</param>
+    /// <param name="trapId">陷阱定义 ID。</param>
+    /// <param name="visible">是否对玩家显形。</param>
+    /// <param name="active">是否处于可触发的激活状态（如毒气排口为 false）。</param>
+    /// <param name="gatewayTarget">可选的传送门固定目标点。</param>
+    public void PlaceTrap(GridPoint pos, string trapId, bool visible, bool active = true, GridPoint? gatewayTarget = null)
+    {
+        if (!Contains(pos) || BlockAt(pos) != null) return;
+        bool wasOpaque = BlocksVision(pos);
+        if (_facilities.TryGetValue(pos, out var prior)) Detach(prior);
+        int index = Index(pos);
+        _traps.Remove(pos);
+        if (active)
+        {
+            _terrain[index] = visible ? TerrainType.TrapVisible : TerrainType.TrapHidden;
+            _traps.Add(pos);
+        }
+        else
+        {
+            _terrain[index] = TerrainType.Floor;
+        }
+        _trapInstances[pos] = new TrapInstance(pos, trapId, visible, active, gatewayTarget);
+        RefreshVisibility(pos, wasOpaque);
+    }
+
+    /// <summary>使陷阱失效并改回普通地板，但保留陷阱实例用于渲染灰色已失效图案。</summary>
+    /// <param name="pos">陷阱所在坐标。</param>
+    /// <returns>成功使激活陷阱失效时返回 true。</returns>
+    public bool DisarmTrap(GridPoint pos)
+    {
+        if (!Contains(pos) || !_trapInstances.TryGetValue(pos, out var trap)) return false;
+        trap.IsActive = false;
+        trap.IsVisible = true;
+        _traps.Remove(pos);
+        if (_terrain[Index(pos)].IsTrap()) _terrain[Index(pos)] = TerrainType.Floor;
+        return true;
+    }
+
+    /// <summary>彻底清除坐标上的陷阱实例与危险标记。</summary>
+    public bool RemoveTrap(GridPoint pos)
+    {
+        if (!_trapInstances.Remove(pos)) return false;
+        _traps.Remove(pos);
+        if (Contains(pos) && _terrain[Index(pos)].IsTrap()) _terrain[Index(pos)] = TerrainType.Floor;
+        return true;
+    }
+
+    /// <summary>读档重建地图陷阱实例（保持已还原的底层地形）。</summary>
+    internal void RestoreTrap(TrapInstance trap)
+    {
+        _trapInstances[trap.Position] = trap;
+        if (trap.IsActive && Contains(trap.Position))
+        {
+            _terrain[Index(trap.Position)] = trap.IsVisible ? TerrainType.TrapVisible : TerrainType.TrapHidden;
+            _traps.Add(trap.Position);
+        }
+    }
+
     /// <summary>搜索和探测法术共用暗门、隐藏设施与陷阱的显形规则，重复探测不再提示。</summary>
     internal bool RevealSecret(GridPoint pos)
     {
         if (this[pos] == TerrainType.SecretDoor) this[pos] = TerrainType.ClosedDoor;
-        else if (this[pos] == TerrainType.TrapHidden) this[pos] = TerrainType.TrapVisible;
+        else if (this[pos] == TerrainType.TrapHidden)
+        {
+            this[pos] = TerrainType.TrapVisible;
+            if (_trapInstances.TryGetValue(pos, out var trap)) trap.IsVisible = true;
+        }
         else if (TryGetFacilityAt(pos, out var door) && door.State == FacilityStates.Hidden &&
             door.IsDoor && door.Def.States.ContainsKey(FacilityStates.Closed))
             return SetFacilityState(pos, FacilityStates.Closed);
@@ -186,7 +251,10 @@ public sealed partial class LevelMap
     {
         int index = Index(pos);
         if (tile is not (TerrainType.OpenDoor or TerrainType.ClosedDoor) && BlockAt(pos) != null) return;
-        if (tile != TerrainType.TrapVisible || this[pos] != TerrainType.TrapHidden) RoomTraps.Remove(pos);
+        if (tile == TerrainType.TrapVisible && this[pos] == TerrainType.TrapHidden && _trapInstances.TryGetValue(pos, out var existingTrap))
+            existingTrap.IsVisible = true;
+        else
+            _trapInstances.Remove(pos);
         // 旧生成器按格写地形。将设施格建立在地板/草地上，保留既有地形读法和实例身份。
         var (id, state) = TerrainFacility(tile);
         bool wasOpaque = BlocksVision(pos);

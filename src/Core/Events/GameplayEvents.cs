@@ -496,17 +496,19 @@ public sealed class MimicRevealedEvent(GridPoint position)
     };
 }
 
-public sealed class TrapTriggeredEvent(GridPoint position)
+public sealed class TrapTriggeredEvent(GridPoint position, string trapId)
     : GameplayEventBase(GameplayEventIds.TrapTriggered, EventPhases.After)
 {
     public GridPoint Position { get; } = position;
+    public string TrapId { get; } = trapId;
     public override IReadOnlyList<EventParticipant> Participants => [];
 
     public override object ToScriptSnapshot(ScriptEntityRegistry ids) => new
     {
         eventId = EventId,
         phase = Phase,
-        position = Position
+        position = Position,
+        trapId = TrapId
     };
 }
 

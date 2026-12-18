@@ -98,8 +98,7 @@ internal static class RoomPattern
             }
             if (cell.Trap is {} trap)
             {
-                map[p] = cell.Hidden ? TerrainType.TrapHidden : TerrainType.TrapVisible;
-                map.RoomTraps[p] = trap;
+                map.PlaceTrap(p, trap, visible: !cell.Hidden);
             }
             else if (cell.FacilityId is {} id)
             {
@@ -164,7 +163,7 @@ internal static class RoomPattern
         bool Open(GridPoint p) => !planned.TryGetValue(p, out var c) ||
             !c.HasContainer && !BlocksFacility(c) && ((c.Tile?.IsPassable() ?? true) || flying && c.Tile == TerrainType.Chasm);
         if (def.Pool == RoomPool.Pit && planned.TryGetValue(default, out var center)
-            && (!Open(default) || center.Trap.HasValue || center.MobId != null))
+            && (!Open(default) || center.Trap != null || center.MobId != null))
             throw new InvalidDataException($"{def.Id}: Keep the center of the pit passable and clear for landing.");
         var start = new GridPoint(0, -ry);
         if (!Open(start)) throw new InvalidDataException($"{def.Id}: Blocked entrance.");

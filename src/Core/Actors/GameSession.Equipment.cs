@@ -87,7 +87,7 @@ public sealed partial class GameSession
             {
                 var cone = new ConeAOE(Map, Hero.Position, target, 4.5f, 55f, BallisticaFlags.Projectile);
                 PresentationEvents.Publish(new ConeVisualEvent(Hero.Id, Hero.Position, end, cone.Cells, "blunderbuss"));
-                PresentationEvents.Publish(new ProjectileFiredEvent(Hero.Id, item.Def.Id, Hero.Position, end, "gun"));
+                PresentationEvents.Publish(new ProjectileFiredEvent(Hero.Id, item.Def.Id, Hero.Position, end, ProjectileKinds.Gun));
                 int tier = Math.Max(1, item.Def.Tier);
                 var hitMobs = cone.Cells.Select(Map.BlockingActorAt).OfType<Mob>().Where(m => m.IsAlive).Distinct().ToArray();
                 foreach (var mob in hitMobs)
@@ -99,7 +99,7 @@ public sealed partial class GameSession
             }
             else
             {
-                PresentationEvents.Publish(new ProjectileFiredEvent(Hero.Id, item.Def.Id, Hero.Position, end, "gun"));
+                PresentationEvents.Publish(new ProjectileFiredEvent(Hero.Id, item.Def.Id, Hero.Position, end, ProjectileKinds.Gun));
                 if (enemy != null)
                 {
                     int tier = Math.Max(1, item.Def.Tier);
@@ -125,7 +125,7 @@ public sealed partial class GameSession
             Hero.RemoveBuff(mc);
         }
 
-        PresentationEvents.Publish(new ProjectileFiredEvent(Hero.Id, item.Def.Id, Hero.Position, end, "wand"));
+        PresentationEvents.Publish(new ProjectileFiredEvent(Hero.Id, item.Def.Id, Hero.Position, end, ProjectileKinds.Wand));
         string zapChoice = $"{spentCharges}:{bonusLvl}";
         RunItemHooks(new(this, item, null, enemy) { TargetPosition = end, ChoiceParam = zapChoice }, BehaviorTriggers.Zap);
         RecordUse(item);

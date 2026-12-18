@@ -30,6 +30,7 @@ public sealed record GameDatabase(
     public IDefRegistry<ChangelogVersionDef> Changelogs { get; init; } = new DefRegistry<ChangelogVersionDef>([]);
     public IDefRegistry<FacilityDef> Facilities { get; init; } = new DefRegistry<FacilityDef>([]);
     public IDefRegistry<RoomDef> Rooms { get; init; } = new DefRegistry<RoomDef>([]);
+    public IDefRegistry<TrapDef> Traps { get; init; } = new DefRegistry<TrapDef>([]);
 
     /// <summary>在所有数据包合并后检查跨定义引用，允许目标来自后加载的数据包。</summary>
     /// <returns>包含来源和字段位置的全部诊断。引用均有效时返回空列表。</returns>
@@ -58,12 +59,18 @@ public sealed record GameDatabase(
             foreach (var id in room.Regions)
                 Check(DataCategories.Rooms, room, source, "regions", DataCategories.Regions, Regions, id);
             foreach (var variant in room.Minefields)
+            {
                 if (variant.RegionId != null)
                     Check(DataCategories.Rooms, room, source, "minefields.region_id", DataCategories.Regions, Regions, variant.RegionId);
+                for (int i = 0; i < variant.Traps.Count; i++)
+                    Check(DataCategories.Rooms, room, source, $"minefields.traps[{i}]", DataCategories.Traps, Traps, variant.Traps[i]);
+            }
             foreach (var supply in room.DefaultSupplies)
                 Check(DataCategories.Rooms, room, source, "supplies.item_id", DataCategories.Items, Items, supply.ItemId);
             foreach (var cell in room.Cells)
             {
+                if (cell.Trap != null)
+                    Check(DataCategories.Rooms, room, source, "cells.trap", DataCategories.Traps, Traps, cell.Trap);
                 if (cell.ItemId != null)
                     Check(DataCategories.Rooms, room, source, "cells.item_id", DataCategories.Items, Items, cell.ItemId);
                 if (cell.MobId != null)
@@ -101,6 +108,25 @@ public sealed record GameDatabase(
                 Check(DataCategories.Regions, region, source, "loot_table_id", DataCategories.LootTables, LootTables, loot);
             for (int i = 0; i < region.SpawnTable.Count; i++)
                 Check(DataCategories.Regions, region, source, $"spawn_table[{i}].mob_id", DataCategories.Mobs, Mobs, region.SpawnTable[i].MobId);
+            for (int i = 0; i < region.TrapPool.Count; i++)
+                Check(DataCategories.Regions, region, source, $"trap_pool[{i}].trap_id", DataCategories.Traps, Traps, region.TrapPool[i].TrapId);
+        }
+
+        foreach (var trap in Traps)
+        {
+            var source = Traps.SourceModId(trap.Id);
+            Check(DataCategories.Traps, trap, source, "sprite_sheet_id", DataCategories.Sprites, Sprites, trap.SpriteSheetId);
+            if (Sprites.TryGet(trap.SpriteSheetId, out var sheet))
+            {
+                if (!sheet.HasFrame(trap.ActiveFrame))
+                    errors.Add(new("missing_reference", DataCategories.Traps, trap.Id, source, "active_frame", trap.SpriteSheetId, trap.ActiveFrame));
+                if (!sheet.HasFrame(trap.SpentFrame))
+                    errors.Add(new("missing_reference", DataCategories.Traps, trap.Id, source, "spent_frame", trap.SpriteSheetId, trap.SpentFrame));
+            }
+            if (trap.SoundId is { } soundId)
+                Check(DataCategories.Traps, trap, source, "sound_id", DataCategories.Sounds, Sounds, soundId);
+            if (trap.SecondarySoundId is { } secondarySoundId)
+                Check(DataCategories.Traps, trap, source, "secondary_sound_id", DataCategories.Sounds, Sounds, secondarySoundId);
         }
 
         void ActorReferences(ActorDef actor, string category, string source)

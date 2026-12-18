@@ -104,8 +104,8 @@
     "pool": "consumable",
     "painter": "minefield",
     "minefields": [
-      { "traps": ["gripping", "teleport", "flock"] },
-      { "region_id": "base:prison", "traps": ["gripping", "poison_dart", "explosive"], "chasm": true }
+      { "traps": ["base:gripping", "base:teleport", "base:flock"] },
+      { "region_id": "base:prison", "traps": ["base:gripping", "base:poison_dart", "base:explosive"], "chasm": true }
     ],
     "supplies": [{ "item_id": "base:potion_levitation" }],
     "exclusive_group": "potion"

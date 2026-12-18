@@ -8,10 +8,13 @@ internal static class FeelingPainter
 {
     /// <summary>绘制当前楼层的感觉地形与机关分布。</summary>
     /// <param name="map">目标楼层地图。</param>
+    /// <param name="region">当前楼层所属区域定义。</param>
     /// <param name="rng">当前布局随机流。</param>
     /// <param name="ordinary">普通房间列表。</param>
     /// <param name="banks">水渠保护岸边格集合。</param>
-    internal static void Paint(LevelMap map, IRandomSource rng, List<GridRect> ordinary, HashSet<GridPoint>? banks = null)
+    /// <param name="scatterOrdinaryTraps">非陷阱感觉层是否由本方法按常规预算撒入区域陷阱。</param>
+    internal static void Paint(LevelMap map, RegionDef region, IRandomSource rng, List<GridRect> ordinary,
+        HashSet<GridPoint>? banks = null, bool scatterOrdinaryTraps = true)
     {
         if (map.Feeling == LevelFeeling.Chasm)
         {
@@ -23,39 +26,45 @@ internal static class FeelingPainter
             HideDoors(map, rng, ordinary);
             return;
         }
-        if (map.Feeling is not (LevelFeeling.Water or LevelFeeling.Grass or LevelFeeling.Traps)) return;
 
-        var sites = ordinary.SelectMany(r => r.Points()).Distinct()
-            .Where(p => map[p] == TerrainType.Floor && !map.ReservedRoomCells.Contains(p)
-                && !map.HasFacilityAt(p) && banks?.Contains(p) != true).ToList();
-        if (map.Feeling == LevelFeeling.Traps)
+        if (map.Feeling is LevelFeeling.Water or LevelFeeling.Grass)
         {
-            sites.RemoveAll(p => p.ChebyshevDistance(map.EntrancePos) <= 3 || p.ChebyshevDistance(map.ExitPos) <= 1);
-            rng.Shuffle(sites);
-            ScatterTraps(map, rng, sites);
-            return;
+            var wetSites = ordinary.SelectMany(r => r.Points()).Distinct()
+                .Where(p => map[p] == TerrainType.Floor && !map.ReservedRoomCells.Contains(p)
+                    && !map.HasFacilityAt(p) && banks?.Contains(p) != true).ToList();
+
+            (double wet, int waterSteps, double green, int grassSteps) = map.RegionId switch
+            {
+                BaseRegionIds.Sewers => (0.85, 5, 0.80, 4),
+                BaseRegionIds.Cave => (0.85, 6, 0.65, 3),
+                BaseRegionIds.Halls => (0.70, 6, 0.65, 3),
+                _ => (0.90, 4, 0.80, 3)
+            };
+            if (map.Feeling != LevelFeeling.Water) wet = map.RegionId == BaseRegionIds.Halls ? 0.15 : 0.30;
+            if (map.Feeling != LevelFeeling.Grass)
+                green = map.RegionId switch { BaseRegionIds.Halls => 0.10, BaseRegionIds.Cave => 0.15, _ => 0.20 };
+            var water = Patch(map, rng, wet, waterSteps);
+            var grass = Patch(map, rng, green, grassSteps);
+            foreach (var p in wetSites)
+            {
+                if (water[map.Index(p)]) map[p] = TerrainType.Water;
+                else if (grass[map.Index(p)])
+                {
+                    int count = 1 + p.Neighbors8().Count(n => map.Contains(n) && grass[map.Index(n)]);
+                    map[p] = rng.Chance(count / 12.0) ? TerrainType.HighGrass : TerrainType.Grass;
+                }
+            }
         }
 
-        (double wet, int waterSteps, double green, int grassSteps) = map.RegionId switch
+        if (map.Feeling == LevelFeeling.Traps || scatterOrdinaryTraps)
         {
-            BaseRegionIds.Sewers => (0.85, 5, 0.80, 4),
-            BaseRegionIds.Cave => (0.85, 6, 0.65, 3),
-            BaseRegionIds.Halls => (0.70, 6, 0.65, 3),
-            _ => (0.90, 4, 0.80, 3)
-        };
-        if (map.Feeling != LevelFeeling.Water) wet = map.RegionId == BaseRegionIds.Halls ? 0.15 : 0.30;
-        if (map.Feeling != LevelFeeling.Grass)
-            green = map.RegionId switch { BaseRegionIds.Halls => 0.10, BaseRegionIds.Cave => 0.15, _ => 0.20 };
-        var water = Patch(map, rng, wet, waterSteps);
-        var grass = Patch(map, rng, green, grassSteps);
-        foreach (var p in sites)
-        {
-            if (water[map.Index(p)]) map[p] = TerrainType.Water;
-            else if (grass[map.Index(p)])
-            {
-                int count = 1 + p.Neighbors8().Count(n => map.Contains(n) && grass[map.Index(n)]);
-                map[p] = rng.Chance(count / 12.0) ? TerrainType.HighGrass : TerrainType.Grass;
-            }
+            var trapSites = ordinary.SelectMany(r => r.Points()).Distinct()
+                .Where(p => map[p] == TerrainType.Floor && !map.ReservedRoomCells.Contains(p)
+                    && !map.HasFacilityAt(p) && banks?.Contains(p) != true
+                    && p.ChebyshevDistance(map.EntrancePos) > 3 && p.ChebyshevDistance(map.ExitPos) > 1)
+                .ToList();
+            rng.Shuffle(trapSites);
+            ScatterTraps(map, region, rng, trapSites);
         }
     }
 
@@ -222,50 +231,66 @@ internal static class FeelingPainter
         }
     }
 
-    /// <summary>沿用区域陷阱池。先限制普通预算不超过候选格的五分之一，陷阱层额外四份一律明置。</summary>
+    /// <summary>按区域配置的陷阱池从候选格中抽取并落位机关，尊重明置与避走廊规则，Boss 层不随机撒入普通陷阱。</summary>
     /// <param name="map">目标楼层地图。</param>
+    /// <param name="region">区域定义。</param>
     /// <param name="rng">随机流。</param>
     /// <param name="sites">可放置陷阱的普通空地列表。</param>
-    internal static void ScatterTraps(LevelMap map, IRandomSource rng, List<GridPoint> sites)
+    internal static void ScatterTraps(LevelMap map, RegionDef region, IRandomSource rng, List<GridPoint> sites)
     {
-        (RoomTrap?, int)[] sewerPool = [(RoomTrap.Chilling,4), (RoomTrap.Shocking,4), (RoomTrap.Toxic,4), (RoomTrap.WornDart,4),
-            (RoomTrap.Alarm,2), (RoomTrap.Ooze,2), (RoomTrap.Confusion,1), (RoomTrap.Flock,1),
-            (RoomTrap.Summoning,1), (RoomTrap.Teleport,1), (RoomTrap.Gateway,1)];
-        (RoomTrap?, int)[] prisonPool = [(RoomTrap.Chilling,4), (RoomTrap.Shocking,4), (RoomTrap.Toxic,4),
-            (RoomTrap.Burning,4), (RoomTrap.PoisonDart,4), (RoomTrap.Alarm,2), (RoomTrap.Ooze,2),
-            (RoomTrap.Gripping,2), (RoomTrap.Confusion,1), (RoomTrap.Flock,1), (RoomTrap.Summoning,1),
-            (RoomTrap.Teleport,1), (RoomTrap.Gateway,1), (RoomTrap.Geyser,1)];
-        (RoomTrap?, int)[] cavePool = [(RoomTrap.Chilling,4), (RoomTrap.Shocking,4), (RoomTrap.Toxic,4),
-            (RoomTrap.Burning,4), (RoomTrap.PoisonDart,4), (RoomTrap.Gripping,4), (RoomTrap.Explosive,4),
-            (RoomTrap.Alarm,2), (RoomTrap.Ooze,2), (RoomTrap.Geyser,2), (RoomTrap.Confusion,1),
-            (RoomTrap.Flock,1), (RoomTrap.Summoning,1), (RoomTrap.Teleport,1), (RoomTrap.Gateway,1)];
-        (RoomTrap?, int)[] cityPool = [(RoomTrap.Chilling,4), (RoomTrap.Shocking,4), (RoomTrap.Toxic,4),
-            (RoomTrap.Burning,4), (RoomTrap.PoisonDart,4), (RoomTrap.Gripping,4), (RoomTrap.Explosive,4),
-            (RoomTrap.Summoning,3), (RoomTrap.Alarm,2), (RoomTrap.Ooze,2), (RoomTrap.Geyser,2),
-            (RoomTrap.Confusion,1), (RoomTrap.Flock,1), (RoomTrap.Teleport,1), (RoomTrap.Gateway,1)];
-        (RoomTrap?, int)[] deepPool = [(RoomTrap.Explosive,5), (RoomTrap.Summoning,4), (RoomTrap.PoisonDart,4),
-            (RoomTrap.Burning,4), (RoomTrap.Shocking,4), (RoomTrap.Toxic,4), (RoomTrap.Chilling,4),
-            (RoomTrap.Gripping,4), (RoomTrap.Geyser,3), (RoomTrap.Gateway,2), (RoomTrap.Teleport,2),
-            (RoomTrap.Alarm,2), (RoomTrap.Ooze,2), (RoomTrap.Confusion,1), (RoomTrap.Flock,1)];
-        (RoomTrap?, int)[] pool = map.RegionId switch
-        {
-            BaseRegionIds.Sewers => sewerPool,
-            BaseRegionIds.Prison => prisonPool,
-            BaseRegionIds.Cave => cavePool,
-            BaseRegionIds.City => cityPool,
-            BaseRegionIds.Halls => deepPool,
-            _ => map.Depth <= 5 ? sewerPool : map.Depth <= 10 ? prisonPool : deepPool
-        };
+        if (region.BossDepth == map.Depth || sites.Count == 0) return;
+        var pool = BuildTrapPool(region, map.TrapDefs);
+        if (pool.Length == 0) return;
+
         int budget = 2 + (int)((rng.NextFloat() + rng.NextFloat()) * (2 + map.Depth / 5) / 2);
         budget = Math.Min(budget, sites.Count / 5);
+        if (budget <= 0) return;
+
         int total = map.Feeling == LevelFeeling.Traps ? 5 * budget : budget;
-        for (int i = 0; i < total; i++)
+        var available = new List<GridPoint>(sites);
+        for (int i = 0; i < total && available.Count > 0; i++)
         {
-            var p = sites[i];
-            var kind = rng.PickWeighted(pool);
-            bool visible = i >= budget || kind is RoomTrap.PoisonDart or RoomTrap.WornDart;
-            map[p] = visible ? TerrainType.TrapVisible : TerrainType.TrapHidden;
-            if (kind.HasValue) map.RoomTraps[p] = kind.Value;
+            string trapId = rng.PickWeighted(pool);
+            TrapDef? def = map.TrapDefs != null && map.TrapDefs.TryGet(trapId, out var td) ? td : null;
+            bool avoidsHallways = def?.AvoidsHallways ?? false;
+
+            int pickedIndex = -1;
+            for (int j = 0; j < available.Count; j++)
+            {
+                var candidate = available[j];
+                if (avoidsHallways && IsHallwayCell(map, candidate)) continue;
+                pickedIndex = j;
+                break;
+            }
+            if (pickedIndex < 0) continue;
+
+            var p = available[pickedIndex];
+            available.RemoveAt(pickedIndex);
+            bool visible = i >= budget || def?.CanBeHidden == false;
+            map.PlaceTrap(p, trapId, visible);
         }
+    }
+
+    /// <summary>按区域陷阱池抽取单个陷阱定义 ID。</summary>
+    internal static string? PickTrapId(RegionDef region, IRandomSource rng, IDefRegistry<TrapDef>? trapDefs)
+    {
+        var pool = BuildTrapPool(region, trapDefs);
+        return pool.Length == 0 ? null : rng.PickWeighted(pool);
+    }
+
+    private static (string Id, int Weight)[] BuildTrapPool(RegionDef region, IDefRegistry<TrapDef>? trapDefs) =>
+        region.TrapPool
+            .Where(e => e.Weight > 0 && (trapDefs == null || trapDefs.TryGet(e.TrapId, out _)))
+            .Select(e => (e.TrapId, e.Weight))
+            .ToArray();
+
+    /// <summary>判定坐标是否处于左右或上下夹墙的单格宽走廊位置，避免召唤与羊群等机制堵死通道。</summary>
+    private static bool IsHallwayCell(LevelMap map, GridPoint p)
+    {
+        bool blockedN = !map.Contains(p + new GridPoint(0, -1)) || !map.IsPassable(p + new GridPoint(0, -1));
+        bool blockedS = !map.Contains(p + new GridPoint(0, 1)) || !map.IsPassable(p + new GridPoint(0, 1));
+        bool blockedW = !map.Contains(p + new GridPoint(-1, 0)) || !map.IsPassable(p + new GridPoint(-1, 0));
+        bool blockedE = !map.Contains(p + new GridPoint(1, 0)) || !map.IsPassable(p + new GridPoint(1, 0));
+        return (blockedN && blockedS) || (blockedW && blockedE);
     }
 }

@@ -45,6 +45,9 @@ public static class SpriteKeys
     public const string ToxicTrap = DataCategories.BasePrefix + "toxic_trap";
     public const string BurningTrap = DataCategories.BasePrefix + "burning_trap";
     public const string PoisonDartTrap = DataCategories.BasePrefix + "poison_dart_trap";
+    public const string WornDartTrap = DataCategories.BasePrefix + "worn_dart_trap";
+    public const string Dart = DataCategories.BasePrefix + "dart";
+    public const string PoisonDart = DataCategories.BasePrefix + "poison_dart";
     public const string AlarmTrap = DataCategories.BasePrefix + "alarm_trap";
     public const string OozeTrap = DataCategories.BasePrefix + "ooze_trap";
     public const string ConfusionTrap = DataCategories.BasePrefix + "confusion_trap";

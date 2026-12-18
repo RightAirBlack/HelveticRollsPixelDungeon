@@ -211,6 +211,7 @@ public partial class DungeonRenderer : Node2D
         _subscriptions.Add(session.GameplayEvents.Subscribe<TurnAdvancedEvent>(_ => OnTurnAdvanced(), priority: EventPriority.Presentation));
         _subscriptions.Add(session.GameplayEvents.Subscribe<MoveEvent>(OnEntityMoved, priority: EventPriority.Presentation));
         _subscriptions.Add(session.GameplayEvents.Subscribe<SearchPerformedEvent>(OnSearchPerformed, priority: EventPriority.Presentation));
+        _subscriptions.Add(session.GameplayEvents.Subscribe<TrapTriggeredEvent>(OnTrapTriggered, priority: EventPriority.Presentation));
         _subscriptions.Add(session.GameplayEvents.Subscribe<SecretsRevealedEvent>(e =>
         {
             _sequenceQueue.ScheduleImpact(_sequenceQueue.CurrentFlightDelay, () =>
@@ -766,12 +767,11 @@ public partial class DungeonRenderer : Node2D
 
     }
 
-    /// <summary>陷阱独立于静态地板刷新，搜索、法术揭示和触发后都按实际格重取图案。</summary>
+    /// <summary>陷阱独立于静态地板刷新，搜索、法术揭示和触发后都按实际格与 TrapDef 重取图案。</summary>
     private void SyncTrap(LevelMap map, GridPoint p)
     {
-        var kind = map.TrapAt(p);
-        bool active = map[p] == TerrainType.TrapVisible;
-        if (map[p] == TerrainType.TrapHidden || !active && kind == null)
+        var trap = map.TrapAt(p);
+        if (trap == null || !trap.IsVisible || !_app.Data.Database.Traps.TryGet(trap.TrapId, out var def))
         {
             if (_trapNodes.Remove(p, out var old))
             {
@@ -780,8 +780,8 @@ public partial class DungeonRenderer : Node2D
             }
             return;
         }
-        string frame = InfoSprites.TrapFrame(kind, !active);
-        var sheet = _app.Data.Database.Sprites[BaseVisualIds.TerrainFeatures];
+        string frame = trap.IsActive ? def.ActiveFrame : def.SpentFrame;
+        var sheet = _app.Data.Database.Sprites[def.SpriteSheetId];
         if (_trapNodes.TryGetValue(p, out var sprite))
             sprite.Texture = _app.Textures.GetNamedFrame(sheet, frame);
         else if (AddStaticTile(_groundLayer, sheet, frame, new Vector2(p.X, p.Y) * TileSizePx, GetCellBucket(p)) is {} tile)
@@ -1517,7 +1517,7 @@ public partial class DungeonRenderer : Node2D
     {
         if (_session == null) return;
         float heroCastDur = 0f;
-        if (ev.SourceId == _session.Hero.Id && ev.Kind != "throw_return")
+        if (ev.SourceId == _session.Hero.Id && ev.Kind != ProjectileKinds.ThrowReturn)
         {
             if (_actorNodes.TryGetValue(_session.Hero.Id, out var heroVis))
             {
@@ -1532,15 +1532,17 @@ public partial class DungeonRenderer : Node2D
         Vector2 fromWorld = GridToWorldCenter(ev.From);
         Vector2 toWorld = GridToWorldCenter(ev.To);
 
-        if (ev.Kind is "throw" or "throw_return")
+        if (ev.Kind is ProjectileKinds.Throw or ProjectileKinds.ThrowReturn or ProjectileKinds.TrapDart)
         {
+            float startDelay = ev.Kind == ProjectileKinds.TrapDart ? _sequenceQueue.CurrentFlightDelay : 0f;
             float dur = _vanillaFx.SpawnMissileFlight(_fxLayer, ev.ItemDefId, fromWorld, toWorld,
-                _session.IdentificationState.GetAppearanceKey(ev.ItemDefId));
-            if (ev.Kind == "throw")
+                _session.IdentificationState.GetAppearanceKey(ev.ItemDefId), ev.Visual, startDelay);
+            if (ev.Kind is ProjectileKinds.Throw or ProjectileKinds.TrapDart)
             {
-                _sequenceQueue.BeginFlight(dur);
+                float totalDur = startDelay + dur;
+                _sequenceQueue.BeginFlight(totalDur);
                 if (heroCastDur > 0f)
-                    _sequenceQueue.BeginHeroAnimation(MathF.Max(dur, heroCastDur));
+                    _sequenceQueue.BeginHeroAnimation(MathF.Max(totalDur, heroCastDur));
             }
         }
         else
@@ -1606,10 +1608,43 @@ public partial class DungeonRenderer : Node2D
         }
     }
 
+    /// <summary>
+    /// 陷阱被触发瞬间先切换为已触发贴图，再播放陷阱自身特效（对齐原版 Trap.trigger）：
+    /// 踩踏等无前序弹道场景立即切图；远程投掷触发则推迟至投掷物落地帧同步切图与落地物品。
+    /// </summary>
+    private void OnTrapTriggered(TrapTriggeredEvent ev)
+    {
+        if (_session == null) return;
+        float triggerDelay = _sequenceQueue.CurrentFlightDelay;
+        if (triggerDelay <= 0.005f)
+        {
+            SyncTrap(_session.Map, ev.Position);
+            return;
+        }
+        int expectedDepth = _session.Map.Depth;
+        GridPoint pos = ev.Position;
+        _sequenceQueue.ScheduleImpact(triggerDelay, () =>
+        {
+            if (_session == null || _loadedDepth != expectedDepth) return;
+            SyncTrap(_session.Map, pos);
+            SyncGroundItems(_session.Map);
+        });
+    }
+
     private void OnBeamVisual(BeamVisualEvent ev)
     {
         Color tint = HtmlOrDefault(ev.ColorHex, new Color(1f, 0.96f, 0.65f));
-        float dur = _vanillaFx.SpawnBeam(_fxLayer, GridToWorldCenter(ev.From), GridToWorldCenter(ev.To), ev.BeamKind, tint);
+        Vector2 fromWorld = GridToWorldCenter(ev.From);
+        Vector2 toWorld = GridToWorldCenter(ev.To);
+        float startDelay = _sequenceQueue.CurrentFlightDelay;
+        if (startDelay > 0.005f)
+        {
+            _sequenceQueue.BeginFlight(startDelay + 0.16f);
+            _sequenceQueue.ScheduleImpact(startDelay, () =>
+                _vanillaFx.SpawnBeam(_fxLayer, fromWorld, toWorld, ev.BeamKind, tint));
+            return;
+        }
+        float dur = _vanillaFx.SpawnBeam(_fxLayer, fromWorld, toWorld, ev.BeamKind, tint);
         _sequenceQueue.BeginFlight(dur);
     }
 
@@ -1617,6 +1652,14 @@ public partial class DungeonRenderer : Node2D
     {
         if (ev.Arcs.Count == 0) return;
         var mapped = ev.Arcs.Select(a => (GridToWorldCenter(a.From), GridToWorldCenter(a.To))).ToArray();
+        float startDelay = _sequenceQueue.CurrentFlightDelay;
+        if (startDelay > 0.005f)
+        {
+            _sequenceQueue.BeginFlight(startDelay + 0.16f);
+            _sequenceQueue.ScheduleImpact(startDelay, () =>
+                _vanillaFx.SpawnLightning(_fxLayer, _particles, mapped));
+            return;
+        }
         float dur = _vanillaFx.SpawnLightning(_fxLayer, _particles, mapped);
         _sequenceQueue.BeginFlight(dur);
     }
@@ -1624,7 +1667,8 @@ public partial class DungeonRenderer : Node2D
     private void OnConeVisual(ConeVisualEvent ev)
     {
         var centers = ev.Cells.Select(GridToWorldCenter).ToArray();
-        _vanillaFx.SpawnConeFx(_particles, centers, ev.ConeKind);
+        _sequenceQueue.ScheduleImpact(_sequenceQueue.CurrentFlightDelay, () =>
+            _vanillaFx.SpawnConeFx(_particles, centers, ev.ConeKind));
     }
 
     private void OnExplosionVisual(ExplosionVisualEvent ev)
@@ -1663,7 +1707,9 @@ public partial class DungeonRenderer : Node2D
     private void OnFlareVisual(FlareVisualEvent ev)
     {
         Color col = HtmlOrDefault(ev.ColorHex, Colors.White);
-        _vanillaFx.SpawnWorldFlare(_fxLayer, GridToWorldCenter(ev.Center), ev.Rays, ev.Radius, ev.Duration, col);
+        Vector2 center = GridToWorldCenter(ev.Center);
+        _sequenceQueue.ScheduleImpact(_sequenceQueue.CurrentFlightDelay, () =>
+            _vanillaFx.SpawnWorldFlare(_fxLayer, center, ev.Rays, ev.Radius, ev.Duration, col));
     }
 
     private void OnEnchantmentTriggered(EnchantmentTriggeredEvent ev)

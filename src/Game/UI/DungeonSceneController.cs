@@ -2332,8 +2332,8 @@ public partial class DungeonSceneController : Control
         GetTree().ChangeSceneToFile("res://scenes/HeroSelectScene.tscn");
     }
 
-    /// <summary>确认前暂停连续输入，选择后才将跳坑或消耗钥匙提交给回合调度器。</summary>
-    private void ConfirmStep(string key, Action execute)
+    /// <summary>确认前暂停连续输入，选择后才将跳坑、消耗钥匙或踩踏可见陷阱提交给回合调度器。</summary>
+    private void ConfirmStep(string key, string? nameKey, Action execute)
     {
         if (_stepDialog != null) return;
         void Close()
@@ -2341,7 +2341,10 @@ public partial class DungeonSceneController : Control
             _stepDialog = null;
             UpdateBlockingState();
         }
-        _stepDialog = PixelUiFactory.CreateOptionsModal(_modalLayer, _app.Text("ui.confirm"), _app.Text(key),
+        string body = nameKey != null
+            ? _app.Text(key, new Dictionary<string, object?> { ["name"] = _app.Text(nameKey) })
+            : _app.Text(key);
+        _stepDialog = PixelUiFactory.CreateOptionsModal(_modalLayer, _app.Text("ui.confirm"), body,
             [(_app.Text("ui.confirm"), () => { Close(); execute(); }), (_app.Text("ui.cancel"), Close)],
             onCancelled: Close);
         UpdateBlockingState();

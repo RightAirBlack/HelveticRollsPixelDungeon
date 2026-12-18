@@ -69,7 +69,7 @@ public sealed record RoomDef : Def
         {
             if (Minefields.Count(m => m.RegionId == null) != 1 ||
                 Minefields.DistinctBy(m => m.RegionId).Count() != Minefields.Count ||
-                Minefields.Any(m => m.Traps.Contains(RoomTrap.Vent) || m.Traps.Count == 0 && !m.Chasm))
+                Minefields.Any(m => m.Traps.Contains(BaseTrapIds.Vent) || m.Traps.Count == 0 && !m.Chasm))
                 throw new InvalidDataException($"{Id}: Invalid minefield variants, default or supply.");
         }
         else if (Minefields.Count > 0)
@@ -101,7 +101,7 @@ internal sealed record RoomPaintDef
 public sealed record MinefieldDef
 {
     public string? RegionId { get; init; }
-    public ImmutableList<RoomTrap> Traps { get; init; } = [];
+    public ImmutableList<string> Traps { get; init; } = [];
     public bool Chasm { get; init; }
 }
 
@@ -112,7 +112,7 @@ public sealed record RoomCellDef
     public required int X { get; init; }
     public required int Y { get; init; }
     public TerrainType? Tile { get; init; }
-    public RoomTrap? Trap { get; init; }
+    public string? Trap { get; init; }
     public bool Hidden { get; init; }
     public string? ItemId { get; init; }
     public bool RandomLoot { get; init; }
@@ -133,7 +133,7 @@ public sealed record RoomCellDef
 
     internal void Validate(int halfWidth, int halfHeight)
     {
-        int contentKinds = (Trap.HasValue ? 1 : 0) + (ItemId != null ? 1 : 0) + (RandomLoot ? 1 : 0)
+        int contentKinds = (Trap != null ? 1 : 0) + (ItemId != null ? 1 : 0) + (RandomLoot ? 1 : 0)
             + (PrizeCategory != null ? 1 : 0) + (FacilityId != null ? 1 : 0) + (MobId != null ? 1 : 0);
         bool validTile = Tile is null or TerrainType.Floor or TerrainType.Grass or TerrainType.HighGrass or TerrainType.Water
             or TerrainType.Wall or TerrainType.Statue or TerrainType.Chasm or TerrainType.WoodenBridge
@@ -143,11 +143,11 @@ public sealed record RoomCellDef
         bool validChest = ChestState is null or FacilityStates.Closed or FacilityStates.Remains
             or FacilityStates.Locked or FacilityStates.Crystal;
         bool tileConflict = Tile.HasValue && contentKinds > 0 && (!Tile.Value.IsPassable()
-            || Trap.HasValue && Tile.Value is not (TerrainType.Floor or TerrainType.Grass or TerrainType.HighGrass or TerrainType.CellFloor));
+            || Trap != null && Tile.Value is not (TerrainType.Floor or TerrainType.Grass or TerrainType.HighGrass or TerrainType.CellFloor));
         if (X < -halfWidth || X > halfWidth || Y < -halfHeight || Y > halfHeight ||
             (!Tile.HasValue && contentKinds == 0) || contentKinds > 1 || !validTile || !validPrize || !validChest || tileConflict ||
             Quantity is < 1 or > 999 || Quantity != 1 && ItemId == null || Hidden && Trap == null ||
-            Quality && PrizeCategory == null && !RandomLoot || HasContainer && !HasLoot || Trap == RoomTrap.Vent)
+            Quality && PrizeCategory == null && !RandomLoot || HasContainer && !HasLoot || Trap == BaseTrapIds.Vent)
             throw new InvalidDataException($"Invalid room cell at ({X}, {Y}).");
     }
 }

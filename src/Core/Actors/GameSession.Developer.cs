@@ -247,16 +247,7 @@ public sealed partial class GameSession
             for (int x = 0; x < Map.Width; x++)
             {
                 var p = new GridPoint(x, y);
-                if (Map[p] == TerrainType.SecretDoor)
-                {
-                    Map[p] = TerrainType.ClosedDoor;
-                    count++;
-                }
-                else if (Map[p] == TerrainType.TrapHidden)
-                {
-                    Map[p] = TerrainType.TrapVisible;
-                    count++;
-                }
+                if (Map.RevealSecret(p)) count++;
             }
         }
         Hero.RefreshVision();

@@ -58,9 +58,18 @@ internal sealed class ModScriptContext : IDisposable
             return JsValue.Undefined;
         });
 
+        var registerTrapHandler = new ClrFunction(_engine, "registerTrapHandler", (_, a) =>
+        {
+            if (_loading == null || _host.CallbackDepth != 0)
+                throw new InvalidOperationException("Trap handlers can only be registered during script loading.");
+            string id = a[0].AsString();
+            _pending.Add(_host.PrepareTrapHandlerRegistration(id, new(this, _loading, id, a[1])));
+            return JsValue.Undefined;
+        });
+
         var subscribeEvent = new ClrFunction(_engine, "subscribeEvent", (_, a) => SubscribeFromJs(a));
 
-        _engine.Call(install, [game, registerComponent, registerPainter, subscribeEvent]);
+        _engine.Call(install, [game, registerComponent, registerPainter, subscribeEvent, registerTrapHandler]);
     }
 
     private JsValue SubscribeFromJs(JsValue[] args)
@@ -202,7 +211,7 @@ internal sealed class ModScriptContext : IDisposable
     }
 
     private const string Bootstrap = """
-        (call, registerComponent, registerPainter, subscribeEvent) => {
+        (call, registerComponent, registerPainter, subscribeEvent, registerTrapHandler) => {
             const {freeze, keys, create, defineProperty} = Object;
             const {parse, stringify} = JSON;
             const {isFinite, isSafeInteger} = Number, {min, max, trunc, imul} = Math;
@@ -396,6 +405,13 @@ internal sealed class ModScriptContext : IDisposable
                     if (plan.supplies !== undefined && (!isArray(plan.supplies) || plan.supplies.length > 8))
                         throw new TypeError('Expected a bounded list of room supplies');
                     return stringify(plan);
+                });
+            };
+
+            mod.registerTrapHandler = (id, fn) => {
+                if (typeof fn !== 'function') throw new TypeError('Expected a trap handler function');
+                registerTrapHandler(id, (_, json) => {
+                    fn(readonly(parse(json)));
                 });
             };
 

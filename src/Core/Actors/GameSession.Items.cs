@@ -168,20 +168,21 @@ public sealed partial class GameSession
         if (item.IsMissile) enemy ??= RevealMimic(position);
 
         bool isBomb = item.Def.Category == ItemCategories.Bomb || item.Def.Id is BaseItemIds.Bomb or BaseItemIds.Firebomb or BaseItemIds.FrostBomb;
-        bool shatters = !isBomb && (item.Def.Category == ItemCategories.Potion
-            || ItemComponents.HasThrowComponent(item.Def));
+        bool shatters = !isBomb && !item.IsMissile && (item.Def.Category == ItemCategories.Potion
+            || ItemComponents.HasShatterComponent(item.Def));
 
         var projectile = item;
         if (item.Bag == null && item.Quantity > 1) projectile = item.SplitOne($"item-{++_serial:D8}");
         else Hero.Inventory.Remove(item, preserveQuickSlotPlaceholder: true);
 
         OpenDoorAt(position);
-        PresentationEvents.Publish(new ProjectileFiredEvent(Hero.Id, item.Def.Id, Hero.Position, position, "throw"));
+        PresentationEvents.Publish(new ProjectileFiredEvent(Hero.Id, item.Def.Id, Hero.Position, position, ProjectileKinds.Throw, item.Def.Projectile));
 
         // 容器始终以原实例整体落地，不能进入消耗或碎裂分支。
         if (projectile.Bag != null)
         {
             Drop(projectile, position);
+            TryTriggerTrapByThrow(position);
             return 1;
         }
 
@@ -192,6 +193,7 @@ public sealed partial class GameSession
             // Light bomb fuse for 2 turns when thrown instead of detonating immediately.
             projectile.FuseRemaining = 2;
             Drop(projectile, position);
+            TryTriggerTrapByThrow(position);
             return 1;
         }
 
@@ -224,11 +226,20 @@ public sealed partial class GameSession
         else
             Drop(projectile, position);
 
+        TryTriggerTrapByThrow(position);
+
         if (instant) return 0.0001;
         if (!item.IsMissile) return 1;
         int missingStrength = Math.Max(0, item.StrengthRequirement - (int)Hero.Stats.GetFinal(BaseStatIds.Strength));
         double delay = item.Augment switch { "speed" => 2d / 3, "damage" => 5d / 3, _ => 1 };
         return delay * Math.Pow(1.2, missingStrength) / Math.Max(0.1, Hero.Stats.GetFinal(BaseStatIds.AttackSpeed));
+    }
+
+    private void TryTriggerTrapByThrow(GridPoint position)
+    {
+        if (Map.TrapAt(position) is { IsActive: true } trap
+            && Database.Traps.TryGet(trap.TrapId, out var trapDef) && trapDef.TriggersOnItem)
+            TriggerTrap(position, TrapTriggerKinds.Throw, Hero);
     }
 
     private (GridPoint, Mob?) Trace(GridPoint target, BallisticaFlags flags = BallisticaFlags.MagicBolt)

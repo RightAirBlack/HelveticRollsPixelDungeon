@@ -20,7 +20,7 @@ internal sealed class CanalLayout(LevelMap map, RegionDef region, IRandomSource 
 
     /// <summary>跨层房表只依赖局种子，几何重试不会重抽药剂、坑房或炼金层。</summary>
     internal static LevelMap Generate(RegionDef region, int depth, long seed, IRandomSource rng,
-        IDefRegistry<FacilityDef>? definitions, RoomCatalog catalog)
+        IDefRegistry<FacilityDef>? definitions, RoomCatalog catalog, IDefRegistry<TrapDef>? traps = null)
     {
         var options = region.Generation ?? new();
         var chances = options.RoomSchedule;
@@ -41,7 +41,7 @@ internal sealed class CanalLayout(LevelMap map, RegionDef region, IRandomSource 
             // 禁用交互的模组门不能作为主路。保底布局使用可直接开启的地形门。
             var defs = i == 48 && definitions != null && definitions.TryGet(BaseFacilityIds.Door, out var door)
                 && !door.IsInteractable ? null : definitions;
-            var candidate = new LevelMap(width, height, region.Id, depth, seed, defs) { Feeling = plan.Feeling };
+            var candidate = new LevelMap(width, height, region.Id, depth, seed, defs, traps) { Feeling = plan.Feeling };
             var layout = new CanalLayout(candidate, region, rng, plan, catalog);
             if (layout.Plan(options, i == 48) && layout.Paint(definitions)) return candidate;
         }
@@ -274,8 +274,6 @@ internal sealed class CanalLayout(LevelMap map, RegionDef region, IRandomSource 
                 if (def?.Painter == RoomPainter.Pattern) RoomPattern.Paint(catalog, map, def, room, null, definitions, rng);
                 else if (def?.Painter == RoomPainter.Water) pools.Add(room.Center);
                 else if (def?.Painter == RoomPainter.Grass) thickets.Add(room.Center);
-                else if (map.Feeling != LevelFeeling.Traps && map.Depth > region.MinDepth && rng.Chance(0.35))
-                    map[room.Center] = TerrainType.TrapHidden;
             }
         }
         if (map.Feeling is not (LevelFeeling.Water or LevelFeeling.Grass))

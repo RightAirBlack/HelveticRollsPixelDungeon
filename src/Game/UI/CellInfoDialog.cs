@@ -158,15 +158,12 @@ public partial class CellInfoDialog : WndInfo
 
     public void OpenTerrain(TerrainType terrain, LevelMap map, GridPoint cell)
     {
-        if (map[cell] != TerrainType.TrapHidden && map.TrapAt(cell) is {} kind)
+        if (map.TrapAt(cell) is { IsVisible: true } trap && _app.Data.Database.Traps.TryGet(trap.TrapId, out var def))
         {
-            bool spent = terrain != TerrainType.TrapVisible;
-            SetIcon(_app.Textures.GetNamedFrame(_app.Data.Database.Sprites[BaseVisualIds.TerrainFeatures],
-                InfoSprites.TrapFrame(kind, spent)));
-            string key = "traps." + System.Text.Json.JsonNamingPolicy.SnakeCaseLower.ConvertName(kind.ToString());
-            _titleLabel.Text = _app.Text(key + ".name");
+            SetIcon(InfoSprites.Trap(_app, def, !trap.IsActive));
+            _titleLabel.Text = _app.Text(def.NameKey);
             _hpBarWrap.Visible = false;
-            ShowDescription(spent && kind != RoomTrap.Vent ? "$traps.spent" : "$" + key + ".description");
+            ShowDescription(!trap.IsActive && def.IsHazard ? "$traps.spent" : "$" + def.DescriptionKey);
             return;
         }
         SetIcon(InfoSprites.Terrain(_app, terrain, map.IsExitLocked));

@@ -12,7 +12,10 @@
     "stackable": true,
     "strength_requirement": 10,
     "tier": 1,
-    "base_durability": 7
+    "base_durability": 7,
+    "projectile": {
+      "angular_speed": 0
+    }
   },
   "components": {
     "base:item_stats": {

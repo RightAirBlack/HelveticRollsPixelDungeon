@@ -87,8 +87,7 @@ public sealed record SavedHero
     public required SavedInventory Inventory { get; init; }
 }
 
-public sealed record SavedRoomTrap(GridPoint Position, RoomTrap Kind);
-public sealed record SavedGateway(GridPoint Position, GridPoint Destination);
+public sealed record SavedTrap(GridPoint Position, string TrapId, bool IsVisible, bool IsActive, GridPoint? GatewayTarget = null);
 
 public sealed record SavedFacility
 {
@@ -160,14 +159,13 @@ public sealed record SavedFloor
     public LevelFeeling Feeling { get; init; }
     public GridRect? Well { get; init; }
     public GridRect? FallTarget { get; init; }
-    public List<SavedRoomTrap> RoomTraps { get; init; } = [];
+    public List<SavedTrap> Traps { get; init; } = [];
     public int GoldenKeys { get; init; }
     public int SkeletonKeys { get; init; }
     public int IronKeys { get; init; }
     public int CrystalKeys { get; init; }
     public List<RoomLock> RoomLocks { get; init; } = [];
     public List<CellBlock> CellBlocks { get; init; } = [];
-    public List<SavedGateway> Gateways { get; init; } = [];
     public List<GridPoint> BridgedPits { get; init; } = [];
     public List<GridPoint> PatrolSites { get; init; } = [];
     public List<string> SpawnRotation { get; init; } = [];
@@ -199,6 +197,8 @@ public sealed record SaveGameData
     public bool IsInvincible { get; init; }
     public string? DeveloperMobId { get; init; }
     public TerrainType? DeveloperTerrain { get; init; }
+    public string? DeveloperTrapId { get; init; }
+    public bool DeveloperTrapHidden { get; init; }
     [JsonPropertyName("save_version"), JsonRequired]
     public int SaveVersion { get; init; } = SaveConstants.CurrentSaveVersion;
 

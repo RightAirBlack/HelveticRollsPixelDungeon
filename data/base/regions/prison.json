@@ -13,6 +13,22 @@
   },
   "terrain_theme_id": "base:prison_terrain",
   "bgm_id": "base:prison_bgm",
+  "trap_pool": [
+    { "trap_id": "base:chilling", "weight": 4 },
+    { "trap_id": "base:shocking", "weight": 4 },
+    { "trap_id": "base:toxic", "weight": 4 },
+    { "trap_id": "base:burning", "weight": 4 },
+    { "trap_id": "base:poison_dart", "weight": 4 },
+    { "trap_id": "base:alarm", "weight": 2 },
+    { "trap_id": "base:ooze", "weight": 2 },
+    { "trap_id": "base:gripping", "weight": 2 },
+    { "trap_id": "base:confusion", "weight": 1 },
+    { "trap_id": "base:flock", "weight": 1 },
+    { "trap_id": "base:summoning", "weight": 1 },
+    { "trap_id": "base:teleport", "weight": 1 },
+    { "trap_id": "base:gateway", "weight": 1 },
+    { "trap_id": "base:geyser", "weight": 1 }
+  ],
   "loot_table_id": "base:deep_loot",
   "spawn_table": [
     {

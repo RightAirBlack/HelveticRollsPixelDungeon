@@ -48,9 +48,10 @@ internal static class FloorFinalizer
     /// <param name="scalePopulation">是否按通行面积与区域密度计算人口倍率。</param>
     internal static void FinalizeFloor(LevelMap map, RegionDef region, IRandomSource rng, List<GridRect> ordinary,
         HashSet<GridPoint>? banks = null, Func<GridPoint, bool>? excludeItem = null,
-        Func<GridPoint, bool>? excludeMonster = null, bool keepPedestalItems = false, bool scalePopulation = true)
+        Func<GridPoint, bool>? excludeMonster = null, bool keepPedestalItems = false, bool scalePopulation = true,
+        bool scatterOrdinaryTraps = true)
     {
-        FeelingPainter.Paint(map, rng, ordinary, banks);
+        FeelingPainter.Paint(map, region, rng, ordinary, banks, scatterOrdinaryTraps);
         LevelFeatures.FindPlacements(map, region);
         map.MonsterSpawnCandidates.RemoveAll(p => map.ReservedRoomCells.Contains(p) || excludeMonster?.Invoke(p) == true);
         map.ItemPlacementCandidates.RemoveAll(p => (map.ReservedRoomCells.Contains(p)

@@ -26,31 +26,18 @@ internal static class InfoSprites
         return Trim(db.Sprites.TryGet(id, out var sheet) ? app.Textures.GetNamedFrame(sheet, frame) : null);
     }
 
-    public static string TrapFrame(RoomTrap? trap, bool spent) => (trap, spent) switch
+    /// <summary>按 TrapDef 解析陷阱当前（激活或已失效）精灵贴图帧。</summary>
+    /// <param name="app">当前游戏应用与纹理缓存。</param>
+    /// <param name="def">陷阱数据定义。</param>
+    /// <param name="spent">是否渲染为已失效的灰色图案。</param>
+    /// <returns>对应的精灵帧贴图；找不到时返回默认回退图标。</returns>
+    public static Texture2D? Trap(GameApp app, TrapDef def, bool spent)
     {
-        (RoomTrap.Flock or RoomTrap.Summoning, true) => SpriteKeys.SpentFlock,
-        (RoomTrap.Toxic or RoomTrap.Confusion or RoomTrap.Vent, true) => SpriteKeys.SpentGrillTrap,
-        (RoomTrap.PoisonDart or RoomTrap.WornDart or RoomTrap.Gateway, true) => SpriteKeys.SpentCrossTrap,
-        (RoomTrap.Geyser or RoomTrap.Explosive, true) => SpriteKeys.SpentDiamondTrap,
-        (_, true) => SpriteKeys.SpentTrap,
-        (RoomTrap.Gripping, _) => SpriteKeys.GrippingTrap,
-        (RoomTrap.Teleport, _) => SpriteKeys.TeleportTrap,
-        (RoomTrap.Flock, _) => SpriteKeys.FlockTrap,
-        (RoomTrap.Chilling, _) => SpriteKeys.ChillingTrap,
-        (RoomTrap.Shocking, _) => SpriteKeys.ShockingTrap,
-        (RoomTrap.Toxic, _) => SpriteKeys.ToxicTrap,
-        (RoomTrap.Burning, _) => SpriteKeys.BurningTrap,
-        (RoomTrap.PoisonDart, _) => SpriteKeys.PoisonDartTrap,
-        (RoomTrap.Alarm, _) => SpriteKeys.AlarmTrap,
-        (RoomTrap.Ooze, _) => SpriteKeys.OozeTrap,
-        (RoomTrap.Confusion, _) => SpriteKeys.ConfusionTrap,
-        (RoomTrap.Summoning, _) => SpriteKeys.SummoningTrap,
-        (RoomTrap.Gateway, _) => SpriteKeys.GatewayTrap,
-        (RoomTrap.Geyser, _) => SpriteKeys.GeyserTrap,
-        (RoomTrap.Explosive, _) => SpriteKeys.ExplosiveTrap,
-        (RoomTrap.Vent, _) => SpriteKeys.VentTrap,
-        _ => SpriteKeys.Trap
-    };
+        string frame = spent ? def.SpentFrame : def.ActiveFrame;
+        return app.Data.Database.Sprites.TryGet(def.SpriteSheetId, out var sheet)
+            ? app.Textures.GetNamedFrame(sheet, frame) ?? Trim(null)
+            : Trim(null);
+    }
 
     /// <summary>立体设施取完整状态帧，水面与陷阱截取单格，其余按本层主题解析。</summary>
     /// <param name="app">当前数据包和纹理缓存。</param>

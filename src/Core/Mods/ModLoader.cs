@@ -48,7 +48,8 @@ public sealed class ModLoader(IDataFileProvider files)
             Badges = Registry<BadgeDef>(DataCategories.Badges, packages),
             Changelogs = Registry<ChangelogVersionDef>(DataCategories.Changelogs, packages),
             Rooms = Registry<RoomDef>(DataCategories.Rooms, packages),
-            Facilities = Registry<FacilityDef>(DataCategories.Facilities, packages)
+            Facilities = Registry<FacilityDef>(DataCategories.Facilities, packages),
+            Traps = Registry<TrapDef>(DataCategories.Traps, packages)
         };
         foreach (var room in database.Rooms) RoomPattern.ValidateStatic(room, database);
         foreach (var region in database.Regions)
@@ -276,6 +277,7 @@ public sealed class ModLoader(IDataFileProvider files)
             var def = Decode<T>(entry.Json, $"{entry.Path} ({pair.Key})");
             if (def is MobDef mob) MobAiValidation.Validate(mob, entry.Path);
             if (def is RoomDef room) room.Validate();
+            if (def is TrapDef trap) trap.Validate();
             // 投影只检查相邻列，转角须小于 45°。相位导数必须始终为正，避免中途反转。
             if (def is SwingComponentDef swing && (SpriteEffectIds.IsBuiltInComponent(swing.Id) ||
                 !float.IsFinite(swing.Period) || swing.Period < 0.1f ||

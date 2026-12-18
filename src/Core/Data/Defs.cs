@@ -35,6 +35,7 @@ public sealed record RoomScheduleDef
     public double ChestChance { get; init; } = 0.75;
 }
 public sealed record SpawnEntry(string MobId, int Weight, int MinDepth, int MaxDepth);
+public sealed record TrapPoolEntry(string TrapId, int Weight);
 
 /// <summary>区域普通层参数。未指定的尺寸和数量按布局选取，旧版地图尺寸仍供其他生成器使用。</summary>
 public sealed record RegionGenerationDef
@@ -69,6 +70,7 @@ public sealed record RegionDef : NamedDef
     public string? TerrainThemeId { get; init; }
     public string? NextRegionId { get; init; }
     public ImmutableList<SpawnEntry> SpawnTable { get; init; } = [];
+    public ImmutableList<TrapPoolEntry> TrapPool { get; init; } = [];
     public string? LootTableId { get; init; }
     public string? BgmId { get; init; }
     public ImmutableDictionary<string, JsonElement> Extra { get; init; } = ImmutableDictionary<string, JsonElement>.Empty;
@@ -163,6 +165,7 @@ public sealed record ItemDef : EntityDef, INamedDef
     public int Tier => Description.Tier;
     public string? SpriteSheetId => Description.SpriteSheetId;
     public string? IconKey => Description.IconKey;
+    public ProjectileVisualDef? Projectile => Description.Projectile;
 
     public ImmutableDictionary<string, int> Aspects =>
         ComponentConfigReader.ReadIntMap(this, ComponentIds.ItemStats, "aspects");

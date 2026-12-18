@@ -36,8 +36,8 @@ public class Blob : Actor
 
         // 净化只清散气体，完好的风口下一轮仍会继续补充。
         if (BlobTypeId == BaseBlobIds.ToxicGas)
-            foreach (var (cell, trap) in Level.RoomTraps)
-                if (trap == RoomTrap.Vent && (Cur?[Level.Index(cell)] ?? 0) <= 108) Seed(Level, cell, 12);
+            foreach (var trap in Level.AllTraps)
+                if (trap.TrapId == BaseTrapIds.Vent && (Cur?[Level.Index(trap.Position)] ?? 0) <= 108) Seed(Level, trap.Position, 12);
         if (Volume > 0 && Cur != null && Off != null)
         {
             if (Area.Width <= 0 || Area.Height <= 0)

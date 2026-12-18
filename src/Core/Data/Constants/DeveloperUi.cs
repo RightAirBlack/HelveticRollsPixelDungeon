@@ -53,6 +53,9 @@ public static class DeveloperUi
     public const string TerrainCatGround = "dev.terrain_cat.ground";
     public const string TerrainCatStructure = "dev.terrain_cat.structure";
     public const string TerrainCatSpecial = "dev.terrain_cat.special";
+    public const string TerrainCatTraps = "dev.terrain_cat.traps";
+    public const string TrapModeVisible = "dev.trap_mode.visible";
+    public const string TrapModeHidden = "dev.trap_mode.hidden";
     public const string MatchCount = "dev.match_count";
     public const string ActiveBuffs = "dev.active_buffs";
     public const string NoActiveBuffs = "dev.no_active_buffs";

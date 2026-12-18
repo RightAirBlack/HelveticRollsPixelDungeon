@@ -32,7 +32,8 @@ public partial class DungeonInputController : Node
         AttackMob,
         PickUp,
         Stairs,
-        InteractFacility
+        InteractFacility,
+        ConfirmTrapStep
     }
 
     private PendingWalkAction _pendingAction;
@@ -128,7 +129,7 @@ public partial class DungeonInputController : Node
     public event Action? SearchButtonRequested;
     public event Action? DirectSearchRequested;
     public event Action<GridPoint>? CellExamined;
-    public event Action<string, Action>? StepConfirmationRequested;
+    public event Action<string, string?, Action>? StepConfirmationRequested;
     public event Action<string>? DoorMessage;
     public event Action? ExamineCancelled;
     public event Action<GridPoint>? CellTargeted;
@@ -425,6 +426,40 @@ public partial class DungeonInputController : Node
                     return;
                 }
                 if (Session.HasPendingWorldTurns) return;
+                if (hero.Hp < _walkLastHp || CheckSpottedNewEnemyAndUpdate())
+                {
+                    CancelAutoWalk();
+                    return;
+                }
+                _walkLastHp = hero.Hp;
+                return;
+            }
+            case PendingWalkAction.ConfirmTrapStep:
+            {
+                if (_walkGoal is not { } trapPos || !Session.NeedsTrapStepConfirmation(trapPos))
+                {
+                    CancelAutoWalk();
+                    return;
+                }
+                if (hero.Position.ChebyshevDistance(trapPos) == 1)
+                {
+                    CancelAutoWalk();
+                    ExecuteAndNotify(new MoveCommand(trapPos - hero.Position));
+                    return;
+                }
+                var route = AStarPathfinder.FindPathToAdjacent(map, hero.Position, trapPos, new(AvoidKnownTraps: true, AvoidActors: true));
+                if (route.Count == 0 || !StepHeroToward(route[0]))
+                {
+                    CancelAutoWalk();
+                    return;
+                }
+                if (Session.HasPendingWorldTurns) return;
+                if (hero.Position.ChebyshevDistance(trapPos) == 1)
+                {
+                    CancelAutoWalk();
+                    ExecuteAndNotify(new MoveCommand(trapPos - hero.Position));
+                    return;
+                }
                 if (hero.Hp < _walkLastHp || CheckSpottedNewEnemyAndUpdate())
                 {
                     CancelAutoWalk();
@@ -1079,6 +1114,17 @@ public partial class DungeonInputController : Node
         }
 
         if (!map.Explored[map.Index(target)]) return;
+        if (Session.NeedsTrapStepConfirmation(target))
+        {
+            if (AStarPathfinder.FindPathToAdjacent(map, heroPos, target, new(AvoidKnownTraps: true, AvoidActors: true)).Count > 0)
+            {
+                _pendingAction = PendingWalkAction.ConfirmTrapStep;
+                _walkGoal = target;
+                _pendingAttackMobId = null;
+                BeginWalkSnapshot();
+            }
+            return;
+        }
         var route = AStarPathfinder.FindPath(map, heroPos, target, new(AvoidKnownTraps: !hero.IsLevitating, AvoidActors: true));
         if (route.Count == 0) return;
 
@@ -1183,11 +1229,18 @@ public partial class DungeonInputController : Node
             string? prompt = chest?.State == FacilityStates.Crystal ? "ui.room.choose_chest" :
                 gate?.Kind == RoomLockKind.Crystal ? "ui.room.choose" :
                 Session.CanJump(p) ? (map.Well?.Contains(p) == true ? "ui.room.well" : "ui.room.jump") : null;
+            string? trapNameKey = null;
+            if (prompt == null && Session.NeedsTrapStepConfirmation(p))
+            {
+                prompt = "ui.trap.confirm_step";
+                trapNameKey = map.TrapAt(p) is { } trap && Session.Database.Traps.TryGet(trap.TrapId, out var trapDef)
+                    ? trapDef.NameKey : null;
+            }
             if (prompt != null)
             {
                 CancelAutoWalk();
                 _heldMoveDir = default;
-                StepConfirmationRequested?.Invoke(prompt, () =>
+                StepConfirmationRequested?.Invoke(prompt, trapNameKey, () =>
                 {
                     if (Session?.Map == map) ExecuteAndNotify(new ConfirmStepCommand(p));
                 });

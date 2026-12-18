@@ -156,7 +156,7 @@ public abstract class Character : Actor
         foreach (var (handler, p) in BuffComponents(buff)) handler.Remove(this, buff, p);
         if (Map != null && IsAlive && buff.Def.Tags.Contains(DefTags.Levitating) && !IsLevitating)
         {
-            if (this is Hero) Session.LandHero();
+            Session.LandActor(this);
         }
     }
 

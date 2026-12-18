@@ -1,4 +1,5 @@
 using HelveticRolls.Core.Common;
+using HelveticRolls.Core.Data;
 
 namespace HelveticRolls.Core.Events;
 
@@ -8,7 +9,13 @@ public sealed record GameMessageEvent(string MessageKey) : IPresentationEvent;
 /// <summary>打开炼金锅弹窗的 UI 信号。</summary>
 public sealed record AlchemyPotOpenedEvent(GridPoint Position, int HeroEnergy) : IPresentationEvent;
 
-public sealed record ProjectileFiredEvent(string SourceId, string ItemDefId, GridPoint From, GridPoint To, string Kind) : IPresentationEvent;
+public sealed record ProjectileFiredEvent(
+    string SourceId,
+    string ItemDefId,
+    GridPoint From,
+    GridPoint To,
+    string Kind,
+    ProjectileVisualDef? Visual = null) : IPresentationEvent;
 
 public sealed record ItemVisualActionEvent(string ActorId, string ItemDefId, string ActionKind, GridPoint Position, string? SoundId = null) : IPresentationEvent;
 

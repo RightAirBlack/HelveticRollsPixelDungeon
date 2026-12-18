@@ -11,6 +11,7 @@
       "base:toxic_trap": [3, 2],
       "base:burning_trap": [1, 0],
       "base:poison_dart_trap": [3, 5],
+      "base:worn_dart_trap": [7, 5],
       "base:alarm_trap": [0, 0],
       "base:ooze_trap": [3, 0],
       "base:confusion_trap": [4, 2],

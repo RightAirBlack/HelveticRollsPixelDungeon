@@ -28,6 +28,19 @@
     "max_height": 36
   },
   "loot_table_id": "base:sewer_loot",
+  "trap_pool": [
+    { "trap_id": "base:chilling", "weight": 4 },
+    { "trap_id": "base:shocking", "weight": 4 },
+    { "trap_id": "base:toxic", "weight": 4 },
+    { "trap_id": "base:worn_dart", "weight": 4 },
+    { "trap_id": "base:alarm", "weight": 2 },
+    { "trap_id": "base:ooze", "weight": 2 },
+    { "trap_id": "base:confusion", "weight": 1 },
+    { "trap_id": "base:flock", "weight": 1 },
+    { "trap_id": "base:summoning", "weight": 1 },
+    { "trap_id": "base:teleport", "weight": 1 },
+    { "trap_id": "base:gateway", "weight": 1 }
+  ],
   "spawn_table": [
     {
       "mob_id": "base:marsupial_rat",
