@@ -36,6 +36,9 @@ public partial class DungeonSceneController
     private CenterContainer _developerCenter = null!;
     private Label? _developerBadge;
     private bool _devKeepSpawnerOpen = true;
+    private DevStatsTab _devStatsTab = DevStatsTab.Hero;
+    private string? _devItemCategory;
+    private TerrainFilterCategory? _devTerrainCategory;
 
     /// <summary>根据当前坐标系视口与界面倍率计算开发者窗口统一的像素与字号指标。</summary>
     /// <param name="host">用于获取当前局部布局倍率的宿主演示控件。</param>
@@ -293,46 +296,82 @@ public partial class DungeonSceneController
         body.AddChild(actions);
         actions.AddChild(DeveloperButton(_app.Text("ui.cancel"), CloseDeveloperDialog, m));
 
-        if (kind == DeveloperTool.Stats) BuildStatsAndDebugTool(item, content, actions, error, m);
-        else if (kind == DeveloperTool.ItemSpawner) BuildItemSpawner(item, filters, content, error, m);
+        void ResetScroll() => scroll.ScrollVertical = 0;
+
+        if (kind == DeveloperTool.Stats) BuildStatsAndDebugTool(item, content, actions, error, m, ResetScroll);
+        else if (kind == DeveloperTool.ItemSpawner) BuildItemSpawner(item, filters, content, error, m, ResetScroll);
         else if (kind is DeveloperTool.MobSpawner or DeveloperTool.TerrainEditor)
-            BuildPlacementGrid(item, kind, filters, content, error, place, m);
+            BuildPlacementGrid(item, kind, filters, content, error, place, m, ResetScroll);
         else
             BuildDepthSelector(item, content, error, m);
 
+        int lastChromeScale = -1;
+        bool layoutQueued = false;
+        bool applyingLayout = false;
+
         void ApplyPanelLayout()
         {
-            if (!IsInstanceValid(_developerDialog) || !IsInstanceValid(panel)) return;
-            var cur = ComputeDevUiMetrics(_developerDialog);
-            float panelWidth = ComputeDevPanelWidth(kind, cur);
-            panel.CustomMinimumSize = new Vector2(panelWidth, 0f);
-            panel.AddThemeStyleboxOverride("panel", PixelUiFactory.GetChromeStyle(ChromeType.Window, cur.ChromeScale));
+            if (applyingLayout || !IsInstanceValid(_developerDialog) || !IsInstanceValid(panel)) return;
+            applyingLayout = true;
+            try
+            {
+                var cur = ComputeDevUiMetrics(_developerDialog);
+                float panelWidth = ComputeDevPanelWidth(kind, cur);
+                if (!Mathf.IsEqualApprox(panel.CustomMinimumSize.X, panelWidth))
+                    panel.CustomMinimumSize = new Vector2(panelWidth, 0f);
+                if (cur.ChromeScale != lastChromeScale)
+                {
+                    lastChromeScale = cur.ChromeScale;
+                    panel.AddThemeStyleboxOverride("panel", PixelUiFactory.GetChromeStyle(ChromeType.Window, cur.ChromeScale));
+                }
 
-            var (_, topPad, _, bottomPad) = PixelUiFactory.GetChromeMargins(ChromeType.Window, cur.ChromeScale);
-            float maxPanelH = cur.View.Y * 0.88f;
-            float chromeAndFixed = topPad + bottomPad
-                + title.GetCombinedMinimumSize().Y
-                + (filters.Visible ? filters.GetCombinedMinimumSize().Y : 0f)
-                + (error.Visible ? error.GetCombinedMinimumSize().Y : 0f)
-                + actions.GetCombinedMinimumSize().Y
-                + cur.Spacing * 4f;
-            float availScrollH = MathF.Max(100f, maxPanelH - chromeAndFixed);
-            scroll.CustomMinimumSize = new Vector2(0f, MathF.Min(content.GetCombinedMinimumSize().Y + 8f, availScrollH));
+                var (_, topPad, _, bottomPad) = PixelUiFactory.GetChromeMargins(ChromeType.Window, cur.ChromeScale);
+                float maxPanelH = cur.View.Y * 0.88f;
+                int visibleSections = 3 + (filters.Visible ? 1 : 0) + (error.Visible ? 1 : 0);
+                float chromeAndFixed = topPad + bottomPad
+                    + title.GetCombinedMinimumSize().Y
+                    + (filters.Visible ? filters.GetCombinedMinimumSize().Y : 0f)
+                    + (error.Visible ? error.GetCombinedMinimumSize().Y : 0f)
+                    + actions.GetCombinedMinimumSize().Y
+                    + cur.Spacing * Math.Max(0, visibleSections - 1);
+                float availScrollH = MathF.Max(100f, maxPanelH - chromeAndFixed);
+                float targetScrollH = isGridTool
+                    ? availScrollH
+                    : MathF.Min(content.GetCombinedMinimumSize().Y + 8f, availScrollH);
+                if (MathF.Abs(scroll.CustomMinimumSize.Y - targetScrollH) > 0.5f)
+                    scroll.CustomMinimumSize = new Vector2(0f, targetScrollH);
+            }
+            finally
+            {
+                applyingLayout = false;
+            }
+        }
+
+        void RequestPanelLayout()
+        {
+            if (layoutQueued || applyingLayout || !IsInstanceValid(_developerDialog)) return;
+            layoutQueued = true;
+            Callable.From(() =>
+            {
+                layoutQueued = false;
+                ApplyPanelLayout();
+            }).CallDeferred();
         }
 
         var vp = _developerDialog.GetViewport();
-        if (vp != null)
+        if (vp != null) vp.SizeChanged += RequestPanelLayout;
+        _app.Settings.Changed += RequestPanelLayout;
+        _developerDialog.TreeExiting += () =>
         {
-            vp.SizeChanged += ApplyPanelLayout;
-            _developerDialog.TreeExiting += () =>
-            {
-                if (IsInstanceValid(vp)) vp.SizeChanged -= ApplyPanelLayout;
-            };
-        }
-        content.MinimumSizeChanged += ApplyPanelLayout;
-        filters.MinimumSizeChanged += ApplyPanelLayout;
-        error.MinimumSizeChanged += ApplyPanelLayout;
+            if (vp != null && IsInstanceValid(vp)) vp.SizeChanged -= RequestPanelLayout;
+            _app.Settings.Changed -= RequestPanelLayout;
+        };
+        content.MinimumSizeChanged += RequestPanelLayout;
+        filters.MinimumSizeChanged += RequestPanelLayout;
+        filters.Resized += RequestPanelLayout;
+        error.MinimumSizeChanged += RequestPanelLayout;
         ApplyPanelLayout();
+        RequestPanelLayout();
         UpdateBlockingState();
     }
 
@@ -388,7 +427,14 @@ public partial class DungeonSceneController
     /// <param name="actions">底部操作栏。</param>
     /// <param name="error">校验错误提示标签。</param>
     /// <param name="m">统一后的像素与字号布局指标。</param>
-    private void BuildStatsAndDebugTool(ItemInstance item, VBoxContainer content, HBoxContainer actions, Label error, DevUiMetrics m)
+    /// <param name="resetScroll">切换页签或筛选条件时将外层滚动区归零的回调。</param>
+    private void BuildStatsAndDebugTool(
+        ItemInstance item,
+        VBoxContainer content,
+        HBoxContainer actions,
+        Label error,
+        DevUiMetrics m,
+        Action resetScroll)
     {
         var tabRow = new HBoxContainer();
         tabRow.AddThemeConstantOverride("separation", m.Spacing);
@@ -692,7 +738,11 @@ public partial class DungeonSceneController
             }
         }
 
-        buffSearch.TextChanged += _ => PopulateBuffDefs();
+        buffSearch.TextChanged += _ =>
+        {
+            resetScroll();
+            PopulateBuffDefs();
+        };
         RebuildActiveBuffs();
         PopulateBuffDefs();
 
@@ -812,7 +862,7 @@ public partial class DungeonSceneController
         RefreshWorldSummary();
 
         // 页签切换
-        var currentTab = DevStatsTab.Hero;
+        var currentTab = _devStatsTab;
         Button MakeTabBtn(string key)
         {
             var btn = new Button { Text = _app.Text(key), SizeFlagsHorizontal = SizeFlags.ExpandFill, FocusMode = FocusModeEnum.None };
@@ -845,9 +895,17 @@ public partial class DungeonSceneController
             else if (currentTab == DevStatsTab.World) RefreshWorldSummary();
         }
 
-        heroTabBtn.Pressed += () => { currentTab = DevStatsTab.Hero; ApplyTabs(); };
-        buffsTabBtn.Pressed += () => { currentTab = DevStatsTab.Buffs; ApplyTabs(); };
-        worldTabBtn.Pressed += () => { currentTab = DevStatsTab.World; ApplyTabs(); };
+        void SwitchTab(DevStatsTab tab)
+        {
+            currentTab = tab;
+            _devStatsTab = tab;
+            resetScroll();
+            ApplyTabs();
+        }
+
+        heroTabBtn.Pressed += () => SwitchTab(DevStatsTab.Hero);
+        buffsTabBtn.Pressed += () => SwitchTab(DevStatsTab.Buffs);
+        worldTabBtn.Pressed += () => SwitchTab(DevStatsTab.World);
         ApplyTabs();
     }
 }

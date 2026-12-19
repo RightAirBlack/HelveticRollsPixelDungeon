@@ -25,18 +25,21 @@ public partial class DungeonSceneController
     private static readonly Color GridSlotSelectedBg = new(0.45f, 0.38f, 0.14f, 0.92f);
     private static readonly Color GridSlotSelectedBorder = new(1f, 0.86f, 0.28f, 1f);
 
-    /// <summary>生成网格单元格并绑定视口重排回调，确保在尺寸就绪与横竖屏切换时保持合适列数。</summary>
+    /// <summary>挂载已创建的网格容器并绑定视口重排回调，确保首次打开及横竖屏切换时均立即按合适列数渲染。</summary>
     /// <param name="content">可滚动的内容容器。</param>
+    /// <param name="grid">调用方已初始化完成的网格容器，避免首次同步重排时引用为空。</param>
+    /// <param name="kind">当前工具类型，用于在容器尚未测量完成时计算准确的回退宽度。</param>
     /// <param name="m">当前开发者面板缩放指标。</param>
     /// <param name="onCellMetricsChanged">格尺寸或缩放变更时重建格子的回调。</param>
-    /// <returns>受管网格容器及当前测得的单元格布局函数。</returns>
-    private GridContainer CreateResponsiveSpriteGrid(
+    private void AttachResponsiveSpriteGrid(
         VBoxContainer content,
+        GridContainer grid,
+        DeveloperTool kind,
         DevUiMetrics m,
         Action<int, int> onCellMetricsChanged)
     {
         int sep = Math.Max(4, m.Scale * 2);
-        var grid = new GridContainer { SizeFlagsHorizontal = SizeFlags.ShrinkCenter };
+        grid.SizeFlagsHorizontal = SizeFlags.ShrinkCenter;
         grid.AddThemeConstantOverride("h_separation", sep);
         grid.AddThemeConstantOverride("v_separation", sep);
         content.AddChild(grid);
@@ -45,12 +48,13 @@ public partial class DungeonSceneController
         int lastIcon = 0;
         void Reflow()
         {
+            if (!IsInstanceValid(content) || !IsInstanceValid(grid)) return;
             var cur = IsInstanceValid(_developerDialog) ? ComputeDevUiMetrics(_developerDialog!) : m;
-            float avail = content.Size.X > 1f
-                ? content.Size.X
-                : MathF.Max(140f, ComputeDevPanelWidth(DeveloperTool.ItemSpawner, cur) - 36f);
+            var (leftPad, _, rightPad, _) = PixelUiFactory.GetChromeMargins(ChromeType.Window, cur.ChromeScale);
+            float fallbackAvail = MathF.Max(140f, ComputeDevPanelWidth(kind, cur) - leftPad - rightPad - 16f);
+            float avail = content.Size.X > 1f ? content.Size.X : fallbackAvail;
             var (cols, cellSize, iconScale) = ComputeGridLayout(avail, cur, sep);
-            grid.Columns = cols;
+            if (grid.Columns != cols) grid.Columns = cols;
             if (cellSize != lastCell || iconScale != lastIcon)
             {
                 lastCell = cellSize;
@@ -61,7 +65,6 @@ public partial class DungeonSceneController
 
         content.Resized += Reflow;
         Reflow();
-        return grid;
     }
 
     private static (Button Button, Panel Border) CreateGridCellButton(
@@ -210,6 +213,7 @@ public partial class DungeonSceneController
     /// <param name="error">空列表提示。</param>
     /// <param name="place">确认后是否立即放置。</param>
     /// <param name="m">统一后的缩放布局指标。</param>
+    /// <param name="resetScroll">筛选或搜索变更时将外层滚动区归零的回调。</param>
     private void BuildPlacementGrid(
         ItemInstance item,
         DeveloperTool kind,
@@ -217,7 +221,8 @@ public partial class DungeonSceneController
         VBoxContainer content,
         Label error,
         bool place,
-        DevUiMetrics m)
+        DevUiMetrics m,
+        Action resetScroll)
     {
         var searchRow = new HBoxContainer();
         searchRow.AddThemeConstantOverride("separation", m.Spacing);
@@ -247,8 +252,9 @@ public partial class DungeonSceneController
 
         int curCellSize = 0;
         int curIconScale = 0;
-        GridContainer? grid = null;
-        var selectedTerrainCat = _session.DeveloperTrapId != null ? TerrainFilterCategory.Traps : TerrainFilterCategory.All;
+        var grid = new GridContainer();
+        var selectedTerrainCat = _devTerrainCategory
+            ?? (_session.DeveloperTrapId != null ? TerrainFilterCategory.Traps : TerrainFilterCategory.All);
         bool trapHiddenMode = _session.DeveloperTrapHidden;
         var terrainCatButtons = new List<(TerrainFilterCategory Cat, Button Btn)>();
         Button? trapModeBtn = null;
@@ -302,7 +308,7 @@ public partial class DungeonSceneController
 
         void PopulateGrid()
         {
-            if (grid == null || curCellSize <= 0) return;
+            if (curCellSize <= 0) return;
             foreach (var child in grid.GetChildren())
             {
                 grid.RemoveChild(child);
@@ -392,7 +398,9 @@ public partial class DungeonSceneController
             btn.Pressed += () =>
             {
                 selectedTerrainCat = captured;
+                _devTerrainCategory = captured;
                 RefreshTerrainCatStyles();
+                resetScroll();
                 PopulateGrid();
             };
         }
@@ -403,18 +411,23 @@ public partial class DungeonSceneController
             {
                 trapHiddenMode = !trapHiddenMode;
                 RefreshTerrainCatStyles();
+                resetScroll();
                 PopulateGrid();
             };
         }
 
-        grid = CreateResponsiveSpriteGrid(content, m, (cellSize, iconScale) =>
+        search.TextChanged += _ =>
+        {
+            resetScroll();
+            PopulateGrid();
+        };
+
+        AttachResponsiveSpriteGrid(content, grid, kind, m, (cellSize, iconScale) =>
         {
             curCellSize = cellSize;
             curIconScale = iconScale;
             PopulateGrid();
         });
-
-        search.TextChanged += _ => PopulateGrid();
     }
 
     /// <summary>保留选格模式直到主动取消。整层重建会同时更新相邻墙面、水岸和 16×32 设施上下层，并同步迷雾和角色。</summary>
@@ -457,7 +470,8 @@ public partial class DungeonSceneController
         VBoxContainer filters,
         VBoxContainer content,
         Label error,
-        DevUiMetrics m)
+        DevUiMetrics m,
+        Action resetScroll)
     {
         var allItems = _session.Database.Items.Where(GameSession.CanGenerate).OrderBy(d => d.Id).ToArray();
         if (allItems.Length == 0)
@@ -467,7 +481,10 @@ public partial class DungeonSceneController
         }
 
         var groups = allItems.GroupBy(d => d.Category).OrderBy(g => g.Key).ToArray();
-        string? selectedCategory = null;
+        string? selectedCategory = _devItemCategory != null
+            && groups.Any(g => string.Equals(g.Key, _devItemCategory, StringComparison.Ordinal))
+            ? _devItemCategory
+            : null;
 
         var topBar = new HBoxContainer();
         topBar.AddThemeConstantOverride("separation", m.Spacing);
@@ -524,11 +541,11 @@ public partial class DungeonSceneController
 
         int curCellSize = 0;
         int curIconScale = 0;
-        GridContainer? grid = null;
+        var grid = new GridContainer();
 
         void Populate()
         {
-            if (grid == null || curCellSize <= 0) return;
+            if (curCellSize <= 0) return;
             foreach (var child in grid.GetChildren())
             {
                 grid.RemoveChild(child);
@@ -561,17 +578,12 @@ public partial class DungeonSceneController
             if (error.Visible) error.Text = _app.Text(DeveloperUi.Empty);
         }
 
-        grid = CreateResponsiveSpriteGrid(content, m, (cellSize, iconScale) =>
-        {
-            curCellSize = cellSize;
-            curIconScale = iconScale;
-            Populate();
-        });
-
         MakeCategoryButton(_app.Text(DeveloperUi.AllCategories), null).Pressed += () =>
         {
             selectedCategory = null;
+            _devItemCategory = null;
             RefreshCategoryStyles();
+            resetScroll();
             Populate();
         };
         foreach (var group in groups)
@@ -583,13 +595,26 @@ public partial class DungeonSceneController
             MakeCategoryButton(label, catId).Pressed += () =>
             {
                 selectedCategory = catId;
+                _devItemCategory = catId;
                 RefreshCategoryStyles();
+                resetScroll();
                 Populate();
             };
         }
 
-        search.TextChanged += _ => Populate();
+        search.TextChanged += _ =>
+        {
+            resetScroll();
+            Populate();
+        };
         RefreshCategoryStyles();
+
+        AttachResponsiveSpriteGrid(content, grid, DeveloperTool.ItemSpawner, m, (cellSize, iconScale) =>
+        {
+            curCellSize = cellSize;
+            curIconScale = iconScale;
+            Populate();
+        });
     }
 
     /// <summary>按定义初始化本次预览的独立参数，只有确认后才创建实例和写入存档。</summary>
