@@ -14,6 +14,7 @@ public sealed partial class GameSession
 
     private int Equip(ItemInstance item, EquipmentSlot? slot)
     {
+        if (!RequireHands()) return 0;
         if (!Hero.Inventory.Equip(item, slot)) return 0;
         if (item.Def.Category == ItemCategories.Ring) RecordUse(item);
         return 1;
@@ -58,6 +59,7 @@ public sealed partial class GameSession
 
     private double Reload(string id)
     {
+        if (!RequireHands()) return 0;
         if (Hero.Inventory.Find(id) is not { IsGun: true } gun || gun.Charges >= gun.MaxCharges) return 0;
         double delay = gun.ExtraNumber(ItemValueKeys.LoadDelay, 1);
         if (!double.IsFinite(delay) || delay <= 0 || ItemUseCancelled(gun, null)) return 0;
@@ -70,6 +72,7 @@ public sealed partial class GameSession
 
     private int Fire(string id, GridPoint target, bool gun)
     {
+        if (!RequireHands()) return 0;
         if (!Map.Contains(target) || target == Hero.Position || Hero.Inventory.Find(id) is not { } item || item.Charges <= 0)
             return 0;
         if (gun && (!item.IsGun || Hero.Inventory.EquippedSlotOf(item) is not (EquipmentSlot.Weapon or EquipmentSlot.SecondaryWeapon))) return 0;
@@ -191,7 +194,7 @@ public sealed partial class GameSession
         TickPendingBoomerangs(elapsed);
         double speed = Hero.Buffs.Any(b => b.Def.Id == BaseBuffIds.Recharging) ? 2 : 1;
         foreach (var ring in Hero.Inventory.AllEquipped.Values.Where(i =>
-                     i.Def.Id is BaseItemIds.RingEnergy or BaseItemIds.RingOfEnergy || i.Def.Tags.Contains(DefTags.EnergyRing)))
+                     i.Def.Id == BaseItemIds.RingEnergy || i.Def.Tags.Contains(DefTags.EnergyRing)))
             speed += Math.Max(1, 1 + ring.UpgradeLevel);
         foreach (var item in Hero.Inventory.Items)
         {

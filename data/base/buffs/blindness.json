@@ -20,6 +20,16 @@
           "value": -8
         }
       ]
+    },
+    "base:intrinsic_modifiers": {
+      "modifiers": [
+        {
+          "intrinsic_id": "base:eyes",
+          "operation": "Override",
+          "value": 0,
+          "priority": 100
+        }
+      ]
     }
   }
 }

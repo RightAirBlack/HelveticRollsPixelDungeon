@@ -266,7 +266,12 @@ internal sealed class ModScriptContext : IDisposable
                     if (val === undefined) throw new TypeError('Blackboard value cannot be undefined.');
                     return call('entitySetProp', entityId, key, stringify(val));
                 },
-                removeProp: (entityId, key) => call('entityRemoveProp', entityId, key)
+                removeProp: (entityId, key) => call('entityRemoveProp', entityId, key),
+                hasIntrinsic: (entityId, intrinsicId) => call('entityHasIntrinsic', entityId, intrinsicId),
+                getIntrinsic: (entityId, intrinsicId) => parse(call('entityGetIntrinsic', entityId, intrinsicId)),
+                setIntrinsicBase: (entityId, intrinsicId, val) => call('entitySetIntrinsicBase', entityId, intrinsicId, val === undefined || val === null ? 'null' : stringify(val)),
+                addIntrinsicModifier: (entityId, sourceId, intrinsicId, op, val = null, priority = 0) => call('entityAddIntrinsicModifier', entityId, sourceId, intrinsicId, op, val === undefined || val === null ? 'null' : stringify(val), priority),
+                removeIntrinsicSource: (entityId, sourceId) => call('entityRemoveIntrinsicSource', entityId, sourceId)
             });
 
             function makeMutableBeforeEvent(rawEvent) {

@@ -4,6 +4,7 @@ using HelveticRolls.Core.Common;
 using HelveticRolls.Core.Components;
 using HelveticRolls.Core.Data;
 using HelveticRolls.Core.Events;
+using HelveticRolls.Core.Intrinsics;
 using HelveticRolls.Core.Items;
 using HelveticRolls.Core.World;
 using Jint;
@@ -144,6 +145,16 @@ internal sealed class ScriptGameApi(GameSession session, Action checkBudget)
                 if (session.State != SessionState.Playing || Ids.ResolveHost(session, Int(1)) is not { } delHost)
                     return false;
                 return delHost.Blackboard.Remove(Str(2));
+            case "entityHasIntrinsic":
+                return HasIntrinsic(Int(1), Str(2));
+            case "entityGetIntrinsic":
+                return GetIntrinsicJson(Int(1), Str(2));
+            case "entitySetIntrinsicBase":
+                return SetIntrinsicBase(Int(1), Str(2), Str(3));
+            case "entityAddIntrinsicModifier":
+                return AddIntrinsicModifier(Int(1), Str(2), Str(3), Str(4), Str(5), Int(6));
+            case "entityRemoveIntrinsicSource":
+                return RemoveIntrinsicSource(Int(1), Str(2));
             default: throw new ArgumentException($"Unknown game API: {name}.");
         }
     }
@@ -249,6 +260,85 @@ internal sealed class ScriptGameApi(GameSession session, Action checkBudget)
             return false;
         using var doc = JsonDocument.Parse(valueJson);
         host.Blackboard.SetScalarJson(key, doc.RootElement);
+        return true;
+    }
+
+    private bool HasIntrinsic(int actorId, string intrinsicId)
+    {
+        if (Ids.Actor(session, actorId) is not { } actor || !session.Database.Intrinsics.TryGet(intrinsicId, out var def))
+            return false;
+        return def.ValueType switch
+        {
+            IntrinsicValueType.Bool => actor.Intrinsics.GetBool(intrinsicId),
+            IntrinsicValueType.Int => actor.Intrinsics.GetInt(intrinsicId) > 0,
+            IntrinsicValueType.Enum => !string.IsNullOrEmpty(actor.Intrinsics.GetEnum(intrinsicId)),
+            _ => false
+        };
+    }
+
+    private string GetIntrinsicJson(int actorId, string intrinsicId)
+    {
+        if (Ids.Actor(session, actorId) is not { } actor || !session.Database.Intrinsics.TryGet(intrinsicId, out _))
+            return "null";
+        return JsonSerializer.Serialize(actor.Intrinsics.GetFinal(intrinsicId), DefJson.Options);
+    }
+
+    private bool SetIntrinsicBase(int actorId, string intrinsicId, string valueJson)
+    {
+        if (Living(actorId) is not { } actor || !session.Database.Intrinsics.TryGet(intrinsicId, out _))
+            return false;
+        bool hadEyes = actor.HasEyes;
+        bool wasFlying = actor.IsFlying;
+        if (string.IsNullOrWhiteSpace(valueJson) || valueJson == "null")
+            actor.Intrinsics.ClearBaseOverride(intrinsicId);
+        else
+        {
+            var value = JsonSerializer.Deserialize<IntrinsicValue>(valueJson, DefJson.Options);
+            actor.Intrinsics.SetBaseOverride(intrinsicId, value);
+        }
+        actor.SyncIntrinsicSideEffects(hadEyes, wasFlying);
+        return true;
+    }
+
+    private bool AddIntrinsicModifier(int actorId, string sourceId, string intrinsicId, string operation, string valueJson, int priority)
+    {
+        if (Living(actorId) is not { } actor || !session.Database.Intrinsics.TryGet(intrinsicId, out _))
+            return false;
+        if (string.IsNullOrWhiteSpace(sourceId))
+            throw new ArgumentException("Intrinsic modifier sourceId cannot be empty.");
+        if (!Enum.TryParse<IntrinsicOperation>(operation, ignoreCase: true, out var op))
+            throw new ArgumentException($"Unknown intrinsic operation: {operation}.");
+
+        string scopedSource = sourceId.StartsWith(IntrinsicSourcePrefixes.Script, StringComparison.Ordinal)
+            ? sourceId : IntrinsicSourcePrefixes.Script + sourceId;
+        IntrinsicValue? value = string.IsNullOrWhiteSpace(valueJson) || valueJson == "null"
+            ? null : JsonSerializer.Deserialize<IntrinsicValue>(valueJson, DefJson.Options);
+
+        bool hadEyes = actor.HasEyes;
+        bool wasFlying = actor.IsFlying;
+        actor.Intrinsics.AddModifier(new IntrinsicModifier
+        {
+            SourceId = scopedSource,
+            IntrinsicId = intrinsicId,
+            Operation = op,
+            Value = value,
+            Priority = priority
+        });
+        actor.SyncIntrinsicSideEffects(hadEyes, wasFlying);
+        return true;
+    }
+
+    private bool RemoveIntrinsicSource(int actorId, string sourceId)
+    {
+        if (Living(actorId) is not { } actor || string.IsNullOrWhiteSpace(sourceId))
+            return false;
+        string scopedSource = sourceId.StartsWith(IntrinsicSourcePrefixes.Script, StringComparison.Ordinal)
+            ? sourceId : IntrinsicSourcePrefixes.Script + sourceId;
+        bool hadEyes = actor.HasEyes;
+        bool wasFlying = actor.IsFlying;
+        var affected = actor.Intrinsics.RemoveSource(scopedSource);
+        if (affected.Count == 0) return false;
+        actor.SyncIntrinsicSideEffects(hadEyes, wasFlying);
         return true;
     }
 

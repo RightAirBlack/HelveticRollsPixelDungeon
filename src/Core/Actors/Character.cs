@@ -3,6 +3,7 @@ using HelveticRolls.Core.Common;
 using HelveticRolls.Core.Components;
 using HelveticRolls.Core.Data;
 using HelveticRolls.Core.Events;
+using HelveticRolls.Core.Intrinsics;
 using HelveticRolls.Core.Items;
 using HelveticRolls.Core.Stats;
 using HelveticRolls.Core.World;
@@ -25,6 +26,8 @@ public abstract class Character : Actor
         Faction = faction;
         Stats = new(session.Database.Stats);
         foreach (var (stat, value) in def.BaseStats) Stats.SetBase(stat, value);
+        Intrinsics = new(session.Database.Intrinsics);
+        foreach (var (intrinsic, value) in def.BaseIntrinsics) Intrinsics.InitializeBase(intrinsic, value);
         Components = new(id, def, session);
         if (!restoreMode)
         {
@@ -38,6 +41,7 @@ public abstract class Character : Actor
     public ComponentHost Components { get; }
     public Faction Faction { get; }
     public StatSet Stats { get; }
+    public IntrinsicSet Intrinsics { get; }
     public int Hp => (int)Stats.GetFinal(BaseStatIds.Hp);
     public int MaxHp => (int)Stats.GetFinal(BaseStatIds.MaxHp);
     private IReadOnlySet<GridPoint> _fieldOfView = new HashSet<GridPoint>();
@@ -45,7 +49,22 @@ public abstract class Character : Actor
     private readonly List<Buff> _buffs = [];
     public IReadOnlyList<Buff> Buffs => _buffs.AsReadOnly();
     internal double Stat(string id) => Stats.GetFinal(DataCategories.BasePrefix + id);
-    public bool IsLevitating => HasTag(DefTags.Levitating);
+    public bool IsFlying => Intrinsics.GetBool(BaseIntrinsicIds.Flyable);
+    public bool CanWalk => Intrinsics.GetBool(BaseIntrinsicIds.Walkable);
+    public bool CanSwim => Intrinsics.GetBool(BaseIntrinsicIds.Swimmable) || Intrinsics.GetBool(BaseIntrinsicIds.Aquatic);
+    public bool IsAquatic => Intrinsics.GetBool(BaseIntrinsicIds.Aquatic);
+    public bool IsPhasing => Intrinsics.GetBool(BaseIntrinsicIds.Phasing);
+    public int Hands => Intrinsics.GetInt(BaseIntrinsicIds.Hand);
+    public string BrainLevel => Intrinsics.GetEnum(BaseIntrinsicIds.Brain);
+    public bool IsMindless => BrainLevel == BrainLevels.Mindless;
+    public bool HasEyes => Intrinsics.GetInt(BaseIntrinsicIds.Eyes) > 0;
+    public bool HasMouth => Intrinsics.GetBool(BaseIntrinsicIds.Mouth);
+    public bool CanOpenDoors => Intrinsics.GetBool(BaseIntrinsicIds.CanOpenDoors);
+    public bool IsLiving => Intrinsics.GetBool(BaseIntrinsicIds.Living);
+    public bool IsUndead => Intrinsics.GetBool(BaseIntrinsicIds.Undead);
+    public bool IsInorganic => Intrinsics.GetBool(BaseIntrinsicIds.Inorganic);
+    public bool IsConstruct => Intrinsics.GetBool(BaseIntrinsicIds.Construct);
+    public bool IsBreathless => Intrinsics.GetBool(BaseIntrinsicIds.Breathless);
     internal bool HasTag(string tag) => _buffs.Any(b => b.Def.Tags.Contains(tag));
     private (LevelMap Map, GridPoint Origin, int Radius, long Revision)? _lastScan;
 
@@ -58,7 +77,7 @@ public abstract class Character : Actor
             _fieldOfView = ShadowcastFov.Compute(map, Position, HeroVisionRadius());
             return;
         }
-        int radius = HasTag(DefTags.Blind) ? 1 : (int)Stats.GetFinal(BaseStatIds.ViewDistance);
+        int radius = !HasEyes || HasTag(DefTags.Blind) ? 1 : (int)Stats.GetFinal(BaseStatIds.ViewDistance);
         var scan = (map, Position, radius, map.VisionRevision);
         if (_lastScan == scan) return;
         _fieldOfView = ShadowcastFov.Scan(map, Position, radius);
@@ -67,13 +86,14 @@ public abstract class Character : Actor
 
     private static bool AffectsVision(Buff buff) => buff.Def.Id is BaseBuffIds.Light or BaseBuffIds.Blindness
         || buff.Def.Tags.Any(t => t is DefTags.Illuminated or DefTags.Blind)
-        || buff.Def.Modifiers.Any(m => m.StatId == BaseStatIds.ViewDistance);
+        || buff.Def.Modifiers.Any(m => m.StatId == BaseStatIds.ViewDistance)
+        || buff.Def.IntrinsicModifiers.Any(m => m.IntrinsicId == BaseIntrinsicIds.Eyes);
 
-    /// <summary>黑暗层只压缩英雄的基础视距，先按原版四舍五入，再应用照明保底。失明优先。</summary>
+    /// <summary>黑暗层只压缩英雄的基础视距，先按原版四舍五入，再应用照明保底。失明或无眼优先。</summary>
     /// <returns>当前楼层与状态共同决定的视距。</returns>
     public int HeroVisionRadius()
     {
-        if (HasTag(DefTags.Blind) || Buffs.Any(b => b.Def.Id == BaseBuffIds.Blindness)) return 1;
+        if (!HasEyes || HasTag(DefTags.Blind) || Buffs.Any(b => b.Def.Id == BaseBuffIds.Blindness)) return 1;
         int radius = (int)Stats.GetFinal(BaseStatIds.ViewDistance);
         if (Map is { RegionId: BaseRegionIds.Halls, HasRoomSchedule: true } halls)
             radius = Math.Min(radius, 26 - halls.Depth);
@@ -108,10 +128,73 @@ public abstract class Character : Actor
 
     public void ApplyBuff(string id) => ApplyBuff(id, null);
 
+    /// <summary>按角色当前心智与生理内在能力判定是否免疫指定 Buff。</summary>
+    internal bool IsImmuneToBuff(BuffDef def)
+    {
+        if (IsMindless)
+        {
+            if (def.Id is BaseBuffIds.Terror or BaseBuffIds.Sleep or BaseBuffIds.Drowsy or BaseBuffIds.Vertigo)
+                return true;
+            if (def.Tags.Any(t => t is DefTags.Terrified or DefTags.Terror or DefTags.Dread
+                or DefTags.Asleep or DefTags.Drowsy or DefTags.Vertigo or DefTags.Confused))
+                return true;
+        }
+        if (IsUndead || IsInorganic || IsConstruct)
+        {
+            if (def.Id is BaseBuffIds.Bleeding or BaseBuffIds.Poison || def.Tags.Contains(DefTags.Poisoned))
+                return true;
+        }
+        return false;
+    }
+
+    /// <summary>内在能力（如眼数、飞行）变动后同步视野、涉水与深渊/陷阱落地。</summary>
+    internal void SyncIntrinsicSideEffects(bool hadEyes, bool wasFlying)
+    {
+        if (Map == null) return;
+        if (this is Hero && hadEyes != HasEyes) RefreshVision();
+        if (wasFlying != IsFlying)
+        {
+            if (IsAlive && wasFlying && !IsFlying) Session.LandActor(this);
+            if (IsAlive) RefreshWading();
+        }
+    }
+
+    /// <summary>从角色有效组件、Buff 与穿戴装备确定性重建所有内置来源的内在能力修改器（保留脚本域来源）。</summary>
+    internal void RebuildDerivedIntrinsics()
+    {
+        Intrinsics.RemoveSourcesWithPrefix(IntrinsicSourcePrefixes.Component, IntrinsicSourcePrefixes.Buff, IntrinsicSourcePrefixes.Item);
+
+        if (Components.TryGetConfig(ComponentIds.IntrinsicModifiers, out var compCfg))
+        {
+            string sourceId = IntrinsicSourcePrefixes.Component + Id;
+            foreach (var mod in ComponentConfigReader.ReadIntrinsicModifiersFromConfig(compCfg))
+                Intrinsics.AddModifier(mod with { SourceId = sourceId });
+        }
+
+        foreach (var buff in _buffs)
+        {
+            string sourceId = IntrinsicSourcePrefixes.Buff + buff.Id;
+            foreach (var mod in buff.Def.IntrinsicModifiers)
+                Intrinsics.AddModifier(mod with { SourceId = sourceId });
+        }
+
+        if (this is Hero hero && hero.Inventory != null)
+        {
+            foreach (var (slot, item) in hero.Inventory.AllEquipped)
+            {
+                if (slot == EquipmentSlot.SecondaryWeapon) continue;
+                string sourceId = IntrinsicSourcePrefixes.Item + item.Id;
+                foreach (var mod in item.Def.IntrinsicModifiers)
+                    Intrinsics.AddModifier(mod with { SourceId = sourceId });
+            }
+        }
+    }
+
     internal void ApplyBuff(string id, int? duration)
     {
         if (!IsAlive) return;
         var def = Session.Database.Buffs[id];
+        if (IsImmuneToBuff(def)) return;
         var existing = _buffs.Find(b => b.Def.Id == id);
         if (existing != null)
         {
@@ -126,9 +209,14 @@ public abstract class Character : Actor
     internal bool AttachBuffInternal(Buff buff)
     {
         if (!IsAlive || _buffs.Contains(buff)) return false;
+        bool hadEyes = HasEyes;
+        bool wasFlying = IsFlying;
         _buffs.Add(buff);
         foreach (var modifier in buff.Def.Modifiers)
             Stats.AddModifier(modifier with { SourceId = buff.Def.Id });
+        string buffSourceId = IntrinsicSourcePrefixes.Buff + buff.Id;
+        foreach (var modifier in buff.Def.IntrinsicModifiers)
+            Intrinsics.AddModifier(modifier with { SourceId = buffSourceId });
 
         if (Scheduler is { } scheduler && buff.Scheduler == null)
             scheduler.Add(buff);
@@ -139,7 +227,8 @@ public abstract class Character : Actor
         if (Map != null)
         {
             TerrainInteraction(buff, Map[Position]);
-            if (this is Hero && AffectsVision(buff)) RefreshVision();
+            if (this is Hero && (AffectsVision(buff) || hadEyes != HasEyes)) RefreshVision();
+            if (wasFlying != IsFlying) RefreshWading();
         }
         return true;
     }
@@ -147,16 +236,20 @@ public abstract class Character : Actor
     internal void DetachBuffInternal(Buff buff)
     {
         if (!_buffs.Remove(buff)) return;
+        bool hadEyes = HasEyes;
+        bool wasFlying = IsFlying;
         buff.UnbindComponents();
         buff.Scheduler?.Remove(buff);
         Stats.RemoveSource(buff.Def.Id);
-        if (Map != null && this is Hero && AffectsVision(buff)) RefreshVision();
+        Intrinsics.RemoveSource(IntrinsicSourcePrefixes.Buff + buff.Id);
+        if (Map != null && this is Hero && (AffectsVision(buff) || hadEyes != HasEyes)) RefreshVision();
         Session.GameplayEvents.Publish(new BuffChangedEvent(Id, buff.Def.Id, false));
         // 移除回调可重新施加同一 Buff，先结清旧修正与事件，保留新实例的修正。
         foreach (var (handler, p) in BuffComponents(buff)) handler.Remove(this, buff, p);
-        if (Map != null && IsAlive && buff.Def.Tags.Contains(DefTags.Levitating) && !IsLevitating)
+        if (Map != null && IsAlive && wasFlying && !IsFlying)
         {
             Session.LandActor(this);
+            if (IsAlive) RefreshWading();
         }
     }
 
@@ -174,11 +267,11 @@ public abstract class Character : Actor
         foreach (var buff in _buffs.ToArray()) TerrainInteraction(buff, terrain);
     }
 
-    /// <summary>涉水是环境状态，离开深水或浮空时立即移除，避免叠加到下一次移动。</summary>
+    /// <summary>涉水是环境状态，离开深水、飞行或会游泳时立即移除，避免叠加到下一次移动。</summary>
     internal void RefreshWading()
     {
         var current = _buffs.Find(b => b.Def.Id == BaseBuffIds.Wading);
-        if (Map != null && Map[Position] == TerrainType.DeepWater && !IsLevitating)
+        if (Map != null && Map[Position] == TerrainType.DeepWater && !IsFlying && !CanSwim)
         {
             if (current == null) ApplyBuff(BaseBuffIds.Wading);
         }

@@ -4,6 +4,7 @@ using System.Text.Json.Serialization;
 using HelveticRolls.Core.Actors;
 using HelveticRolls.Core.Common;
 using HelveticRolls.Core.Data;
+using HelveticRolls.Core.Intrinsics;
 using HelveticRolls.Core.Items;
 using HelveticRolls.Core.Stats;
 using HelveticRolls.Core.World;
@@ -53,15 +54,15 @@ public sealed record SaveLoadResult(bool Success, GameSession? Session, SaveGame
 
 public sealed record SavedStatModifier(string SourceId, string StatId, StatOperation Operation, double Value, int Priority);
 
-public sealed record SavedBuff(string DefId, int Remaining, int Age, float? BleedLevel = null, double Time = 0,
-    List<string>? ActiveGroups = null, Dictionary<string, JsonElement>? Properties = null);
+public sealed record SavedBuff(string DefId, int Remaining, int Age, float? BleedLevel, double Time,
+    List<string> ActiveGroups, Dictionary<string, JsonElement> Properties);
 
 public sealed record SavedItem(string Id, string DefId, int Quantity, int UpgradeLevel, bool IsIdentified,
     EquipmentSlot? EquippedSlot, BlessedType BlessedType, bool BlessedTypeKnown,
     string? EnchantmentId, int Charges, int MaxCharges, double PartialCharge,
     float Durability, float MaxDurability, Dictionary<string, int> Aspects,
     string? Augment, int FuseRemaining, SavedBag? Bag,
-    List<string>? ActiveGroups = null, Dictionary<string, JsonElement>? Properties = null);
+    List<string> ActiveGroups, Dictionary<string, JsonElement> Properties);
 
 public sealed record SavedBag(BagDef Rules, List<SavedItem> Items);
 
@@ -81,6 +82,7 @@ public sealed record SavedHero
     public bool JustMoved { get; init; }
     public Dictionary<string, double> BaseStats { get; init; } = new(StringComparer.Ordinal);
     public List<SavedStatModifier> Modifiers { get; init; } = [];
+    public Dictionary<string, IntrinsicValue> IntrinsicBaseOverrides { get; init; } = new(StringComparer.Ordinal);
     public List<SavedBuff> Buffs { get; init; } = [];
     public List<string> ActiveGroups { get; init; } = [];
     public Dictionary<string, JsonElement> Properties { get; init; } = new(StringComparer.Ordinal);
@@ -117,7 +119,7 @@ public sealed record SavedMob
     public string? RecentlyAttackedById { get; init; }
     public bool Alerted { get; init; }
     public GridPoint? WanderTarget { get; init; }
-    public GridPoint? LastKnownHero { get; init; }
+    public GridPoint? LastKnownTarget { get; init; }
     public bool SeesHero { get; init; }
     public bool DoorAmbush { get; init; }
     public bool GivesRewards { get; init; } = true;
@@ -131,6 +133,7 @@ public sealed record SavedMob
     public double ActionCost { get; init; }
     public Dictionary<string, double> BaseStats { get; init; } = new(StringComparer.Ordinal);
     public List<SavedStatModifier> Modifiers { get; init; } = [];
+    public Dictionary<string, IntrinsicValue> IntrinsicBaseOverrides { get; init; } = new(StringComparer.Ordinal);
     public List<SavedBuff> Buffs { get; init; } = [];
     public List<string> ActiveGroups { get; init; } = [];
     public Dictionary<string, JsonElement> Properties { get; init; } = new(StringComparer.Ordinal);
@@ -138,7 +141,7 @@ public sealed record SavedMob
 
 public sealed record SavedGroundItem(string ItemInstanceId, GridPoint Position, SavedItem Item);
 
-public sealed record SavedBoomerang(SavedItem Item, GridPoint From, double TurnsLeft, GridPoint? ReturnPos = null);
+public sealed record SavedBoomerang(SavedItem Item, GridPoint From, double TurnsLeft, GridPoint ReturnPos);
 
 public sealed record SavedFloor
 {

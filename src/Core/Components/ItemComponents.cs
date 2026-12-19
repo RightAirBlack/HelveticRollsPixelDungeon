@@ -128,16 +128,8 @@ internal static class ItemComponents
             ItemTargetFilters.DamagedMissile => target.IsMissile && target.Durability < target.MaxDurability,
             ItemTargetFilters.CurseInfusionTarget => (gear || def.Category == ItemCategories.Wand) && CursePool(use).Length > 0,
             ItemTargetFilters.AlchemizeTarget => HasLooseTarget(use) && AlchemyRecipeMatcher.GetEnergyValue(def) > 0,
-            null => LegacyTargetAllowed(use),
             _ => false
         };
-    }
-
-    private static bool LegacyTargetAllowed(ItemUse use)
-    {
-        var hooks = BindItemUses(use.Session, use.Item, BehaviorTriggers.Use).ToArray();
-        return hooks.Any(h => !h.Component.CanUse(use with { TargetItem = null }, h.Config))
-            && hooks.All(h => h.Component.CanUse(use, h.Config));
     }
 
     private static string EnchantKind(ItemInstance target) =>
@@ -622,7 +614,7 @@ internal static class ItemComponents
         if (u.TargetMob is { IsAlive: true } mob)
         {
             int dmg = p.Int(BehaviorParameters.Amount) + (u.Item.UpgradeLevel + bonusLvl) * 2;
-            if (mob.Def.Tags.Contains(DefTags.Undead) || mob.Def.Tags.Contains(DefTags.Demon))
+            if (mob.IsUndead || mob.Def.Tags.Contains(DefTags.Demon))
                 dmg = (int)Math.Round(dmg * 1.35);
             mob.Damage(dmg, "light", hero);
             if (mob.IsAlive)

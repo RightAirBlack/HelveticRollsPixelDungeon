@@ -5,5 +5,21 @@
     "name_key": "mobs.golden_mimic.name",
     "description_key": "mobs.golden_mimic.description",
     "sprite_sheet_id": "base:golden_mimic_sprite"
+  },
+  "components": {
+    "base:intrinsics": {
+      "base": {
+        "base:walkable": true,
+        "base:hand": 0,
+        "base:brain": "animal",
+        "base:eyes": 2,
+        "base:mouth": true,
+        "base:can_open_doors": true,
+        "base:living": false,
+        "base:inorganic": true,
+        "base:construct": true,
+        "base:breathless": true
+      }
+    }
   }
 }

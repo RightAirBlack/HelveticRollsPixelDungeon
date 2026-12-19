@@ -1,0 +1,129 @@
+[
+  {
+    "id": "base:walkable",
+    "name_key": "intrinsic.walkable",
+    "category": "mobility",
+    "value_type": "Bool",
+    "default_value": true,
+    "hide_when_default": true
+  },
+  {
+    "id": "base:flyable",
+    "name_key": "intrinsic.flyable",
+    "category": "mobility",
+    "value_type": "Bool",
+    "default_value": false,
+    "hide_when_default": true
+  },
+  {
+    "id": "base:swimmable",
+    "name_key": "intrinsic.swimmable",
+    "category": "mobility",
+    "value_type": "Bool",
+    "default_value": false,
+    "hide_when_default": true
+  },
+  {
+    "id": "base:aquatic",
+    "name_key": "intrinsic.aquatic",
+    "category": "mobility",
+    "value_type": "Bool",
+    "default_value": false,
+    "hide_when_default": true
+  },
+  {
+    "id": "base:phasing",
+    "name_key": "intrinsic.phasing",
+    "category": "mobility",
+    "value_type": "Bool",
+    "default_value": false,
+    "hide_when_default": true
+  },
+  {
+    "id": "base:hand",
+    "name_key": "intrinsic.hand",
+    "category": "anatomy",
+    "value_type": "Int",
+    "default_value": 0,
+    "min_value": 0,
+    "hide_when_default": false
+  },
+  {
+    "id": "base:brain",
+    "name_key": "intrinsic.brain",
+    "category": "anatomy",
+    "value_type": "Enum",
+    "default_value": "animal",
+    "allowed_values": [
+      "mindless",
+      "animal",
+      "sentient"
+    ],
+    "hide_when_default": false
+  },
+  {
+    "id": "base:eyes",
+    "name_key": "intrinsic.eyes",
+    "category": "anatomy",
+    "value_type": "Int",
+    "default_value": 2,
+    "min_value": 0,
+    "hide_when_default": true
+  },
+  {
+    "id": "base:mouth",
+    "name_key": "intrinsic.mouth",
+    "category": "anatomy",
+    "value_type": "Bool",
+    "default_value": true,
+    "hide_when_default": true
+  },
+  {
+    "id": "base:can_open_doors",
+    "name_key": "intrinsic.can_open_doors",
+    "category": "anatomy",
+    "value_type": "Bool",
+    "default_value": false,
+    "hide_when_default": true
+  },
+  {
+    "id": "base:living",
+    "name_key": "intrinsic.living",
+    "category": "biology",
+    "value_type": "Bool",
+    "default_value": true,
+    "hide_when_default": true
+  },
+  {
+    "id": "base:undead",
+    "name_key": "intrinsic.undead",
+    "category": "biology",
+    "value_type": "Bool",
+    "default_value": false,
+    "hide_when_default": true
+  },
+  {
+    "id": "base:inorganic",
+    "name_key": "intrinsic.inorganic",
+    "category": "biology",
+    "value_type": "Bool",
+    "default_value": false,
+    "hide_when_default": true
+  },
+  {
+    "id": "base:construct",
+    "name_key": "intrinsic.construct",
+    "category": "biology",
+    "value_type": "Bool",
+    "default_value": false,
+    "hide_when_default": true
+  },
+  {
+    "id": "base:breathless",
+    "name_key": "intrinsic.breathless",
+    "category": "biology",
+    "value_type": "Bool",
+    "default_value": false,
+    "hide_when_default": true
+  }
+]

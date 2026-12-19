@@ -72,7 +72,7 @@ public sealed class Hero : Character
     internal void Configure(JsonElement rules)
     {
         _rules = rules;
-        Inventory = new(rules.Int(BehaviorParameters.Capacity), Stats, Id, Session);
+        Inventory = new(rules.Int(BehaviorParameters.Capacity), Stats, Id, Session, Intrinsics, this);
         if (rules.TryGetProperty(BehaviorParameters.AlchemyEnergy, out var energy)) AlchemyEnergy = Math.Max(0, energy.GetInt32());
         ApplyBuff(rules.Text(BehaviorParameters.NaturalBuffId));
     }
@@ -86,7 +86,7 @@ public sealed class Hero : Character
         if (def.TryGetComponentConfig(ComponentIds.WarriorRules, out var rules))
         {
             _rules = rules;
-            Inventory = new(rules.Int(BehaviorParameters.Capacity), Stats, Id, session);
+            Inventory = new(rules.Int(BehaviorParameters.Capacity), Stats, Id, session, Intrinsics, this);
         }
         if (Inventory == null) throw new InvalidDataException($"{def.Id}: Missing hero starting configuration.");
     }

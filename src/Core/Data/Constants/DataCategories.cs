@@ -31,4 +31,5 @@ public static class DataCategories
     public const string Sounds = "sounds";
     public const string UiIcons = "ui_icons";
     public const string Stats = "stats";
+    public const string Intrinsics = "intrinsics";
 }

@@ -22,6 +22,16 @@
         "base:exp": 0
       }
     },
+    "base:intrinsics": {
+      "base": {
+        "base:walkable": true,
+        "base:hand": 2,
+        "base:brain": "sentient",
+        "base:eyes": 2,
+        "base:mouth": true,
+        "base:living": true
+      }
+    },
     "base:per_level_stats": {
       "base:max_hp": 4,
       "base:accuracy": 2,

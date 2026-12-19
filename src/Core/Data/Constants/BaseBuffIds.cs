@@ -32,6 +32,7 @@ public static class BaseBuffIds
     public const string Stamina = DataCategories.BasePrefix + "stamina";
     public const string Hungry = DataCategories.BasePrefix + "hungry";
     public const string Starving = DataCategories.BasePrefix + "starving";
+    public const string Terror = DataCategories.BasePrefix + "terror";
     public const string Vertigo = DataCategories.BasePrefix + "vertigo";
     public const string Weakness = DataCategories.BasePrefix + "weakness";
     public const string WellFed = DataCategories.BasePrefix + "well_fed";

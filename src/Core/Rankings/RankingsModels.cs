@@ -20,9 +20,9 @@ public sealed record RankingItemSnapshot(
     string? EnchantmentId,
     int Charges,
     int MaxCharges,
-    bool IsIdentified = true,
-    bool BlessedTypeKnown = true,
-    string? AppearanceKey = null);
+    bool IsIdentified,
+    bool BlessedTypeKnown,
+    string? AppearanceKey);
 
 public sealed record RankingRecord
 {

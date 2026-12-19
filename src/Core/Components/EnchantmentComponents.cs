@@ -43,7 +43,7 @@ internal sealed class EnchantmentProcComponent(string effectId, bool isArmor) : 
         var owner = isArmor ? target : attacker;
         double multiplier = owner is Hero hero ? 1 + hero.Inventory.AllEquipped.Values
             .Where(i => i.Def.Tags.Contains(DefTags.ArcanaRing)
-                || i.Def.Id is BaseItemIds.RingArcana or BaseItemIds.RingOfArcana or BaseItemIds.RingLuck or BaseItemIds.RingOfLuck)
+                || i.Def.Id is BaseItemIds.RingArcana or BaseItemIds.RingLuck)
             .Sum(i => 0.25 * Math.Max(1, 1 + i.UpgradeLevel)) : 1;
 
         if (!session.Random.Chance(Math.Clamp(enchant.ProcChance * multiplier, 0, 1))) return;

@@ -17,6 +17,18 @@
         "base:hp": 1
       }
     },
+    "base:intrinsics": {
+      "base": {
+        "base:walkable": false,
+        "base:hand": 0,
+        "base:brain": "mindless",
+        "base:eyes": 2,
+        "base:mouth": true,
+        "base:living": false,
+        "base:construct": true,
+        "base:breathless": true
+      }
+    },
     "base:ai_passive": {
       "wake_on_damage": false
     }

@@ -219,11 +219,12 @@ public sealed partial class GameSession : IDisposable
         if (!Map.Contains(goal)) return false;
         long start = Actions;
         var level = Map;
-        var route = AStarPathfinder.FindPath(Map, Hero.Position, goal, new(AvoidKnownTraps: !Hero.IsLevitating));
+        var route = AStarPathfinder.FindPath(Map, Hero.Position, goal,
+            new(AvoidKnownTraps: !Hero.IsFlying, PassablePredicate: p => CanTraverse(Hero, p)));
         // 自动行走逐步提交移动（原版逻辑步入门格即同步开门），遇到新敌人或回合取消时中断。
         foreach (var cell in route)
         {
-            if (Map != level || !Hero.IsLevitating && Map[cell] == TerrainType.TrapVisible
+            if (Map != level || !Hero.IsFlying && Map[cell] == TerrainType.TrapVisible
                 || !Execute(new MoveCommand(cell - Hero.Position)) || Hero.Position != cell || _heroTurnCancelled || State != SessionState.Playing
                 || Mobs.Any(m => Hero.FieldOfView.Contains(m.Position))) return Actions > start;
         }
@@ -276,6 +277,7 @@ public sealed partial class GameSession : IDisposable
                 if (Map.TryGetFacilityAt(interact.Target, out var facility) && facility.Def.IsInteractable
                     && Hero.Position.ChebyshevDistance(interact.Target) <= 1)
                 {
+                    if (!RequireHands()) return 0;
                     facility.BindSession(this);
                     GameplayEvents.Publish(new EntityInteractEvent(Hero.Id, facility.Id, facility.Def.Id, facility.Position));
                     var handlers = facility.Components.EffectiveComponents
@@ -297,13 +299,13 @@ public sealed partial class GameSession : IDisposable
             case ShootGunCommand shoot: return Fire(shoot.ItemInstanceId, shoot.Target, gun: true);
             case ZapWandCommand zap: return Fire(zap.ItemInstanceId, zap.Target, gun: false);
             case ActivateArtifactCommand activate: return Activate(activate);
-            case SwitchWeaponCommand: return Hero.Inventory.SwitchWeapon() ? 1 : 0;
+            case SwitchWeaponCommand: return RequireHands() && Hero.Inventory.SwitchWeapon() ? 1 : 0;
             case EquipItemToSlotCommand equip when Hero.Inventory.Find(equip.ItemInstanceId) is {} gear:
                 return Equip(gear, equip.Slot);
             case EquipItemCommand equip when Hero.Inventory.Find(equip.ItemInstanceId) is {} gear:
                 return Equip(gear, null);
             case UnequipItemCommand unequip when Hero.Inventory.Find(unequip.ItemInstanceId) is {} gear:
-                return Hero.Inventory.Unequip(gear) ? 1 : 0;
+                return RequireHands() && Hero.Inventory.Unequip(gear) ? 1 : 0;
             case DropItemCommand drop when Hero.Inventory.Find(drop.ItemInstanceId) is {} item:
                 if (!Hero.Inventory.CanDrop(item)) return 0;
                 Hero.Inventory.Remove(item);
@@ -351,9 +353,40 @@ public sealed partial class GameSession : IDisposable
     internal bool CanMelee(Character attacker, Character target) =>
         attacker.Position.ChebyshevDistance(target.Position) == 1;
 
-    internal bool CanStep(Character actor, GridPoint q) => Map.Contains(q) && actor.Position.ChebyshevDistance(q) == 1
-        && (Map.IsPassable(q) || Map.CanOpenDoor(q) || actor == Hero && actor.IsLevitating
-            && Map[q] == TerrainType.Chasm && !Map.IsExitLocked && Map.Depth < Region.MaxDepth)
+    private bool IsMapBorder(GridPoint q) =>
+        q.X <= 0 || q.Y <= 0 || q.X >= Map.Width - 1 || q.Y >= Map.Height - 1;
+
+    /// <summary>结合角色移动内在能力（步行、飞行、游泳、水栖、穿墙与开门）判定目标地形格是否可通行。</summary>
+    internal bool CanTraverse(Character actor, GridPoint q, bool allowClosedDoors = true)
+    {
+        if (!Map.Contains(q)) return false;
+        var terrain = Map[q];
+        if (terrain == TerrainType.ClosedDoor)
+            return (allowClosedDoors && actor.CanOpenDoors && Map.CanOpenDoor(q))
+                || (actor.IsPhasing && !IsMapBorder(q));
+        if (terrain == TerrainType.Chasm)
+            return actor.IsFlying && (actor != Hero || (!Map.IsExitLocked && Map.Depth < Region.MaxDepth));
+        if (!Map.IsPassable(q))
+            return actor.IsPhasing && !IsMapBorder(q);
+
+        if (actor.IsAquatic && !actor.IsFlying)
+            return terrain.IsWater();
+        if (terrain.IsWater())
+            return actor.CanWalk || actor.CanSwim || actor.IsFlying;
+        return actor.CanWalk || actor.IsFlying;
+    }
+
+    /// <summary>校验英雄是否具备至少一只可用手部；不足时向表现层输出本地化提示。</summary>
+    internal bool RequireHands(string failKey = "ui.action.no_hands")
+    {
+        if (Hero.Hands > 0) return true;
+        PresentationEvents.Publish(new GameMessageEvent(Localization.T(failKey)));
+        return false;
+    }
+
+    internal bool CanStep(Character actor, GridPoint q) => Map.Contains(q)
+        && actor.Position.ChebyshevDistance(q) == 1
+        && CanTraverse(actor, q)
         && Map.BlockingActorAt(q) == null;
 
     internal bool TryStep(Character actor, GridPoint q)
@@ -373,7 +406,7 @@ public sealed partial class GameSession : IDisposable
 
         if (!CanStep(actor, q)) return false;
         var from = actor.Position;
-        TerrainType? stepTerrain = actor.IsLevitating ? null : Map[q];
+        TerrainType? stepTerrain = actor.IsFlying ? null : Map[q];
         var beforeMove = new MoveEvent(actor.Id, from, q, stepTerrain, EventPhases.Before);
         GameplayEvents.Publish(beforeMove);
         if (beforeMove.Cancelled || !actor.IsAlive) return false;
@@ -381,9 +414,9 @@ public sealed partial class GameSession : IDisposable
         {
             if (!CanStep(actor, beforeMove.To)) return false;
             q = beforeMove.To;
-            stepTerrain = actor.IsLevitating ? null : Map[q];
+            stepTerrain = actor.IsFlying ? null : Map[q];
         }
-        OpenDoorAt(q);
+        if (actor.CanOpenDoors) OpenDoorAt(q);
         if (!Map.TryMoveActor(actor, q)) return false;
         CloseEmptyDoor(from);
         if (actor is Mob mob && IsDoorAt(q)) mob.DoorAmbush = true;
@@ -392,7 +425,7 @@ public sealed partial class GameSession : IDisposable
             TrampleHighGrass(q);
         actor.OnTerrain(Map[q]);
         GameplayEvents.Publish(new MoveEvent(actor.Id, from, q, stepTerrain, EventPhases.After));
-        if (!actor.IsLevitating && Map[q].IsTrap()) LandActor(actor);
+        if (!actor.IsFlying && Map[q].IsTrap()) LandActor(actor);
         return true;
     }
 
@@ -402,13 +435,13 @@ public sealed partial class GameSession : IDisposable
     /// <param name="to">位移后目标坐标。</param>
     internal void OnRelocated(Character actor, GridPoint from, GridPoint to)
     {
-        OpenDoorAt(to);
+        if (actor.CanOpenDoors) OpenDoorAt(to);
         CloseEmptyDoor(from);
-        if (!actor.IsLevitating && Map[to] == TerrainType.HighGrass &&
+        if (!actor.IsFlying && Map[to] == TerrainType.HighGrass &&
             (!Map.TryGetFacilityAt(to, out var grass) || grass.Def.IsInteractable))
             TrampleHighGrass(to);
         actor.OnTerrain(Map[to]);
-        if (!actor.IsLevitating && Map[to].IsTrap())
+        if (!actor.IsFlying && Map[to].IsTrap())
         {
             if (actor == Hero) LandHero();
             else TriggerTrap(to);
@@ -726,7 +759,7 @@ public sealed partial class GameSession : IDisposable
             return;
         }
 
-        if (Map.BlockingActorAt(p) is not Character actor || actor.Buffs.Any(b => b.Def.Id == BaseBuffIds.GasImmunity)) return;
+        if (Map.BlockingActorAt(p) is not Character actor || actor.IsBreathless) return;
 
         switch (blobTypeId)
         {

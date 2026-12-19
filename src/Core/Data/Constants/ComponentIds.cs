@@ -11,6 +11,8 @@ public static class ComponentIds
     public const string LootTable = "base:loot_table";
     public const string Halo = "base:halo";
     public const string StatModifiers = "base:stat_modifiers";
+    public const string Intrinsics = "base:intrinsics";
+    public const string IntrinsicModifiers = "base:intrinsic_modifiers";
     public const string Bag = "base:bag";
     public const string ItemStats = "base:item_stats";
     public const string FacilityState = "base:facility_state";

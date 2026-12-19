@@ -54,7 +54,7 @@ public sealed class ComponentRegistry : IComponentRegistry
         {
             ComponentIds.Stats, ComponentIds.PerLevelStats, ComponentIds.StartingLoadout,
             ComponentIds.ExperienceReward, ComponentIds.LootTable, ComponentIds.Halo,
-            ComponentIds.StatModifiers, ComponentIds.Bag, ComponentIds.ItemStats,
+            ComponentIds.StatModifiers, ComponentIds.Intrinsics, ComponentIds.Bag, ComponentIds.ItemStats,
             ComponentIds.FacilityState, ComponentIds.BossMarker
         })
             registry.Register(id, dataOnly);
@@ -68,6 +68,7 @@ public sealed class ComponentRegistry : IComponentRegistry
         registry.Register(ComponentIds.InteractSensor, new InteractSensorComponent());
         registry.Register(ComponentIds.FrozenShatter, new FrozenShatterComponent());
         registry.Register(ComponentIds.WadingTracker, new WadingTrackerComponent());
+        registry.Register(ComponentIds.IntrinsicModifiers, new IntrinsicModifiersComponent());
 
         // 设施组件
         registry.Register(ComponentIds.OpenAlchemyPot, new OpenAlchemyPotComponent());

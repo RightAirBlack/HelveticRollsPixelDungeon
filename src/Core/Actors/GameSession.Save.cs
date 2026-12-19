@@ -8,6 +8,7 @@ using HelveticRolls.Core.Localization;
 using HelveticRolls.Core.Mods;
 using HelveticRolls.Core.Save;
 using HelveticRolls.Core.Scripting;
+using HelveticRolls.Core.Intrinsics;
 using HelveticRolls.Core.Stats;
 using HelveticRolls.Core.World;
 using HelveticRolls.Core.World.Generation;
@@ -29,8 +30,10 @@ public sealed partial class GameSession
             JustMoved = _heroJustMoved,
             BaseStats = new Dictionary<string, double>(Hero.Stats.ExportBaseValues(), StringComparer.Ordinal),
             Modifiers = [.. Hero.Stats.ExportModifiers().Select(m => new SavedStatModifier(m.SourceId, m.StatId, m.Operation, m.Value, m.Priority))],
+            IntrinsicBaseOverrides = new Dictionary<string, IntrinsicValue>(Hero.Intrinsics.ExportBaseOverrides(), StringComparer.Ordinal),
             Buffs = [.. Hero.Buffs.Select(b => new SavedBuff(b.Def.Id, b.Remaining, b.Age, MissileBleeding.GetLevel(b), b.Time,
-                b.Components?.ActiveGroups.ToList(), b.Components?.Blackboard.ExportSnapshot()))],
+                b.Components?.ActiveGroups.ToList() ?? [],
+                b.Components?.Blackboard.ExportSnapshot() ?? new Dictionary<string, JsonElement>(StringComparer.Ordinal)))],
             ActiveGroups = [.. Hero.Components.ActiveGroups],
             Properties = Hero.Components.Blackboard.ExportSnapshot(),
             Inventory = new SavedInventory(
@@ -206,7 +209,7 @@ public sealed partial class GameSession
             CurrentTargetId = m.CurrentTarget?.Id,
             RecentlyAttackedById = m.RecentlyAttackedBy?.Id,
             Alerted = m.Alerted,
-            LastKnownHero = m.LastKnownTarget,
+            LastKnownTarget = m.LastKnownTarget,
             WanderTarget = m.WanderTarget,
             SeesHero = m.SeesHero,
             DoorAmbush = m.DoorAmbush,
@@ -221,8 +224,10 @@ public sealed partial class GameSession
             ActionCost = m.ActionCost,
             BaseStats = new Dictionary<string, double>(m.Stats.ExportBaseValues(), StringComparer.Ordinal),
             Modifiers = [.. m.Stats.ExportModifiers().Select(mod => new SavedStatModifier(mod.SourceId, mod.StatId, mod.Operation, mod.Value, mod.Priority))],
+            IntrinsicBaseOverrides = new Dictionary<string, IntrinsicValue>(m.Intrinsics.ExportBaseOverrides(), StringComparer.Ordinal),
             Buffs = [.. m.Buffs.Select(b => new SavedBuff(b.Def.Id, b.Remaining, b.Age, MissileBleeding.GetLevel(b), b.Time,
-                b.Components?.ActiveGroups.ToList(), b.Components?.Blackboard.ExportSnapshot()))],
+                b.Components?.ActiveGroups.ToList() ?? [],
+                b.Components?.Blackboard.ExportSnapshot() ?? new Dictionary<string, JsonElement>(StringComparer.Ordinal)))],
             ActiveGroups = [.. m.Components.ActiveGroups],
             Properties = m.Components.Blackboard.ExportSnapshot()
         }).ToList();
@@ -351,11 +356,14 @@ public sealed partial class GameSession
             session._heroJustMoved = save.Hero.JustMoved;
             hero.Components.RestoreState(save.Hero.ActiveGroups, save.Hero.Properties, hero.Id);
             RestoreStatsAndBuffs(hero, save.Hero.BaseStats, save.Hero.Modifiers, save.Hero.Buffs, database);
+            RestoreIntrinsicOverrides(hero, save.Hero.IntrinsicBaseOverrides, database);
 
             if (save.Hero.Inventory.Capacity <= 0)
                 throw new InvalidDataException("Invalid backpack capacity.");
             hero.Inventory.RestoreBackpack(save.Hero.Inventory.Capacity);
             session.RestoreContents(hero.Inventory, hero.Inventory.Backpack, save.Hero.Inventory.Items);
+            // 需在组件组、Buff 和装备全部还原后再确定性重算内在能力。
+            hero.RebuildDerivedIntrinsics();
             session.Hero = hero;
             if (session.IsDeveloperMode) session.GrantDeveloperTools();
             for (int i = 0; i < save.Hero.Inventory.QuickSlots.Length; i++)
@@ -408,7 +416,7 @@ public sealed partial class GameSession
                         Contents = fac.Contents?.Select(session.RestoreLooseItem).ToList(),
                         MimicId = fac.MimicId
                     };
-                    instance.Components.RestoreState(fac.ActiveGroups.Count > 0 ? fac.ActiveGroups : [fac.State], fac.Properties, instance.Id);
+                    instance.Components.RestoreState(fac.ActiveGroups, fac.Properties, instance.Id);
                     foreach (var (k, v) in fac.CustomState)
                         instance.CustomState[k] = ConvertJsonElement(v);
                     map.RestoreFacility(instance, fac.GroundTerrain);
@@ -424,7 +432,7 @@ public sealed partial class GameSession
 
                 var floor = new Floor(map) { PausedAt = sf.PausedAt };
                 foreach (var b in sf.PendingBoomerangs.Where(b => !database.Items[b.Item.DefId].IsDeveloper))
-                    floor.PendingBoomerangs.Add(new PendingBoomerang(session.RestoreItem(b.Item), b.From, b.ReturnPos ?? session.Hero.Position, b.TurnsLeft));
+                    floor.PendingBoomerangs.Add(new PendingBoomerang(session.RestoreItem(b.Item), b.From, b.ReturnPos, b.TurnsLeft));
                 foreach (var sm in sf.Mobs)
                 {
                     var mob = new Mob(session, database.Mobs[sm.DefId], sm.Id, restoreMode: true)
@@ -432,7 +440,7 @@ public sealed partial class GameSession
                         Time = sm.Time,
                         TickRemainder = sm.TickRemainder,
                         State = sm.State,
-                        LastKnownTarget = sm.LastKnownHero,
+                        LastKnownTarget = sm.LastKnownTarget,
                         WanderTarget = sm.WanderTarget,
                         Alerted = sm.Alerted,
                         SeesHero = sm.SeesHero,
@@ -449,6 +457,8 @@ public sealed partial class GameSession
                     };
                     mob.Components.RestoreState(sm.ActiveGroups, sm.Properties, mob.Id);
                     RestoreStatsAndBuffs(mob, sm.BaseStats, sm.Modifiers, sm.Buffs, database);
+                    RestoreIntrinsicOverrides(mob, sm.IntrinsicBaseOverrides, database);
+                    mob.RebuildDerivedIntrinsics();
                     mob.MarkDeadForRestore();
                     if (!map.TryPlaceActor(mob, sm.Position))
                         throw new InvalidOperationException($"Could not restore mob {sm.Id} at {sm.Position}.");
@@ -508,6 +518,15 @@ public sealed partial class GameSession
         {
             session.Dispose();
             throw;
+        }
+    }
+
+    private static void RestoreIntrinsicOverrides(Character target, IReadOnlyDictionary<string, IntrinsicValue> overrides, GameDatabase database)
+    {
+        foreach (var (id, val) in overrides)
+        {
+            if (database.Intrinsics.TryGet(id, out _))
+                target.Intrinsics.SetBaseOverride(id, val);
         }
     }
 

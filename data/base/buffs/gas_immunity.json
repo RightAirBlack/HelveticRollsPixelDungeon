@@ -5,5 +5,16 @@
     "description_key": "buffs.gas_immunity.description",
     "is_negative": false,
     "default_duration": 20
+  },
+  "components": {
+    "base:intrinsic_modifiers": {
+      "modifiers": [
+        {
+          "intrinsic_id": "base:breathless",
+          "operation": "Grant",
+          "priority": 10
+        }
+      ]
+    }
   }
 }

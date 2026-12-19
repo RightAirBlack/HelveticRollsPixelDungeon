@@ -2,6 +2,7 @@ using System.Collections.Immutable;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using HelveticRolls.Core.Data;
+using HelveticRolls.Core.Intrinsics;
 using HelveticRolls.Core.Localization;
 using HelveticRolls.Core.Stats;
 using HelveticRolls.Core.World.Generation;
@@ -49,7 +50,8 @@ public sealed class ModLoader(IDataFileProvider files)
             Changelogs = Registry<ChangelogVersionDef>(DataCategories.Changelogs, packages),
             Rooms = Registry<RoomDef>(DataCategories.Rooms, packages),
             Facilities = Registry<FacilityDef>(DataCategories.Facilities, packages),
-            Traps = Registry<TrapDef>(DataCategories.Traps, packages)
+            Traps = Registry<TrapDef>(DataCategories.Traps, packages),
+            Intrinsics = Registry<IntrinsicDef>(DataCategories.Intrinsics, packages)
         };
         foreach (var room in database.Rooms) RoomPattern.ValidateStatic(room, database);
         foreach (var region in database.Regions)
@@ -348,6 +350,24 @@ public sealed class ModLoader(IDataFileProvider files)
                 double max = stat.MaxValue ?? double.PositiveInfinity;
                 if (min > max || (stat.IsInteger && Math.Ceiling(min) > Math.Floor(max)))
                     throw new InvalidDataException($"{entry.Path} ({pair.Key}): The stat range contains no valid values.");
+            }
+            if (def is IntrinsicDef intrinsic)
+            {
+                if (intrinsic.DefaultValue.Kind != intrinsic.ValueType)
+                    throw new InvalidDataException($"{entry.Path} ({pair.Key}): Intrinsic default_value kind {intrinsic.DefaultValue.Kind} does not match value_type {intrinsic.ValueType}.");
+                if (intrinsic.ValueType == IntrinsicValueType.Int)
+                {
+                    int min = intrinsic.MinValue ?? int.MinValue;
+                    int max = intrinsic.MaxValue ?? int.MaxValue;
+                    if (min > max || intrinsic.DefaultValue.IntValue < min || intrinsic.DefaultValue.IntValue > max)
+                        throw new InvalidDataException($"{entry.Path} ({pair.Key}): Intrinsic integer range or default_value is invalid.");
+                }
+                else if (intrinsic.ValueType == IntrinsicValueType.Enum)
+                {
+                    if (intrinsic.AllowedValues.Count == 0 || string.IsNullOrWhiteSpace(intrinsic.DefaultValue.EnumValue)
+                        || !intrinsic.AllowedValues.Contains(intrinsic.DefaultValue.EnumValue, StringComparer.Ordinal))
+                        throw new InvalidDataException($"{entry.Path} ({pair.Key}): Intrinsic enum requires non-empty allowed_values containing default_value.");
+                }
             }
             return (def, entry.Source);
         });

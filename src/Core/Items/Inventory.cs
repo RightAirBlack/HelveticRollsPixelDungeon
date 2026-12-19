@@ -1,6 +1,7 @@
 using HelveticRolls.Core.Actors;
 using HelveticRolls.Core.Components;
 using HelveticRolls.Core.Data;
+using HelveticRolls.Core.Intrinsics;
 using HelveticRolls.Core.Stats;
 
 namespace HelveticRolls.Core.Items;
@@ -178,7 +179,8 @@ public sealed class ItemInstance
 
 public enum EquipmentSlot { Weapon, SecondaryWeapon, Armor, Artifact, Misc, Ring }
 
-public sealed class Inventory(int capacity, StatSet stats, string? ownerId = null, GameSession? session = null) : Belongings(capacity)
+public sealed class Inventory(int capacity, StatSet stats, string? ownerId = null, GameSession? session = null,
+    IntrinsicSet? intrinsics = null, Character? owner = null) : Belongings(capacity)
 {
     private readonly Dictionary<EquipmentSlot, ItemInstance> _equipment = [];
     public const int QuickSlotsPerPage = 4;
@@ -269,6 +271,7 @@ public sealed class Inventory(int capacity, StatSet stats, string? ownerId = nul
         _equipment[slot] = item;
         item.RefreshBonuses = ApplyBonuses;
         ApplyBonuses(item);
+        SyncItemIntrinsics(item, active: slot != EquipmentSlot.SecondaryWeapon);
         if (!string.IsNullOrEmpty(ownerId))
             item.BindEquipped(ownerId, session, restoreMode: false, allowEnchantment: slot != EquipmentSlot.SecondaryWeapon);
         return true;
@@ -280,6 +283,21 @@ public sealed class Inventory(int capacity, StatSet stats, string? ownerId = nul
         int factor = TrySlot(item, out var slot) && slot == EquipmentSlot.Ring ? Math.Max(1, 1 + item.UpgradeLevel) : 1;
         foreach (var (stat, value) in item.Def.StatBonuses)
             stats.AddModifier(new(item.Id, stat, StatOperation.Flat, value * factor));
+    }
+
+    private void SyncItemIntrinsics(ItemInstance item, bool active)
+    {
+        if (intrinsics == null) return;
+        bool hadEyes = owner?.HasEyes ?? false;
+        bool wasFlying = owner?.IsFlying ?? false;
+        string sourceId = IntrinsicSourcePrefixes.Item + item.Id;
+        intrinsics.RemoveSource(sourceId);
+        if (active)
+        {
+            foreach (var modifier in item.Def.IntrinsicModifiers)
+                intrinsics.AddModifier(modifier with { SourceId = sourceId });
+        }
+        owner?.SyncIntrinsicSideEffects(hadEyes, wasFlying);
     }
 
     public bool CanSwitchWeapon()
@@ -297,11 +315,13 @@ public sealed class Inventory(int capacity, StatSet stats, string? ownerId = nul
         if (main != null)
         {
             _equipment[EquipmentSlot.SecondaryWeapon] = main;
+            SyncItemIntrinsics(main, active: false);
             main.SetEnchantmentActive(false);
         }
         if (secondary != null)
         {
             _equipment[EquipmentSlot.Weapon] = secondary;
+            SyncItemIntrinsics(secondary, active: true);
             secondary.SetEnchantmentActive(true);
         }
         return true;
@@ -315,6 +335,7 @@ public sealed class Inventory(int capacity, StatSet stats, string? ownerId = nul
         if (item.IsCursed || EquippedSlotOf(item) is not {} slot) return false;
         item.RefreshBonuses = null;
         stats.RemoveSource(item.Id);
+        SyncItemIntrinsics(item, active: false);
         item.UnbindEquipped();
         return _equipment.Remove(slot);
     }

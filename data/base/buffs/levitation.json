@@ -1,8 +1,5 @@
 {
   "id": "base:levitation",
-  "tags": [
-    "levitating"
-  ],
   "description": {
     "name_key": "buffs.levitation.name",
     "description_key": "buffs.levitation.description",
@@ -18,6 +15,15 @@
           "stat_id": "base:move_speed",
           "operation": "Flat",
           "value": 0.15
+        }
+      ]
+    },
+    "base:intrinsic_modifiers": {
+      "modifiers": [
+        {
+          "intrinsic_id": "base:flyable",
+          "operation": "Grant",
+          "priority": 10
         }
       ]
     }

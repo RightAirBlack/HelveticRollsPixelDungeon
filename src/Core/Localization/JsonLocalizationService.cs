@@ -143,9 +143,9 @@ public sealed class JsonLocalizationService(string initialLocale = "zh_CN") : IL
 
     public string T(string key, object? arguments = null)
     {
-        // 逐键回退：当前语言缺少某条翻译时仍尝试英文，两个语言包均缺失则原样返回键。
+        // 逐键回退：当前语言缺少某条翻译时回退到简体中文，两者均缺失则原样返回键。
         if (!(_locales.TryGetValue(CurrentLocale, out var current) && current.TryGetValue(key, out var text))
-            && !(_locales.TryGetValue("en_US", out var english) && english.TryGetValue(key, out text)))
+            && !(_locales.TryGetValue("zh_CN", out var fallback) && fallback.TryGetValue(key, out text)))
             return key;
         if (arguments is null) return text;
 

@@ -216,12 +216,6 @@ public partial class PixelRichText : RichTextLabel
         }
         if (style.Underline) { PushUnderline(); count++; }
         if (style.Strikethrough) { PushStrikethrough(); count++; }
-
-        if (count == 0 && string.IsNullOrEmpty(style.Color) && style.Size is null
-            && !string.IsNullOrWhiteSpace(style.LegacyOpen))
-        {
-            return PushLegacyStyle(style.LegacyOpen, curBold, curItalic, curFontSize);
-        }
         return (count, nextBold, nextItalic, nextFontSize);
     }
 
@@ -230,58 +224,6 @@ public partial class PixelRichText : RichTextLabel
         if (bold && italic) PushBoldItalics();
         else if (bold) PushBold();
         else if (italic) PushItalics();
-    }
-
-    /// <summary>仅解析旧 Open 中的常用标签；Close 由实际压栈数替代，防止错误闭合影响外围样式。</summary>
-    private (int Pops, bool NextBold, bool NextItalic, int NextFontSize) PushLegacyStyle(
-        string open, bool curBold, bool curItalic, int curFontSize)
-    {
-        int count = 0;
-        bool nextBold = curBold;
-        bool nextItalic = curItalic;
-        int start = 0;
-        while ((start = open.IndexOf('[', start)) >= 0)
-        {
-            int end = open.IndexOf(']', ++start);
-            if (end < 0) break;
-            string tag = open[start..end].Trim().ToLowerInvariant();
-            start = end + 1;
-            switch (tag)
-            {
-                case Tags.Bold:
-                    if (!nextBold)
-                    {
-                        nextBold = true;
-                        PushFontFace(nextBold, nextItalic);
-                        count++;
-                    }
-                    break;
-                case Tags.Italic:
-                    if (!nextItalic)
-                    {
-                        nextItalic = true;
-                        PushFontFace(nextBold, nextItalic);
-                        count++;
-                    }
-                    break;
-                case Tags.Underline:
-                    PushUnderline();
-                    count++;
-                    break;
-                case Tags.Strikethrough:
-                    PushStrikethrough();
-                    count++;
-                    break;
-                default:
-                    if (!tag.StartsWith(Tags.Color + "=", StringComparison.Ordinal)) continue;
-                    var color = tag.AsSpan(Tags.Color.Length + 1);
-                    if (!Color.HtmlIsValid(color)) continue;
-                    PushColor(Color.FromHtml(color));
-                    count++;
-                    break;
-            }
-        }
-        return (count, nextBold, nextItalic, curFontSize);
     }
 
     private void WriteLiteral(string text, int fontSize, bool bold, bool italic)

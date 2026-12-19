@@ -159,9 +159,44 @@ internal sealed class WadingTrackerComponent : IGameplayComponent
             case BuffChangedEvent buffEvt when buffEvt.BuffId != BaseBuffIds.Wading
                 && context.Session.FindCharacter(buffEvt.ActorId) is { } actor
                 && context.Session.Database.Buffs.TryGet(buffEvt.BuffId, out var def)
-                && def.Tags.Contains(DefTags.Levitating):
+                && (def.IntrinsicModifiers.Any(m => m.IntrinsicId is BaseIntrinsicIds.Flyable or BaseIntrinsicIds.Swimmable or BaseIntrinsicIds.Aquatic)
+                    || def.Tags.Contains(DefTags.Levitating)):
                 actor.RefreshWading();
                 break;
         }
+    }
+}
+
+/// <summary>将角色自身及激活组件组中的内在能力修改器动态同步到 <see cref="Character.Intrinsics"/>。</summary>
+internal sealed class IntrinsicModifiersComponent : IGameplayComponent
+{
+    public void OnAttach(ComponentHost host, JsonElement config)
+    {
+        // Buff 与 Item 的内在能力修改器由 AttachBuffInternal / Inventory 单独管理，避免重复注入。
+        if (host.Def is not ActorDef || host.OwnerSession is not { } session
+            || host.BoundScopeEntityId is not { } actorId
+            || session.FindCharacter(actorId) is not { } actor)
+            return;
+
+        string sourceId = IntrinsicSourcePrefixes.Component + host.EntityId;
+        bool hadEyes = actor.HasEyes;
+        bool wasFlying = actor.IsFlying;
+        actor.Intrinsics.RemoveSource(sourceId);
+        foreach (var modifier in ComponentConfigReader.ReadIntrinsicModifiersFromConfig(config))
+            actor.Intrinsics.AddModifier(modifier with { SourceId = sourceId });
+        actor.SyncIntrinsicSideEffects(hadEyes, wasFlying);
+    }
+
+    public void OnDetach(ComponentHost host, JsonElement config)
+    {
+        if (host.Def is not ActorDef || host.OwnerSession is not { } session
+            || host.BoundScopeEntityId is not { } actorId
+            || session.FindCharacter(actorId) is not { } actor)
+            return;
+
+        bool hadEyes = actor.HasEyes;
+        bool wasFlying = actor.IsFlying;
+        if (actor.Intrinsics.RemoveSource(IntrinsicSourcePrefixes.Component + host.EntityId).Count > 0)
+            actor.SyncIntrinsicSideEffects(hadEyes, wasFlying);
     }
 }

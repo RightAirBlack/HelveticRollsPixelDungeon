@@ -28,6 +28,7 @@ public sealed class ComponentHost
     public IReadOnlyList<string> ActiveGroups => _activeGroups.AsReadOnly();
     public IReadOnlyDictionary<string, JsonElement> EffectiveComponents => _effective;
     public bool IsBound => _boundScopeEntityId != null;
+    internal string? BoundScopeEntityId => _boundScopeEntityId;
 
     public ComponentHost(string entityId, EntityDef def, GameSession? session = null)
     {

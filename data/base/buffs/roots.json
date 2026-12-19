@@ -10,5 +10,16 @@
     "icon_key": "base:roots",
     "is_negative": true,
     "default_duration": 5
+  },
+  "components": {
+    "base:intrinsic_modifiers": {
+      "modifiers": [
+        {
+          "intrinsic_id": "base:walkable",
+          "operation": "Revoke",
+          "priority": 100
+        }
+      ]
+    }
   }
 }

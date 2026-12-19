@@ -3,6 +3,7 @@ using System.Reflection;
 using System.Text.Json;
 using System.Text.Json.Serialization;
 using System.Text.Json.Serialization.Metadata;
+using HelveticRolls.Core.Intrinsics;
 using HelveticRolls.Core.Stats;
 
 namespace HelveticRolls.Core.Data;
@@ -20,6 +21,8 @@ internal static class DefJson
         Converters =
         {
             new JsonStringEnumConverter<StatOperation>(allowIntegerValues: false),
+            new JsonStringEnumConverter<IntrinsicValueType>(allowIntegerValues: false),
+            new JsonStringEnumConverter<IntrinsicOperation>(allowIntegerValues: false),
             new JsonStringEnumConverter<RoomPool>(JsonNamingPolicy.SnakeCaseLower, allowIntegerValues: false),
             new JsonStringEnumConverter<RoomEntrance>(JsonNamingPolicy.SnakeCaseLower, allowIntegerValues: false),
             new JsonStringEnumConverter<RoomPainter>(JsonNamingPolicy.SnakeCaseLower, allowIntegerValues: false),

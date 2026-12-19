@@ -1,3 +1,4 @@
+using HelveticRolls.Core.Intrinsics;
 using HelveticRolls.Core.Stats;
 
 namespace HelveticRolls.Core.Data;
@@ -31,6 +32,7 @@ public sealed record GameDatabase(
     public IDefRegistry<FacilityDef> Facilities { get; init; } = new DefRegistry<FacilityDef>([]);
     public IDefRegistry<RoomDef> Rooms { get; init; } = new DefRegistry<RoomDef>([]);
     public IDefRegistry<TrapDef> Traps { get; init; } = new DefRegistry<TrapDef>([]);
+    public IDefRegistry<IntrinsicDef> Intrinsics { get; init; } = new DefRegistry<IntrinsicDef>([]);
 
     /// <summary>在所有数据包合并后检查跨定义引用，允许目标来自后加载的数据包。</summary>
     /// <returns>包含来源和字段位置的全部诊断。引用均有效时返回空列表。</returns>
@@ -253,6 +255,31 @@ public sealed record GameDatabase(
             for (int i = 0; i < buff.Modifiers.Count; i++)
                 Check(DataCategories.Buffs, buff, Buffs.SourceModId(buff.Id), $"modifiers[{i}].stat_id",
                     DataCategories.Stats, Stats, buff.Modifiers[i].StatId);
+
+        void CheckEntityIntrinsics(string category, EntityDef entity, string source)
+        {
+            if (entity is ActorDef actor)
+                foreach (var key in actor.BaseIntrinsics.Keys)
+                    Check(category, entity, source, $"intrinsics.base.{key}", DataCategories.Intrinsics, Intrinsics, key);
+            if (entity.Components.TryGetValue(ComponentIds.IntrinsicModifiers, out var rootCfg))
+            {
+                var mods = ComponentConfigReader.ReadIntrinsicModifiersFromConfig(rootCfg);
+                for (int i = 0; i < mods.Count; i++)
+                    Check(category, entity, source, $"intrinsic_modifiers[{i}].intrinsic_id", DataCategories.Intrinsics, Intrinsics, mods[i].IntrinsicId);
+            }
+            foreach (var (groupId, groupMap) in entity.ComponentGroups)
+            {
+                if (!groupMap.TryGetValue(ComponentIds.IntrinsicModifiers, out var grpCfg)) continue;
+                var mods = ComponentConfigReader.ReadIntrinsicModifiersFromConfig(grpCfg);
+                for (int i = 0; i < mods.Count; i++)
+                    Check(category, entity, source, $"component_groups.{groupId}.intrinsic_modifiers[{i}].intrinsic_id",
+                        DataCategories.Intrinsics, Intrinsics, mods[i].IntrinsicId);
+            }
+        }
+        foreach (var hero in Heroes) CheckEntityIntrinsics(DataCategories.Heroes, hero, Heroes.SourceModId(hero.Id));
+        foreach (var mob in Mobs) CheckEntityIntrinsics(DataCategories.Mobs, mob, Mobs.SourceModId(mob.Id));
+        foreach (var buff in Buffs) CheckEntityIntrinsics(DataCategories.Buffs, buff, Buffs.SourceModId(buff.Id));
+        foreach (var item in Items) CheckEntityIntrinsics(DataCategories.Items, item, Items.SourceModId(item.Id));
 
         foreach (var table in LootTables)
         {

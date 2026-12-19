@@ -3,7 +3,8 @@ using HelveticRolls.Core.Common;
 namespace HelveticRolls.Core.World.Pathfinding;
 
 public sealed record PathOptions(bool AllowClosedDoors = true, bool AvoidKnownTraps = false,
-    bool AvoidActors = true, int MaxSteps = int.MaxValue);
+    bool AvoidActors = true, int MaxSteps = int.MaxValue,
+    Func<GridPoint, bool>? PassablePredicate = null, bool CanStartAnyTerrain = false);
 
 public static class AStarPathfinder
 {
@@ -28,7 +29,7 @@ public static class AStarPathfinder
         options ??= new();
         ArgumentOutOfRangeException.ThrowIfNegative(options.MaxSteps);
         if (!map.Contains(start) || !map.Contains(goal) || start == goal || !CanEnter(map, goal, options)
-            || !CanStart(map, start) || start.ChebyshevDistance(goal) > options.MaxSteps) return [];
+            || !CanStart(map, start, options) || start.ChebyshevDistance(goal) > options.MaxSteps) return [];
 
         var distances = BuildDistanceMap(map, [goal], p => CanEnter(map, p, options), stopAt: start, maxDistance: options.MaxSteps);
         if (distances[map.Index(start)] == int.MaxValue) return [];
@@ -41,7 +42,7 @@ public static class AStarPathfinder
     {
         options ??= new();
         ArgumentOutOfRangeException.ThrowIfNegative(options.MaxSteps);
-        if (!map.Contains(start) || !map.Contains(target) || !CanStart(map, start)
+        if (!map.Contains(start) || !map.Contains(target) || !CanStart(map, start, options)
             || start.ChebyshevDistance(target) <= 1)
             return [];
 
@@ -62,12 +63,15 @@ public static class AStarPathfinder
         return TracePath(map, start, distances, options.MaxSteps);
     }
 
-    /// <summary>允许从浮空位置寻路回岸，自动路径本身仍不经过裂隙。</summary>
-    private static bool CanStart(LevelMap map, GridPoint p) => map.IsPassable(p)
-        || map[p] == TerrainType.Chasm && map.BlockingActorAt(p) is Actors.Character { IsLevitating: true };
+    /// <summary>允许飞行或穿墙角色从非普通地形起算路径，也可由调用方强制放行起点。</summary>
+    private static bool CanStart(LevelMap map, GridPoint p, PathOptions options) =>
+        options.CanStartAnyTerrain || map.IsPassable(p)
+        || map.BlockingActorAt(p) is Actors.Character c && (c.IsFlying || c.IsPhasing);
 
     private static bool CanEnter(LevelMap map, GridPoint p, PathOptions options) =>
-        (map.IsPassable(p) || options.AllowClosedDoors && map.CanOpenDoor(p))
+        (options.PassablePredicate != null
+            ? options.PassablePredicate(p)
+            : map.IsPassable(p) || options.AllowClosedDoors && map.CanOpenDoor(p))
         && (!options.AvoidKnownTraps || map[p] != TerrainType.TrapVisible)
         && (!options.AvoidActors || map.BlockingActorAt(p) == null);
 

@@ -197,9 +197,6 @@ public partial class DungeonRenderer : Node2D
         return GetViewport() != null ? GetViewport().GetCanvasTransform() * world : world;
     }
 
-    /// <summary>保留兼容接口；按原版桌面习惯不再渲染鼠标悬停高亮块。</summary>
-    public void SetHoverCell(GridPoint? cell) { }
-
     public void BindSession(GameSession session)
     {
         UnbindSession();

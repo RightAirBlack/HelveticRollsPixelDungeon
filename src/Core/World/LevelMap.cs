@@ -127,7 +127,7 @@ public sealed partial class LevelMap
 
     private bool CanOccupy(Actor actor, GridPoint p) => Contains(p)
         && (!actor.BlocksMovement || (IsPassable(p) || this[p] == TerrainType.Chasm
-            && actor is Character { IsLevitating: true }) && BlockingActorAt(p) == null);
+            && actor is Character { IsFlying: true }) && BlockingActorAt(p) == null);
 
     public bool RemoveActor(Actor actor)
     {

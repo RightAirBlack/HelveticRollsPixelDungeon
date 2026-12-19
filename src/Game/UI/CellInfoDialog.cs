@@ -98,7 +98,14 @@ public partial class CellInfoDialog : WndInfo
         });
 
         string stateKey = "ui.examine.mob_state_" + mob.State.ToString().ToLowerInvariant();
-        ShowDescription($"${mob.Def.DescriptionKey}\n\n[color=#E6DCAA]${stateKey}[/color]");
+        string body = $"${mob.Def.DescriptionKey}\n\n[color=#E6DCAA]${stateKey}[/color]";
+        string intrinsicsSummary = CharacterIntrinsicFormatter.FormatSummary(_app, mob);
+        if (!string.IsNullOrEmpty(intrinsicsSummary))
+        {
+            string line = _app.Text("ui.examine.intrinsics", new Dictionary<string, object?> { ["list"] = intrinsicsSummary });
+            body += $"\n[color=#C8DCF0]{line}[/color]";
+        }
+        ShowDescription(body);
     }
 
     public void OpenItem(ItemInstance item, GameSession session)

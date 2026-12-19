@@ -37,8 +37,6 @@ public sealed class Mob : Character
     public GridPoint? LastKnownTarget { get; internal set; }
     public GridPoint? WanderTarget { get; internal set; }
     public Character? RecentlyAttackedBy { get; internal set; }
-    /// <summary>保留旧接口名称，实际记录当前敌人的最后已知位置。</summary>
-    public GridPoint? LastKnownHero { get => LastKnownTarget; internal set => LastKnownTarget = value; }
     public bool SeesHero { get; internal set; }
     public bool Alerted { get; internal set; }
     internal bool DoorAmbush { get; set; }
@@ -158,7 +156,7 @@ public sealed class Mob : Character
         {
             if (CanReach(enemy, _attackRange)) return 0;
             distances ??= AStarPathfinder.BuildDistanceMap(map, [Position], q => q == Position ||
-                ((map.IsPassable(q) || map.CanOpenDoor(q)) && map.BlockingActorAt(q) == null));
+                (Session.CanTraverse(this, q) && map.BlockingActorAt(q) == null));
             int steps = int.MaxValue;
             foreach (var q in enemy.Position.Neighbors8())
                 if (map.Contains(q)) steps = Math.Min(steps, distances[map.Index(q)]);
@@ -327,10 +325,10 @@ public sealed class Mob : Character
 
         _routeGoal = goal;
         _nextStep = 0;
-        _route = Route(new(AvoidActors: false));
+        _route = Route(new(AvoidActors: false, PassablePredicate: p => Session.CanTraverse(this, p)));
         if (_route.Count == 0) return false;
         if (!Session.CanStep(this, _route[0]))
-            _route = Route(new(MaxSteps: 2 * _route.Count));
+            _route = Route(new(MaxSteps: 2 * _route.Count, PassablePredicate: p => Session.CanTraverse(this, p)));
         return _route.Count != 0 && Walk(_route[_nextStep++]);
     }
 
@@ -340,7 +338,7 @@ public sealed class Mob : Character
     {
         var map = Map!;
         var distances = AStarPathfinder.BuildDistanceMap(map, [Position], p => p == Position ||
-            ((map.IsPassable(p) || map.CanOpenDoor(p)) && map.BlockingActorAt(p) == null));
+            (Session.CanTraverse(this, p) && map.BlockingActorAt(p) == null));
         // 复用距离数组前段存放候选下标，保持每次选点只消耗一次随机数。
         int count = 0;
         for (int i = 0; i < distances.Length; i++)
@@ -354,7 +352,7 @@ public sealed class Mob : Character
     {
         var map = Map!;
         var distances = AStarPathfinder.BuildDistanceMap(map, [threat], p => p == threat || p == Position ||
-            ((map.IsPassable(p) || map.CanOpenDoor(p)) && map.BlockingActorAt(p) == null));
+            (Session.CanTraverse(this, p) && map.BlockingActorAt(p) == null));
         var escape = Position.Neighbors8().Where(p => Session.CanStep(this, p)
             && distances[map.Index(p)] != int.MaxValue && distances[map.Index(p)] > distances[map.Index(Position)])
             .OrderByDescending(p => p.EuclideanDistanceSquared(threat));

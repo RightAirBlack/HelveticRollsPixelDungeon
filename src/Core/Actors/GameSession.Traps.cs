@@ -20,7 +20,7 @@ public sealed partial class GameSession
     /// <param name="target">目标地图坐标。</param>
     /// <returns>未浮空且目标格为已显形并激活的危险陷阱时返回 true。</returns>
     public bool NeedsTrapStepConfirmation(GridPoint target) =>
-        Map.Contains(target) && !Hero.IsLevitating
+        Map.Contains(target) && !Hero.IsFlying
         && Map.TrapAt(target) is { IsActive: true, IsVisible: true } trap
         && Database.Traps.TryGet(trap.TrapId, out var def) && def.IsHazard
         && Map.IsPassable(target) && Map.BlockingActorAt(target) == null;
@@ -64,7 +64,7 @@ public sealed partial class GameSession
                     FireDartTrap(pos, def);
                     break;
                 case TrapBehaviors.Gripping:
-                    if (Map.BlockingActorAt(pos) is Character gripped && !gripped.IsLevitating)
+                    if (Map.BlockingActorAt(pos) is Character gripped && !gripped.IsFlying)
                     {
                         int damage = 2 + Map.Depth / 2 - Combat.RollDefense(gripped) / 2;
                         if (damage > 0)

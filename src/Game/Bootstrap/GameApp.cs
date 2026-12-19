@@ -35,7 +35,7 @@ public sealed class GameApp : IDisposable
     public GameSettings Settings { get; }
     public IReadOnlyList<DataDiagnostic> Diagnostics { get; private set; } = [];
     public string CurrentLocale { get; private set; } = "zh_CN";
-    public string AppVersion => Data.Database.Changelogs.OrderByDescending(c => c.Order).FirstOrDefault()?.Version ?? "v0.2.0";
+    public string AppVersion => Data.Database.Changelogs.OrderByDescending(c => c.Order).FirstOrDefault()?.Version ?? "v0.1.0";
 
     public GameSession? CurrentSession { get; private set; }
     public int CurrentSlot { get; private set; }

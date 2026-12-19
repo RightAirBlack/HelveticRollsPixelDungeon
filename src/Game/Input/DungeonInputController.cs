@@ -419,7 +419,7 @@ public partial class DungeonInputController : Node
                     ExecuteAndNotify(new InteractCommand(facPos));
                     return;
                 }
-                var route = AStarPathfinder.FindPathToAdjacent(map, hero.Position, facPos, new(AvoidKnownTraps: !hero.IsLevitating, AvoidActors: true));
+                var route = AStarPathfinder.FindPathToAdjacent(map, hero.Position, facPos, new(AvoidKnownTraps: !hero.IsFlying, AvoidActors: true));
                 if (route.Count == 0 || !StepHeroToward(route[0]))
                 {
                     CancelAutoWalk();
@@ -482,7 +482,7 @@ public partial class DungeonInputController : Node
                     CompleteArrivalAction(goal);
                     return;
                 }
-                var route = AStarPathfinder.FindPath(map, hero.Position, goal, new(AvoidKnownTraps: !hero.IsLevitating, AvoidActors: true));
+                var route = AStarPathfinder.FindPath(map, hero.Position, goal, new(AvoidKnownTraps: !hero.IsFlying, AvoidActors: true));
                 if (route.Count == 0 || !StepHeroToward(route[0]))
                 {
                     CancelAutoWalk();
@@ -1087,7 +1087,7 @@ public partial class DungeonInputController : Node
                 ExecuteAndNotify(new InteractCommand(target));
             }
             else if (map.Explored[map.Index(target)]
-                && AStarPathfinder.FindPathToAdjacent(map, heroPos, target, new(AvoidKnownTraps: !hero.IsLevitating, AvoidActors: true)).Count > 0)
+                && AStarPathfinder.FindPathToAdjacent(map, heroPos, target, new(AvoidKnownTraps: !hero.IsFlying, AvoidActors: true)).Count > 0)
             {
                 _pendingAction = PendingWalkAction.InteractFacility;
                 _walkGoal = target;
@@ -1125,7 +1125,7 @@ public partial class DungeonInputController : Node
             }
             return;
         }
-        var route = AStarPathfinder.FindPath(map, heroPos, target, new(AvoidKnownTraps: !hero.IsLevitating, AvoidActors: true));
+        var route = AStarPathfinder.FindPath(map, heroPos, target, new(AvoidKnownTraps: !hero.IsFlying, AvoidActors: true));
         if (route.Count == 0) return;
 
         // 严格对齐原版 Hero.handle：视野内有敌人时仍允许点击远处行走，但到达地面物品或楼梯时只停在脚下而不自动拾取或下楼。

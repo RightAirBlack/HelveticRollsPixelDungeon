@@ -66,6 +66,7 @@ public sealed partial class GameSession
     {
         var floorItem = Map.GroundItems.Find(i => i.Position == Hero.Position && (id == null || i.ItemInstanceId == id));
         if (floorItem == null) return 0;
+        if (!RequireHands()) return 0;
         var item = _ground[floorItem.ItemInstanceId];
         int collected = item.Def.Id == BaseItemIds.Dewdrop ? CollectDew(item.Quantity) : 0;
         if (Map.CollectKey(item.Def.Id, item.Quantity)) collected = item.Quantity;
@@ -99,6 +100,15 @@ public sealed partial class GameSession
         var target = targetId == null ? null : Hero.Inventory.Find(targetId);
         if (targetId != null && (target == null || !CanSelectTargetItem(item, target))) return 0;
         if (target == null && item.Def.TargetFilter != null) return 0;
+        if (item.Def.Category == ItemCategories.Food)
+        {
+            if (!Hero.HasMouth)
+            {
+                PresentationEvents.Publish(new GameMessageEvent(Localization.T("ui.action.no_mouth")));
+                return 0;
+            }
+        }
+        else if (!RequireHands()) return 0;
         if (ItemUseCancelled(item, null)) return 0;
         var context = new ItemUse(this, item, target, null) { ChoiceParam = choiceParam };
         if (!RunItemHooks(context, BehaviorTriggers.Use)) return 0;
@@ -156,6 +166,7 @@ public sealed partial class GameSession
             || Hero.Inventory.Find(command.ItemInstanceId) is not { } item) return 0;
 
         if (!Hero.Inventory.CanThrow(item)) return 0;
+        if (!RequireHands()) return 0;
 
         var ray = new Ballistica(Map, Hero.Position, command.Target, BallisticaFlags.Projectile);
         var position = ray.CollisionPos;

@@ -528,12 +528,6 @@ public sealed class RichTextFormatter(
     /// <param name="closing">是否正在结束当前节点。</param>
     private static void AppendStyle(StringBuilder output, RichTextStyleSpan style, bool closing)
     {
-        if (style.LegacyOpen is not null)
-        {
-            output.Append(closing ? style.LegacyClose : style.LegacyOpen);
-            return;
-        }
-
         int start = output.Length;
         if (style.Color is not null) Tag(Tags.Color, style.Color);
         if (style.Bold) Tag(Tags.Bold);

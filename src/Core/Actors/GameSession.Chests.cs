@@ -15,6 +15,7 @@ public sealed partial class GameSession
     private int UnlockExit()
     {
         if (Map.SkeletonKeys == 0) return 0;
+        if (!RequireHands()) return 0;
         Map.SkeletonKeys--;
         Map.IsExitLocked = false;
         GameplayEvents.Publish(new LockOpenedEvent(Map.ExitPos));
@@ -133,6 +134,7 @@ public sealed partial class GameSession
     /// <summary>拟态先于锁判定。真箱只有成功开锁才扣钥匙，物品在箱子移除后原地落下。</summary>
     private int OpenChest(FacilityInstance chest, bool confirmed = false)
     {
+        if (!RequireHands()) return 0;
         if (chest.MimicId != null)
             return RevealMimic(chest.Position, ambush: true) != null ? 1 : 0;
         switch (chest.State)

@@ -9,12 +9,13 @@ namespace HelveticRolls.Core.Actors;
 public sealed partial class GameSession
 {
     public bool CanJump(GridPoint target) => Map.Contains(target) && Hero.Position.ChebyshevDistance(target) == 1
-        && Map[target] == TerrainType.Chasm && !Hero.IsLevitating && Map.Depth < Region.MaxDepth
+        && Map[target] == TerrainType.Chasm && !Hero.IsFlying && Map.Depth < Region.MaxDepth
         && !Map.IsExitLocked && !Hero.HasTag(DefTags.Rooted) && !Hero.HasTag(DefTags.Roots);
 
     /// <summary>钥匙随楼层保存。坑房只认门内位置，水晶门只接受确认后的指令。</summary>
     private bool Unlock(RoomLock gate)
     {
+        if (!RequireHands()) return false;
         switch (gate.Kind)
         {
             case RoomLockKind.Iron when Map.IronKeys > 0: Map.IronKeys--; break;
@@ -41,7 +42,8 @@ public sealed partial class GameSession
     {
         var p = actor.Position;
         if (actor == Hero && Map[p] == TerrainType.Chasm) Fall(p);
-        else if (!actor.IsLevitating && Map[p].IsTrap()) TriggerTrap(p, TrapTriggerKinds.Land, actor);
+        else if (actor != Hero && Map[p] == TerrainType.Chasm && !actor.IsFlying) actor.Damage(actor.Hp, "chasm");
+        else if (!actor.IsFlying && Map[p].IsTrap()) TriggerTrap(p, TrapTriggerKinds.Land, actor);
     }
 
     private bool Fall(GridPoint p) => Map.Depth < Region.MaxDepth && !Map.IsExitLocked

@@ -22,6 +22,16 @@
         "base:view_distance": 8
       }
     },
+    "base:intrinsics": {
+      "base": {
+        "base:walkable": true,
+        "base:hand": 0,
+        "base:brain": "animal",
+        "base:eyes": 2,
+        "base:mouth": true,
+        "base:living": true
+      }
+    },
     "base:experience_reward": {
       "amount": 2
     },

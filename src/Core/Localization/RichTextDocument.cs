@@ -99,12 +99,10 @@ public sealed record RichTextStyleDef : Def
     public bool Italic { get; init; }
     public bool Underline { get; init; }
     public bool Strikethrough { get; init; }
-    public string? Open { get; init; }
-    public string? Close { get; init; }
 
-    /// <summary>语义字段优先，只有未指定任何样式时才保留旧模组的成对标记。</summary>
+    /// <summary>将语义样式定义解析为渲染器与 BBCode 导出共用的样式。</summary>
     /// <param name="colors">可选的命名颜色表，用于解析命名颜色引用。</param>
-    /// <returns>可供渲染器和 BBCode 导出共用的样式。</returns>
+    /// <returns>解析后的样式跨度。</returns>
     public RichTextStyleSpan ToStyleSpan(IDefRegistry<RichTextColorDef>? colors = null)
     {
         RichTextSizeSpec? parsedSize = Size is not null && RichTextSizeSpec.TryParse(Size, out var sizeSpec) ? sizeSpec : null;
@@ -118,10 +116,7 @@ public sealed record RichTextStyleDef : Def
                 resolvedColor = namedHex;
         }
 
-        return resolvedColor is null && parsedSize is null && !Bold && !Italic && !Underline && !Strikethrough &&
-            !string.IsNullOrWhiteSpace(Open) && !string.IsNullOrWhiteSpace(Close)
-            ? new(LegacyOpen: Open, LegacyClose: Close)
-            : new(resolvedColor, Bold, Italic, Underline, Strikethrough, Size: parsedSize);
+        return new(resolvedColor, Bold, Italic, Underline, Strikethrough, Size: parsedSize);
     }
 }
 
@@ -137,7 +132,7 @@ public enum RichTextAlign { Left, Center, Right }
 
 public sealed record RichTextStyleSpan(string? Color = null, bool Bold = false, bool Italic = false,
     bool Underline = false, bool Strikethrough = false, RichTextAlign? Align = null,
-    RichTextSizeSpec? Size = null, string? LegacyOpen = null, string? LegacyClose = null);
+    RichTextSizeSpec? Size = null);
 
 public abstract record RichTextNode;
 public sealed record RichTextTextNode(string Text) : RichTextNode;

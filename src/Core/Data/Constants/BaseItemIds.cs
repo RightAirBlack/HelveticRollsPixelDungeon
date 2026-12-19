@@ -1,6 +1,6 @@
 namespace HelveticRolls.Core.Data;
 
-/// <summary>基础包的物品（含兼容别名）标识。</summary>
+/// <summary>基础包的物品标识。</summary>
 public static class BaseItemIds
 {
     public const string PotionStrength = DataCategories.BasePrefix + "potion_strength";
@@ -64,9 +64,6 @@ public static class BaseItemIds
     public const string RingArcana = DataCategories.BasePrefix + "ring_arcana";
     public const string RingEnergy = DataCategories.BasePrefix + "ring_energy";
     public const string RingLuck = DataCategories.BasePrefix + "ring_luck";
-    public const string RingOfArcana = DataCategories.BasePrefix + "ring_of_arcana";
-    public const string RingOfEnergy = DataCategories.BasePrefix + "ring_of_energy";
-    public const string RingOfLuck = DataCategories.BasePrefix + "ring_of_luck";
     public const string ScrollEnchantment = DataCategories.BasePrefix + "scroll_enchantment";
     public const string ScrollLullaby = DataCategories.BasePrefix + "scroll_lullaby";
     public const string ScrollPsionicBlast = DataCategories.BasePrefix + "scroll_psionic_blast";

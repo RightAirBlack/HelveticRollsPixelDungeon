@@ -1,6 +1,7 @@
 using System.Collections.Immutable;
 using System.Text.Json;
 using System.Text.Json.Serialization;
+using HelveticRolls.Core.Intrinsics;
 using HelveticRolls.Core.Stats;
 
 namespace HelveticRolls.Core.Data;
@@ -230,6 +231,27 @@ internal static class ComponentConfigReader
         def.Components.TryGetValue(componentId, out var cfg) && cfg.ValueKind == JsonValueKind.Object
             && cfg.TryGetProperty(key, out var val) && val.ValueKind == JsonValueKind.Number && val.TryGetInt32(out int n)
             ? n : null;
+
+    internal static ImmutableDictionary<string, IntrinsicValue> ReadIntrinsicMap(EntityDef def, string componentId, string? nestedKey = null)
+    {
+        if (!def.Components.TryGetValue(componentId, out var cfg) || cfg.ValueKind != JsonValueKind.Object)
+            return ImmutableDictionary<string, IntrinsicValue>.Empty;
+        var source = nestedKey == null ? cfg
+            : cfg.TryGetProperty(nestedKey, out var inner) && inner.ValueKind == JsonValueKind.Object ? inner : default;
+        if (source.ValueKind != JsonValueKind.Object) return ImmutableDictionary<string, IntrinsicValue>.Empty;
+        var builder = ImmutableDictionary.CreateBuilder<string, IntrinsicValue>(StringComparer.Ordinal);
+        foreach (var prop in source.EnumerateObject())
+            builder[prop.Name] = prop.Value.Deserialize<IntrinsicValue>(DefJson.Options);
+        return builder.ToImmutable();
+    }
+
+    internal static ImmutableList<IntrinsicModifier> ReadIntrinsicModifiers(EntityDef def, string componentId) =>
+        def.Components.TryGetValue(componentId, out var cfg) ? ReadIntrinsicModifiersFromConfig(cfg) : [];
+
+    internal static ImmutableList<IntrinsicModifier> ReadIntrinsicModifiersFromConfig(JsonElement cfg) =>
+        cfg.ValueKind == JsonValueKind.Object && cfg.TryGetProperty("modifiers", out var arr) && arr.ValueKind == JsonValueKind.Array
+            ? arr.Deserialize<ImmutableList<IntrinsicModifier>>(DefJson.Options) ?? []
+            : [];
 
     internal static T? DecodeComponent<T>(EntityDef def, string componentId)
     {

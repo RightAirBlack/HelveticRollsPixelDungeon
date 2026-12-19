@@ -1,5 +1,6 @@
 using System.Collections.Immutable;
 using System.Text.Json;
+using HelveticRolls.Core.Intrinsics;
 using HelveticRolls.Core.Stats;
 
 namespace HelveticRolls.Core.Data;
@@ -83,6 +84,8 @@ public abstract record ActorDef : EntityDef, INamedDef
     public virtual string? SpriteSheetId => null;
     public ImmutableDictionary<string, double> BaseStats =>
         ComponentConfigReader.ReadDoubleMap(this, ComponentIds.Stats, "base");
+    public ImmutableDictionary<string, IntrinsicValue> BaseIntrinsics =>
+        ComponentConfigReader.ReadIntrinsicMap(this, ComponentIds.Intrinsics, "base");
 }
 
 public sealed record HeroDef : ActorDef
@@ -178,6 +181,8 @@ public sealed record ItemDef : EntityDef, INamedDef
         && cfg.TryGetProperty("extra", out var extra) && extra.ValueKind == JsonValueKind.Object
             ? extra.EnumerateObject().ToImmutableDictionary(p => p.Name, p => p.Value)
             : ImmutableDictionary<string, JsonElement>.Empty;
+    public ImmutableList<IntrinsicModifier> IntrinsicModifiers =>
+        ComponentConfigReader.ReadIntrinsicModifiers(this, ComponentIds.IntrinsicModifiers);
 }
 
 public sealed record HaloDef(string Color, float Radius, float Brightness);
@@ -198,6 +203,8 @@ public sealed record BuffDef : EntityDef, INamedDef
         Components.TryGetValue(ComponentIds.StatModifiers, out var cfg) && cfg.ValueKind == JsonValueKind.Object
         && cfg.TryGetProperty("modifiers", out var arr) && arr.ValueKind == JsonValueKind.Array
             ? arr.Deserialize<ImmutableList<StatModifier>>(DefJson.Options) ?? [] : [];
+    public ImmutableList<IntrinsicModifier> IntrinsicModifiers =>
+        ComponentConfigReader.ReadIntrinsicModifiers(this, ComponentIds.IntrinsicModifiers);
 }
 
 public sealed record LootEntry

@@ -189,7 +189,9 @@ public partial class HeroInfoDialog : Control
             int hungerMax = (int)hero.Stats.GetFinal(BaseStatIds.MaxHunger);
             string stage = $"$ui.hero_info.hunger_{hero.HungerStage.ToString().ToLowerInvariant()}";
 
-            _statsView.SetRichTextLines([
+            string intrinsicsSummary = CharacterIntrinsicFormatter.FormatSummary(_app, hero);
+            var lines = new List<(string, object?)>
+            {
                 ($"$stat.hp: [b]{hero.Hp} / {hero.MaxHp}[/b]", null),
                 ("$ui.hero_info.exp", new { exp = hero.Experience, next = hero.ExperienceToNextLevel }),
                 ($"$stat.strength: [b]{str}[/b]", null),
@@ -201,7 +203,10 @@ public partial class HeroInfoDialog : Control
                 ("$ui.hud.energy", new { energy = hero.AlchemyEnergy }),
                 ("$ui.hud.floor", new { region = $"${_session.Region.NameKey}", depth = _session.Map.Depth }),
                 ($"$ui.rankings.seed: [b]{DungeonSeed.FormatAnySeed(_session.Seed)}[/b]", null)
-            ]);
+            };
+            if (!string.IsNullOrEmpty(intrinsicsSummary))
+                lines.Add(("$ui.hero_info.intrinsics", new { list = intrinsicsSummary }));
+            _statsView.SetRichTextLines(lines);
         }
         else
         {

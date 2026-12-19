@@ -22,6 +22,19 @@
         "base:view_distance": 8
       }
     },
+    "base:intrinsics": {
+      "base": {
+        "base:walkable": true,
+        "base:hand": 0,
+        "base:brain": "mindless",
+        "base:eyes": 1,
+        "base:mouth": false,
+        "base:living": false,
+        "base:inorganic": true,
+        "base:construct": true,
+        "base:breathless": true
+      }
+    },
     "base:experience_reward": {
       "amount": 6,
       "max_level": 13
