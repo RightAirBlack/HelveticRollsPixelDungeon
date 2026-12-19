@@ -138,7 +138,7 @@ public sealed record SavedMob
 
 public sealed record SavedGroundItem(string ItemInstanceId, GridPoint Position, SavedItem Item);
 
-public sealed record SavedBoomerang(SavedItem Item, GridPoint From, double TurnsLeft);
+public sealed record SavedBoomerang(SavedItem Item, GridPoint From, double TurnsLeft, GridPoint? ReturnPos = null);
 
 public sealed record SavedFloor
 {

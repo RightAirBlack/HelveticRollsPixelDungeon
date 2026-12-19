@@ -19,13 +19,16 @@ public enum SessionState { Playing, Victory, GameOver }
 
 public sealed partial class GameSession : IDisposable
 {
+    /// <summary>记录空中盘旋待返航的重型回旋镖快照：起点落点、投出时玩家原站位与剩余回合数。</summary>
+    public sealed record PendingBoomerang(ItemInstance Item, GridPoint From, GridPoint ReturnPos, double TurnsLeft);
+
     private sealed class Floor(LevelMap map)
     {
         public LevelMap Map { get; } = map;
         public List<Mob> Mobs { get; } = [];
         public Dictionary<string, Blob> Blobs { get; } = new(StringComparer.Ordinal);
         public double PausedAt { get; set; }
-        public List<(ItemInstance Item, GridPoint From, double TurnsLeft)> PendingBoomerangs { get; } = [];
+        public List<PendingBoomerang> PendingBoomerangs { get; } = [];
     }
 
     private readonly Dictionary<int, Floor> _floors = [];
@@ -817,6 +820,7 @@ public sealed partial class GameSession : IDisposable
         PresentationEvents.Publish(new ExplosionVisualEvent(center, 1, kind));
     }
 
+    /// <summary>推进待返航回旋镖倒计时；归零时飞回投出时的 ReturnPos：玩家在原位免费接住，敌人在原位则触发返航一击（免贴脸惩罚），否则落地并检查原位陷阱。</summary>
     private void TickPendingBoomerangs(double elapsed)
     {
         if (_floor.PendingBoomerangs.Count == 0) return;
@@ -831,9 +835,39 @@ public sealed partial class GameSession : IDisposable
             }
 
             _floor.PendingBoomerangs.RemoveAt(i);
-            PresentationEvents.Publish(new ProjectileFiredEvent(Hero.Id, entry.Item.Def.Id, entry.From, Hero.Position, ProjectileKinds.ThrowReturn, entry.Item.Def.Projectile));
-            if (!Hero.Inventory.Add(entry.Item))
-                Drop(entry.Item, Hero.Position);
+            PresentationEvents.Publish(new ProjectileFiredEvent(
+                Hero.Id, entry.Item.Def.Id, entry.From, entry.ReturnPos, ProjectileKinds.ThrowReturn, entry.Item.Def.Projectile));
+
+            if (Hero.Position == entry.ReturnPos)
+            {
+                if (!Hero.Inventory.Add(entry.Item))
+                    Drop(entry.Item, entry.ReturnPos);
+            }
+            else if (Map.BlockingActorAt(entry.ReturnPos) is Mob { IsAlive: true } returnMob)
+            {
+                var context = new ItemUse(this, entry.Item, null, returnMob)
+                {
+                    TargetPosition = entry.ReturnPos,
+                    IsCircleBackHit = true
+                };
+                RunItemHooks(context, BehaviorTriggers.ThrowHit);
+                if (context.ProjectileHit && entry.Item.IsMissile &&
+                    (entry.Item.Durability -= entry.Item.DurabilityPerUse) <= 0.001f)
+                {
+                    PresentationEvents.Publish(new ItemVisualActionEvent(
+                        Hero.Id, entry.Item.Def.Id, ItemActionKinds.Shatter, entry.ReturnPos, BaseSoundIds.Shatter));
+                }
+                else
+                {
+                    Drop(entry.Item, entry.ReturnPos);
+                    TryTriggerTrapByThrow(entry.ReturnPos);
+                }
+            }
+            else
+            {
+                Drop(entry.Item, entry.ReturnPos);
+                TryTriggerTrapByThrow(entry.ReturnPos);
+            }
         }
     }
 

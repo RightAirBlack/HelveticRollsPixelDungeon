@@ -23,7 +23,8 @@
         "steel": 2
       },
       "extra": {
-        "boomerang_return_turns": 2
+        "boomerang_return_turns": 3,
+        "sticky": false
       }
     },
     "base:throw_damage": {

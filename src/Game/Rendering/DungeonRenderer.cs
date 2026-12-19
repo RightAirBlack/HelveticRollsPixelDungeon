@@ -1535,15 +1535,13 @@ public partial class DungeonRenderer : Node2D
         if (ev.Kind is ProjectileKinds.Throw or ProjectileKinds.ThrowReturn or ProjectileKinds.TrapDart)
         {
             float startDelay = ev.Kind == ProjectileKinds.TrapDart ? _sequenceQueue.CurrentFlightDelay : 0f;
+            bool isReturn = ev.Kind == ProjectileKinds.ThrowReturn;
             float dur = _vanillaFx.SpawnMissileFlight(_fxLayer, ev.ItemDefId, fromWorld, toWorld,
-                _session.IdentificationState.GetAppearanceKey(ev.ItemDefId), ev.Visual, startDelay);
-            if (ev.Kind is ProjectileKinds.Throw or ProjectileKinds.TrapDart)
-            {
-                float totalDur = startDelay + dur;
-                _sequenceQueue.BeginFlight(totalDur);
-                if (heroCastDur > 0f)
-                    _sequenceQueue.BeginHeroAnimation(MathF.Max(totalDur, heroCastDur));
-            }
+                _session.IdentificationState.GetAppearanceKey(ev.ItemDefId), ev.Visual, startDelay, fadeIn: isReturn);
+            float totalDur = startDelay + dur;
+            _sequenceQueue.BeginFlight(totalDur);
+            if (heroCastDur > 0f)
+                _sequenceQueue.BeginHeroAnimation(MathF.Max(totalDur, heroCastDur));
         }
         else
         {

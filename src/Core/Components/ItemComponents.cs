@@ -13,6 +13,8 @@ namespace HelveticRolls.Core.Components;
 public sealed record ItemUse(GameSession Session, ItemInstance Item, ItemInstance? TargetItem, Mob? TargetMob)
 {
     internal bool ProjectileHit { get; set; }
+    /// <summary>是否为重型回旋镖返航途中对原站位敌人的顺带命中，豁免贴脸命中惩罚。</summary>
+    internal bool IsCircleBackHit { get; init; }
     public GridPoint? TargetPosition { get; init; }
     public string? ChoiceParam { get; init; }
 }
@@ -903,7 +905,7 @@ internal static class ItemComponents
         }
 
         int strengthDifference = (int)hero.Stats.GetFinal(BaseStatIds.Strength) - item.StrengthRequirement;
-        double distanceFactor = hero.Position.ChebyshevDistance(mob.Position) == 1 ? 0.5 : 1.5;
+        double distanceFactor = u.IsCircleBackHit || hero.Position.ChebyshevDistance(mob.Position) != 1 ? 1.5 : 0.5;
         double accuracy = hero.Stats.GetFinal(BaseStatIds.Accuracy) * distanceFactor / Math.Pow(1.5, Math.Max(0, -strengthDifference));
         double evasion = mob.Stats.GetFinal(BaseStatIds.Evasion);
         bool surprise = session.Combat.CanSurprise(hero, mob);

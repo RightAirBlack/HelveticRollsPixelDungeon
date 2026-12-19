@@ -202,6 +202,7 @@ public sealed partial class GameSession
         bool hitEffect = enemy != null && RunItemHooks(context, BehaviorTriggers.ThrowHit);
 
         double returnTurns = projectile.ExtraNumber(ItemValueKeys.BoomerangReturnTurns);
+        bool circlesBack = false;
         if (shatters)
         {
             // 只有亲眼看到碎裂产生的效果才能认出药水，单纯摔碎瓶子不会揭示类型。
@@ -219,14 +220,19 @@ public sealed partial class GameSession
         {
             PresentationEvents.Publish(new ItemVisualActionEvent(Hero.Id, projectile.Def.Id, "shatter", position, BaseSoundIds.Shatter));
         }
-        else if (returnTurns > 0)
-            _floor.PendingBoomerangs.Add((projectile, position, returnTurns));
+        else if (enemy != null && returnTurns > 0)
+        {
+            // 对齐原版 HeavyBoomerang：仅向敌人投掷时进入空中盘旋并记住投出时的原站位；往空地投掷直接落地。
+            _floor.PendingBoomerangs.Add(new PendingBoomerang(projectile, position, Hero.Position, returnTurns));
+            circlesBack = true;
+        }
         else if (context.ProjectileHit && enemy is { IsAlive: true } && projectile.IsMissile && projectile.ExtraFlag(ItemValueKeys.Sticky, true))
             enemy.AttachedMissiles.Add(projectile);
         else
             Drop(projectile, position);
 
-        TryTriggerTrapByThrow(position);
+        if (!circlesBack)
+            TryTriggerTrapByThrow(position);
 
         if (instant) return 0.0001;
         if (!item.IsMissile) return 1;

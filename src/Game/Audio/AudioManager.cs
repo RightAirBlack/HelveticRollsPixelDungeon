@@ -255,11 +255,16 @@ public partial class AudioManager : Node
                 return;
             }
 
-            if (e.Kind != ProjectileKinds.ThrowReturn && delay > _turnFlightAudioDelay)
+            if (delay > _turnFlightAudioDelay)
                 _turnFlightAudioDelay = delay;
 
-            if (e.Kind is ProjectileKinds.Throw or ProjectileKinds.ThrowReturn)
+            if (e.Kind == ProjectileKinds.Throw)
                 PlaySfx(BaseSoundIds.Miss, pitchScale: 1.25f);
+            else if (e.Kind == ProjectileKinds.ThrowReturn)
+            {
+                if (session.Hero.FieldOfView.Contains(e.From) || session.Hero.FieldOfView.Contains(e.To))
+                    PlaySfx(BaseSoundIds.Miss, pitchScale: 1.25f);
+            }
             else if (e.Kind == ProjectileKinds.Gun)
                 PlaySfx(BaseSoundIds.Blast);
             else

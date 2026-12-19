@@ -65,10 +65,11 @@ public sealed class VanillaFxFactory
     /// <param name="appearanceKey">未鉴定时使用的外观覆盖键。</param>
     /// <param name="visual">可选飞行视觉配置，未传时从物品定义或默认配置解析。</param>
     /// <param name="startDelaySec">起飞前等待秒数（用于投掷落地后再发射的陷阱接力）。</param>
+    /// <param name="fadeIn">是否在飞行期间从全透明渐显至不透明（对齐原版回旋镖返航表现）。</param>
     /// <param name="onArrived">抵达终点时的回调。</param>
     /// <returns>本次飞行的单段持续时间（秒）。</returns>
     public float SpawnMissileFlight(Node2D fxLayer, string itemDefId, Vector2 from, Vector2 to, string? appearanceKey,
-        ProjectileVisualDef? visual = null, float startDelaySec = 0f, Action? onArrived = null)
+        ProjectileVisualDef? visual = null, float startDelaySec = 0f, bool fadeIn = false, Action? onArrived = null)
     {
         var app = GameApp.Instance;
         ItemDef? itemDef = null;
@@ -90,7 +91,8 @@ public sealed class VanillaFxFactory
             Texture = tex,
             Centered = true,
             TextureFilter = CanvasItem.TextureFilterEnum.Nearest,
-            Scale = Vector2.One
+            Scale = Vector2.One,
+            Modulate = fadeIn ? new Color(1f, 1f, 1f, 0f) : Colors.White
         };
         if (tex == null)
         {
@@ -139,6 +141,8 @@ public sealed class VanillaFxFactory
             root.Position = from.Lerp(to, t);
             if (MathF.Abs(angularSpeed) > 0.01f && GodotObject.IsInstanceValid(visualSprite))
                 visualSprite.RotationDegrees = startAngleDeg + angularSpeed * duration * t;
+            if (fadeIn && GodotObject.IsInstanceValid(visualSprite))
+                visualSprite.Modulate = new Color(1f, 1f, 1f, t);
         }), 0f, 1f, duration);
 
         tween.TweenCallback(Callable.From(() =>

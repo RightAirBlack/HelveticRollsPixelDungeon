@@ -278,7 +278,7 @@ public sealed partial class GameSession
             PatrolTime = map.PatrolTime,
             Facilities = facilities,
             GroundItems = groundItems,
-            PendingBoomerangs = [.. floor.PendingBoomerangs.Select(b => new SavedBoomerang(SaveItem(b.Item), b.From, b.TurnsLeft))],
+            PendingBoomerangs = [.. floor.PendingBoomerangs.Select(b => new SavedBoomerang(SaveItem(b.Item), b.From, b.TurnsLeft, b.ReturnPos))],
             Mobs = mobs,
             Blobs = blobs
         };
@@ -424,7 +424,7 @@ public sealed partial class GameSession
 
                 var floor = new Floor(map) { PausedAt = sf.PausedAt };
                 foreach (var b in sf.PendingBoomerangs.Where(b => !database.Items[b.Item.DefId].IsDeveloper))
-                    floor.PendingBoomerangs.Add((session.RestoreItem(b.Item), b.From, b.TurnsLeft));
+                    floor.PendingBoomerangs.Add(new PendingBoomerang(session.RestoreItem(b.Item), b.From, b.ReturnPos ?? session.Hero.Position, b.TurnsLeft));
                 foreach (var sm in sf.Mobs)
                 {
                     var mob = new Mob(session, database.Mobs[sm.DefId], sm.Id, restoreMode: true)
